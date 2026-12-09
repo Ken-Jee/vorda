@@ -1,0 +1,76 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+  # TELEMETRY_KEY: ${{ secrets.TELEMETRY_KEY }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+    container:
+      image: ghcr.io/example/builder@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      credentials:
+        username: builder
+        password: ${{ secrets.REGISTRY_PASSWORD }}
+    services:
+      db:
+        image: ghcr.io/example/db@sha256:1111111111111111111111111111111111111111111111111111111111111111
+        credentials:
+          username: db
+          password: ${{ secrets.DB_REGISTRY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - run: ./test.sh
+        env:
+          LOWER: ${{ secrets.github_token }}
+          INDEXED: ${{ secrets['GITHUB_TOKEN'] }}
+          API: ${{ secrets['API_KEY'] }}
+          EITHER: ${{ secrets.PRIMARY_KEY || secrets.FALLBACK_KEY }}
+          TOKEN: ${{ github.token }}
+          LABEL: ${{ format('secrets.{0}', 'FAKE') }}
+      - run: |
+          echo "building"
+          ./upload.sh --key "${{ secrets.upload_key }}"
+          echo "done"
+      - run: ./report.sh
+        env:
+          ALL: ${{ toJSON(secrets) }}
+
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - run: ./deploy.sh
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+
+  staging:
+    runs-on: ubuntu-latest
+    environment:
+      name: staging
+      url: https://staging.example.com
+    steps:
+      - run: ./deploy.sh --key "${{ secrets.STAGING_KEY }}"
+
+  preview:
+    runs-on: ubuntu-latest
+    environment: ${{ github.ref_name }}
+    steps:
+      - run: ./preview.sh
+        env:
+          PREVIEW_KEY: ${{ secrets.PREVIEW_KEY }}
+
+  call:
+    uses: ./.github/workflows/called.yml
+    secrets:
+      CALL_TOKEN: ${{ secrets.CALL_TOKEN }}

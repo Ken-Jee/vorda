@@ -8,6 +8,8 @@ use vorda::{
 const LOCK: &str =
     r#"{"lockfileVersion":3,"packages":{"node_modules/example":{"version":"1.2.3"}}}"#;
 
+const PYTHON_LOCK: &str = "version = 1\n[[package]]\nname = \"example\"\nversion = \"1.2.3\"\nsource = { registry = \"https://pypi.org/simple\" }\n";
+
 fn scan(root: &Path, ecosystem: &str) -> (i32, Value) {
     scan_named(root, ecosystem, "example")
 }
@@ -81,7 +83,11 @@ fn an_unpinned_requirement_is_named_without_its_line_or_comment() {
     .unwrap();
     let result = unknown(root.path(), &["httpx==VERSION", "fastapi==VERSION"]);
     let errors = result["errors"].as_array().unwrap();
-    assert!(errors.iter().all(|e| e["not_covered"] == true), "{result}");
+    assert_eq!(
+        errors.iter().filter(|e| e["not_covered"] == true).count(),
+        2,
+        "{result}"
+    );
     assert!(
         !result["errors"].to_string().contains("REST adapters"),
         "{result}"
@@ -113,12 +119,8 @@ fn requirements_folder_files_are_read_like_requirements_txt() {
             format!("{options}\nexample==1.2.3 # keep pinned\n"),
         )
         .unwrap();
-        let (exit, result) = scan(root.path(), "PyPI");
-        assert_eq!(exit, 0, "{options}: {result}");
-        assert_eq!(
-            result["coverage_evidence"]["status"], "complete",
-            "{result}"
-        );
+        let result = unknown(root.path(), &["prod.txt", "transitive Python dependencies"]);
+        assert_eq!(result["packages"][0]["name"], "example", "{result}");
     }
     for text in [
         "-r shared.txt\nDjango==2.2\n",
@@ -242,13 +244,21 @@ fn unread_manifests_cannot_hide_beside_clean_requirements() {
     let root = tempfile::tempdir().unwrap();
     fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
     for (name, text) in [
-        ("pom.xml", "<project><dependencies><dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.14.1</version></dependency></dependencies></project>"),
-        ("package.json", r#"{"dependencies":{"lodash":"4.17.20","minimist":"0.0.8"}}"#),
+        (
+            "build.gradle",
+            "dependencies { implementation 'org.apache.logging.log4j:log4j-core:2.14.1' }",
+        ),
+        (
+            "package.json",
+            r#"{"dependencies":{"lodash":"4.17.20","minimist":"0.0.8"}}"#,
+        ),
     ] {
         fs::write(root.path().join(name), text).unwrap();
     }
-    let result = unknown(root.path(), &["pom.xml", "package.json"]);
-    assert!(result["errors"].to_string().contains("not supported"));
+    let result = unknown(root.path(), &["build.gradle", "package.json"]);
+    assert!(result["errors"]
+        .to_string()
+        .contains("No supported lockfile found for build.gradle"));
 }
 
 macro_rules! unread_case {
@@ -275,13 +285,18 @@ macro_rules! unread_case {
 }
 
 unread_case!(lockless_package_is_unknown, "package.json");
-unread_case!(shrinkwrap_is_unknown, "npm-shrinkwrap.json");
+#[test]
+fn malformed_shrinkwrap_is_unknown() {
+    let root = tempfile::tempdir().unwrap();
+    fs::write(root.path().join("npm-shrinkwrap.json"), "example==1.2.3\n").unwrap();
+    let result = unknown(root.path(), &["npm-shrinkwrap.json"]);
+    assert_eq!(result["packages"], serde_json::json!([]));
+}
 unread_case!(gradle_build_is_unknown, "build.gradle");
 unread_case!(gradle_kotlin_is_unknown, "build.gradle.kts");
-unread_case!(gradle_lock_is_unknown, "gradle.lockfile");
 unread_case!(pyproject_is_unknown, "pyproject.toml");
 unread_case!(pipfile_is_unknown, "Pipfile");
-unread_case!(pdm_is_unknown, "pdm.lock");
+unread_case!(misnamed_pdm_lock_is_unknown, "PDM.lock");
 unread_case!(mix_is_unknown, "mix.lock");
 unread_case!(pubspec_is_unknown, "pubspec.lock");
 unread_case!(deno_is_unknown, "deno.lock");
@@ -330,11 +345,15 @@ fn skipped_hard_link_is_unknown() {
 #[test]
 fn test_and_example_files_vorda_cannot_check_are_listed_not_unknown() {
     let root = tempfile::tempdir().unwrap();
-    fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
+    fs::write(root.path().join("uv.lock"), PYTHON_LOCK).unwrap();
     let fixtures = [
         ("tests/fixtures/app/Pipfile", "[packages]\nDjango='==2.2'\n"),
-        ("Examples/demo/pom.xml", "<project/>"),
+        ("Examples/demo/build.gradle", "plugins { id 'java' }"),
         ("web/__tests__/broken/package-lock.json", "{"),
+        // Benchmark trees hold old dependencies on purpose, like test fixtures.
+        ("benchmark/corpus/npm/case-1/package-lock.json", "{"),
+        ("benchmark/app/build.gradle", "plugins { id 'java' }"),
+        ("Benchmarks/load/Pipfile", "[packages]\nDjango='==2.2'\n"),
     ];
     for (path, text) in fixtures {
         let path = root.path().join(path);
@@ -365,6 +384,24 @@ fn test_and_example_files_vorda_cannot_check_are_listed_not_unknown() {
     fs::create_dir(&app).unwrap();
     fs::write(app.join("Pipfile"), "[packages]\nDjango='==2.2'\n").unwrap();
     unknown(root.path(), &["app/Pipfile"]);
+    // `corpus` is not a test folder: real apps live in one (a Django app's `corpus/`).
+    let corpus = tempfile::tempdir().unwrap();
+    fs::write(corpus.path().join("uv.lock"), PYTHON_LOCK).unwrap();
+    fs::create_dir(corpus.path().join("corpus")).unwrap();
+    fs::write(corpus.path().join("corpus/requirements.txt"), "flask\n").unwrap();
+    unknown(corpus.path(), &["corpus/requirements.txt"]);
+}
+
+#[test]
+fn only_test_files_vorda_cannot_check_make_the_scan_unknown_not_clean() {
+    for path in ["benchmark/requirements.txt", "tests/app/requirements.txt"] {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join(path);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, "flask\n").unwrap();
+        let result = unknown(root.path(), &["test, example or benchmark folders"]);
+        assert!(result["warnings"].to_string().contains(path), "{result}");
+    }
 }
 
 #[cfg(unix)]
@@ -417,7 +454,7 @@ fn a_lockfile_outside_the_root_does_not_cover_a_manifest() {
 }
 
 #[test]
-fn python_manifest_with_adjacent_requirements_stays_clean() {
+fn python_manifest_with_adjacent_requirements_uses_the_requirements() {
     let root = tempfile::tempdir().unwrap();
     fs::write(
         root.path().join("pyproject.toml"),
@@ -425,9 +462,14 @@ fn python_manifest_with_adjacent_requirements_stays_clean() {
     )
     .unwrap();
     fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
-    let (exit, result) = scan(root.path(), "PyPI");
-    assert_eq!(exit, 0, "{result}");
-    assert_eq!(result["status"], "no-known-findings");
+    let result = unknown(
+        root.path(),
+        &["requirements.txt", "transitive Python dependencies"],
+    );
+    assert!(
+        !result["errors"].to_string().contains("pyproject.toml"),
+        "{result}"
+    );
 }
 
 macro_rules! mixed_unread_case {
@@ -489,7 +531,7 @@ mixed_unread_case!(
 mixed_unread_case!(mix_manifest_cannot_hide, "mix.exs", "defmodule Fixture.MixProject do\n  use Mix.Project\n  def project, do: [app: :fixture, version: \"0.1.0\", deps: [{:plug, \"~> 1.0\"}]]\nend\n");
 
 #[test]
-fn constraints_do_not_add_dependencies_or_make_exact_pins_unknown() {
+fn constraints_leave_transitives_unknown_and_keep_exact_pins() {
     for name in [
         "constraints.txt",
         "constraints-dev.in",
@@ -504,11 +546,10 @@ fn constraints_do_not_add_dependencies_or_make_exact_pins_unknown() {
         let path = root.path().join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, "Django==2.2\n").unwrap();
-        let (exit, result) = scan(root.path(), "PyPI");
-        assert_eq!(exit, 0, "{result}");
-        assert_eq!(result["status"], "no-known-findings");
-        assert_eq!(result["coverage_evidence"]["status"], "complete");
-        assert_eq!(result["errors"], json!([]));
+        let result = unknown(
+            root.path(),
+            &["transitive Python dependencies", "pip options"],
+        );
         assert_eq!(result["packages"].as_array().unwrap().len(), 1);
         assert_eq!(result["packages"][0]["name"], "example");
     }
@@ -537,7 +578,7 @@ covered_manifest_case!(
     "Cargo.toml",
     "[package]\nname = 'fixture'\nversion = '0.1.0'\n[dependencies]\nexample = '=1.2.3'\n",
     "Cargo.lock",
-    "[[package]]\nname = \"example\"\nversion = \"1.2.3\"\n",
+    "[[package]]\nname = \"example\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
     "crates.io",
     "example"
 );
@@ -569,7 +610,7 @@ fn action_unknown_names_the_scan_error_without_claiming_sarif_coverage() {
         "project"
     });
     fs::create_dir(&project).unwrap();
-    fs::write(project.join("pom.xml"), "<project/>").unwrap();
+    fs::write(project.join("build.sbt"), "name := \"example\"").unwrap();
     let output_file = root.path().join("action-output");
     let sarif = root.path().join("action.sarif");
     let scan = |fail: &str| {
@@ -607,7 +648,7 @@ fn action_unknown_names_the_scan_error_without_claiming_sarif_coverage() {
     );
     assert!(!stdout.contains("SARIF coverage findings"), "{stdout}");
     assert!(
-        stderr.contains("pom.xml") && stderr.contains("not supported"),
+        stderr.contains("build.sbt") && stderr.contains("not supported"),
         "{stderr}"
     );
     assert!(
@@ -650,7 +691,7 @@ covered_manifest_case!(
     "packages/member/pyproject.toml",
     "[project]\nname = 'member'\ndependencies = ['example==1.2.3']\n",
     "uv.lock",
-    "version = 1\n[manifest]\nmembers = [\"member\"]\n[[package]]\nname = \"member\"\nversion = \"0.1.0\"\nsource = { editable = \"packages/member\" }\n[[package]]\nname = \"example\"\nversion = \"1.2.3\"\n",
+    "version = 1\n[manifest]\nmembers = [\"member\"]\n[[package]]\nname = \"member\"\nversion = \"0.1.0\"\nsource = { editable = \"packages/member\" }\n[[package]]\nname = \"example\"\nversion = \"1.2.3\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
     "PyPI",
     "example"
 );
@@ -701,7 +742,7 @@ fn tool_only_pyproject_is_not_an_unread_dependency_manifest() {
         "[tool.pdm.scripts]\ndependencies='python tools/dependencies.py'\n",
     ] {
         let root = tempfile::tempdir().unwrap();
-        fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
+        fs::write(root.path().join("uv.lock"), PYTHON_LOCK).unwrap();
         fs::create_dir(root.path().join("docs")).unwrap();
         fs::write(root.path().join("docs/pyproject.toml"), text).unwrap();
         let (exit, result) = scan(root.path(), "PyPI");
@@ -744,10 +785,8 @@ fn pip_tools_inputs_are_covered_only_by_a_supported_compiled_same_stem() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path.with_extension("in"), "example\n").unwrap();
         fs::write(path.with_extension("txt"), "example==1.2.3\n").unwrap();
-        let (exit, result) = scan(root.path(), "PyPI");
-        assert_eq!(exit, 0, "{result}");
-        assert_eq!(result["errors"], json!([]));
-        assert_eq!(result["coverage_evidence"]["status"], "complete");
+        let result = unknown(root.path(), &[".txt", "transitive Python dependencies"]);
+        assert!(!result["errors"].to_string().contains(".in:"), "{result}");
     }
 }
 
@@ -779,7 +818,7 @@ fn prose_in_requirements_folders_is_not_dependency_input() {
         ("requirements/README.txt", "Pinned files live here.\n"),
     ] {
         let root = tempfile::tempdir().unwrap();
-        fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
+        fs::write(root.path().join("uv.lock"), PYTHON_LOCK).unwrap();
         let path = root.path().join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(path, text).unwrap();
@@ -880,7 +919,7 @@ fn nonignored_symlink_directory_is_unknown_but_ignored_directory_is_not() {
     fs::write(outside.path().join("package-lock.json"), LOCK).unwrap();
     for (name, expected) in [("web", 2), ("node_modules", 0)] {
         let root = tempfile::tempdir().unwrap();
-        fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
+        fs::write(root.path().join("uv.lock"), PYTHON_LOCK).unwrap();
         std::os::unix::fs::symlink(outside.path(), root.path().join(name)).unwrap();
         let (exit, result) = scan(root.path(), "PyPI");
         assert_eq!(exit, expected, "{result}");
@@ -912,6 +951,11 @@ fn missing_lock_diagnostics_name_the_remedy_and_unsupported_formats_do_not() {
             "uv lock",
         ),
         ("App.csproj", "<Project/>", "dotnet restore --use-lock-file"),
+        (
+            "build.gradle",
+            "plugins { id 'java' }",
+            "gradle dependencies --write-locks",
+        ),
     ] {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("requirements.txt"), "example==1.2.3\n").unwrap();
@@ -927,14 +971,66 @@ fn missing_lock_diagnostics_name_the_remedy_and_unsupported_formats_do_not() {
         );
     }
     let root = tempfile::tempdir().unwrap();
-    let path = root.path().join("pom.xml");
-    fs::write(&path, "<project/>").unwrap();
-    let result = unknown(&path, &["pom.xml"]);
+    let path = root.path().join("build.sbt");
+    fs::write(&path, "name := \"example\"").unwrap();
+    let result = unknown(&path, &["build.sbt"]);
     let errors = result["errors"][0]["error"].as_str().unwrap();
     assert!(errors.contains("Vorda does not read"), "{result}");
     assert_eq!(
         errors.matches(path.to_str().unwrap()).count(),
         1,
         "{result}"
+    );
+}
+
+#[test]
+fn a_parent_pom_is_read_only_inside_the_scanned_root() {
+    let outer = tempfile::tempdir().unwrap();
+    let app = outer.path().join("app");
+    fs::create_dir(&app).unwrap();
+    fs::write(
+        outer.path().join("pom.xml"),
+        "<project><groupId>g</groupId><artifactId>parent</artifactId><version>1</version><properties><lib.version>1.0</lib.version></properties></project>",
+    )
+    .unwrap();
+    fs::write(
+        app.join("pom.xml"),
+        "<project><parent><groupId>g</groupId><artifactId>parent</artifactId><version>1</version></parent><artifactId>app</artifactId><dependencies><dependency><groupId>org.lib</groupId><artifactId>lib</artifactId><version>${lib.version}</version></dependency></dependencies></project>",
+    )
+    .unwrap();
+    let listed = |result: &Value| {
+        result["packages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["name"] == "org.lib:lib" && p["version"] == "1.0")
+    };
+
+    let (exit, inside) = scan_version(outer.path(), "Maven", "org.lib:lib", "1.0");
+    assert!(listed(&inside), "{inside}");
+    // The parent declares nothing, so only app/pom.xml is partial (its transitive dependencies).
+    assert_eq!(exit, 2, "{inside}");
+    assert!(
+        inside["completed_paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p.as_str() == outer.path().join("pom.xml").to_str()),
+        "{inside}"
+    );
+    let errors = inside["errors"].to_string();
+    assert!(
+        !errors.contains("lists no packages") && errors.contains("transitive"),
+        "{inside}"
+    );
+
+    let (exit, outside) = scan_version(&app, "Maven", "org.lib:lib", "1.0");
+    assert_eq!(exit, 2, "{outside}");
+    assert!(!listed(&outside), "{outside}");
+    let errors = outside["errors"].to_string();
+    assert!(
+        errors.contains("parent POM g:parent:1 is not inside the scanned project")
+            && errors.contains("org.lib:lib was not checked"),
+        "{outside}"
     );
 }

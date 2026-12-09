@@ -238,14 +238,15 @@ fn a_vendored_npm_package_that_is_not_a_member_stays_uncheckable() {
 }
 
 #[test]
-fn a_vendored_uv_package_that_is_not_a_member_is_queried() {
-    // An editable vendored django is queried by its name and version.
+fn a_vendored_uv_package_that_is_not_a_member_is_never_looked_up_by_name() {
+    // An editable vendored folder is not a registry release: a public package of the same
+    // name is someone else's, so it is one uncheckable entry beside the checked pin.
     let (code, data) = inventory("uv-vendored");
-    assert_eq!(code, 0, "{data}");
-    assert_eq!(data["status"], "complete", "{data}");
-    assert_eq!(
-        packages(&data),
-        ["PyPI:django@2.2.0", "PyPI:six@1.16.0"],
+    assert_eq!(code, 2, "{data}");
+    assert_eq!(data["status"], "unknown", "{data}");
+    assert_eq!(packages(&data), ["PyPI:six@1.16.0"], "{data}");
+    assert!(
+        data["errors"].to_string().contains("file:vendor/django"),
         "{data}"
     );
 }

@@ -1,0 +1,6 @@
+FROM alpine:3.21
+ADD https://example.com/releases/tool-1.4.2-linux-amd64.tar.gz /tmp/tool.tgz
+ADD --checksum=sha256:24454f830cdb571e2c4ad15481119c43b3cafd48dd869a9b2945d1036d1dc68d https://example.com/releases/tool-1.4.3.tar.gz /tmp/
+ADD https://github.com/example/project.git#v2.1.0 /src/project
+ADD https://github.com/example/project.git#5f0c8a1e2b3d4c5e6f708192a3b4c5d6e7f80912 /src/pinned
+USER nobody

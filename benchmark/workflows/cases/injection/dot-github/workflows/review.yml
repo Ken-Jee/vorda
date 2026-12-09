@@ -1,0 +1,7 @@
+on: pull_request_review
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo '${{ github.event.review.body }}'

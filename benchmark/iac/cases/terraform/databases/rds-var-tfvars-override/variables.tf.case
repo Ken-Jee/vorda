@@ -1,0 +1,21 @@
+variable "region" {
+  type    = string
+  default = "eu-west-1"
+}
+
+variable "identifier" {
+  type    = string
+  default = "demo-db"
+}
+
+variable "public" {
+  description = "Give the instance a public endpoint"
+  type        = bool
+  default     = false
+}
+
+variable "encrypted" {
+  description = "Encrypt storage at rest"
+  type        = bool
+  default     = true
+}

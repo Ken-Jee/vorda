@@ -16,6 +16,7 @@ fn invalid(message: impl Into<String>) -> Error {
         http_status: None,
         usage: false,
         busy: false,
+        hint: None,
     }
 }
 

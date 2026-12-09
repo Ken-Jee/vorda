@@ -1,0 +1,16 @@
+# Role for a deploy pipeline that creates deployments and jobs
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: pipeline-deployer
+  namespace: apps
+  labels:
+    app.kubernetes.io/name: pipeline-deployer
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list", "create", "update", "patch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "delete"]

@@ -62,6 +62,8 @@ def trim(url, data):
 
 
 def scan(state, root, env=None):
+    # Online advisories, as the test scans: the default is the offline database.
+    env = dict(env if env is not None else os.environ, VORDA_ADVISORIES="online")
     run = subprocess.run(
         [vorda, "--state", state, "scan", "--json", "--root", root],
         capture_output=True, timeout=900, check=False, env=env,

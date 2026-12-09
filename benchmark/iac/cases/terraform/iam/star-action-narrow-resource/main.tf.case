@@ -1,0 +1,67 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Owner of one DynamoDB table and its stream
+resource "aws_iam_role_policy" "table_owner" {
+  name = "table-owner"
+  role = "sessions-service"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "*"
+      Resource = "arn:aws:dynamodb:us-east-1:111122223333:table/sessions"
+    }]
+  })
+}
+
+# Same service, single-string forms
+resource "aws_iam_role_policy" "sessions_logs" {
+  name = "sessions-logs"
+  role = "sessions-service"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = {
+      Effect   = "Allow"
+      Action   = "logs:PutLogEvents"
+      Resource = "arn:aws:logs:us-east-1:111122223333:log-group:/sessions:*"
+    }
+  })
+}
+
+# Permissions boundary for developer-created roles
+resource "aws_iam_policy" "dev_boundary" {
+  name = "developer-boundary"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "AllowAllWithinBoundary"
+        Effect   = "Allow"
+        Action   = "*"
+        Resource = "*"
+      },
+      {
+        Sid      = "NoIamOutsidePath"
+        Effect   = "Deny"
+        Action   = "iam:*"
+        NotResource = "arn:aws:iam::111122223333:role/dev/*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role" "dev_sandbox" {
+  name                 = "dev-sandbox"
+  path                 = "/dev/"
+  permissions_boundary = aws_iam_policy.dev_boundary.arn
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:aws:iam::111122223333:root" }
+    }]
+  })
+}

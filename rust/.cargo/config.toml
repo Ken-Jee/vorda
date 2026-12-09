@@ -1,0 +1,4 @@
+# Test binaries on Linux run through ci/ram-tmp, which puts their scratch files in RAM.
+# Hubs and stores fsync on every commit, so on a slow disk the suite's time is mostly fsync waits.
+[target.'cfg(target_os = "linux")']
+runner = "ci/ram-tmp"

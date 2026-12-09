@@ -1,0 +1,1 @@
+An EC2 image-builder role whose two inline policies come from aws_iam_policy_document data sources.

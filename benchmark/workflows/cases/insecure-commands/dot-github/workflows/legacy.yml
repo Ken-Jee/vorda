@@ -1,0 +1,14 @@
+name: legacy
+on: push
+
+permissions:
+  contents: read
+
+env:
+  ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::add-path::$HOME/bin"

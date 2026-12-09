@@ -1,0 +1,20 @@
+# Metrics exporter Pod that sets every host namespace field to false
+apiVersion: v1
+kind: Pod
+metadata:
+  name: metrics-exporter
+  labels:
+    app: metrics-exporter
+spec:
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  containers:
+    - name: exporter
+      image: registry.example.com/obs/exporter:0.9.1
+      ports:
+        - containerPort: 9100
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi

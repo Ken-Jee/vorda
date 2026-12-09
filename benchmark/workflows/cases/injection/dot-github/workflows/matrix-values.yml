@@ -1,0 +1,58 @@
+name: matrix values
+on: pull_request_target
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.titles.outputs.names }}
+      packages: ${{ steps.list.outputs.packages }}
+    steps:
+      - id: titles
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "names=[\"$TITLE\"]" >> "$GITHUB_OUTPUT"
+      - id: list
+        run: echo "packages=$(ls packages | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  from-title:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        name: ${{ fromJSON(needs.plan.outputs.names) }}
+    steps:
+      - run: echo "building ${{ matrix.name }}"
+
+  from-packages:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON(format('{{"package":{0}}}', needs.plan.outputs.packages)) }}
+    steps:
+      - run: echo "testing ${{ matrix.package }}"
+
+  mixed:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        branch: ['${{ github.head_ref }}']
+        include:
+          - os: ubuntu-latest
+            note: ${{ github.event.pull_request.body }}
+    steps:
+      - run: echo "${{ matrix.os }}"
+      - run: echo "${{ matrix.branch }}"
+      - run: echo "${{ matrix.note }}"
+
+  literal-json:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        version: ${{ fromJSON('["18", "20"]') }}
+    steps:
+      - run: echo "node ${{ matrix.version }}"

@@ -1,0 +1,1 @@
+The Python 3.12 pip freeze and hashed uv pip compile outputs are test fixtures for CLI coverage. The CLI coverage test checks that the annotated file can establish offline coverage and the plain file leaves transitive coverage unknown.

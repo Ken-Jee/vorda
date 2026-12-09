@@ -15,16 +15,23 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod central;
 pub mod installed;
 mod lock_validation;
+pub(super) mod npm;
+mod pom;
+mod pypi;
+pub(crate) use pypi::DECLARED_ONLY as PYPI_DECLARED_ONLY;
 
 pub const LOCKS: &[&str] = &[
     "package-lock.json",
+    "npm-shrinkwrap.json",
     "pnpm-lock.yaml",
     "yarn.lock",
     "bun.lock",
     "bun.lockb",
     "poetry.lock",
+    "pdm.lock",
     "uv.lock",
     "Pipfile.lock",
     "Cargo.lock",
@@ -33,6 +40,9 @@ pub const LOCKS: &[&str] = &[
     "Gemfile.lock",
     "composer.lock",
     "packages.lock.json",
+    "pom.xml",
+    "gradle.lockfile",
+    "buildscript-gradle.lockfile",
 ];
 /// Folders never read: version-control internals, and installed copies of what a lockfile
 /// lists. Every other folder is walked unless `generated` names it.
@@ -97,9 +107,14 @@ const TEST_DATA: &[&str] = &[
     "fixtures",
     "example",
     "examples",
+    "benchmark",
+    "benchmarks",
 ];
 /// Ends the warning for a test or example file Vorda could not check.
-pub const NOT_COVERED_TEST_DATA: &str = "this file is in a test or example folder, so it is listed as not covered instead of making the scan unknown";
+pub const NOT_COVERED_TEST_DATA: &str = "this file is in a test, example or benchmark folder, so it is listed as not covered instead of making the scan unknown";
+/// The error when the only dependency files found are test, example or benchmark files Vorda
+/// could not check: they prove nothing, so the scan is unknown, never clean.
+const ONLY_TEST_DATA_UNCHECKED: &str = "The only dependency files found are in test, example or benchmark folders and could not be checked (listed under warnings); nothing was checked, so package coverage is unknown";
 
 /// The file sits in a test or example folder below the scan root (never the root itself).
 pub(crate) fn test_data(path: &Path, root: &Path) -> bool {
@@ -214,7 +229,7 @@ fn pylock(name: &str) -> bool {
 /// instead of the input: a `<stem>.txt` Vorda reads, or a pylock in the same folder that lists
 /// every package the input names.
 fn compiled(input: &Path, root: &Path) -> bool {
-    let present = |path: &Path| path.symlink_metadata().is_ok_and(|m| !m.is_dir());
+    let present = lock_present;
     let txt = input.with_extension("txt");
     if present(&txt)
         && (txt
@@ -395,22 +410,51 @@ fn requirement_content(path: &Path, root: &Path) -> Result<bool> {
     Ok(false)
 }
 
-fn unsupported(path: &Path, root: &Path) -> Result<Option<String>> {
+const JS_LOCKS: &[&str] = &[
+    "npm-shrinkwrap.json",
+    "package-lock.json",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "bun.lock",
+    "bun.lockb",
+];
+
+fn lock_present(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|metadata| !metadata.is_dir())
+}
+
+fn js_lock_in_scope(path: &Path, present: impl Fn(&Path) -> bool) -> bool {
+    present(path)
+        && (!path.ends_with("package-lock.json")
+            || !present(&path.with_file_name("npm-shrinkwrap.json")))
+}
+
+fn unsupported(
+    path: &Path,
+    root: &Path,
+    js_lock: impl Fn(&Path) -> bool,
+) -> Result<Option<String>> {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
     let parent = path.parent().unwrap_or(root);
     let present = |path: &Path| path.symlink_metadata().is_ok_and(|m| !m.is_dir());
     // A lock higher up that does not list this folder, named when nothing else covers it.
     let unlisted = std::cell::Cell::new(None::<PathBuf>);
     // A package.json with nothing to lock needs no lock of its own under one higher up.
-    let free = name == "package.json" && !js_dependencies(path, root);
+    let free = name == "package.json" && js_dependencies(path, root) == Some(false);
     let under_lock = |names: &[&str]| {
         parent
             .ancestors()
             .take_while(|p| p.starts_with(root))
             .any(|p| {
-                names.iter().any(|name| {
-                    let lock = p.join(name);
-                    present(&lock)
+                names.iter().any(|lock_name| {
+                    let lock = p.join(lock_name);
+                    let in_scope = if name == "package.json" {
+                        js_lock(&lock)
+                    } else {
+                        present(&lock)
+                    };
+                    in_scope
                         && (p == parent || free || listed(&lock, parent, root) || {
                             unlisted.set(Some(lock));
                             false
@@ -418,17 +462,16 @@ fn unsupported(path: &Path, root: &Path) -> Result<Option<String>> {
                 })
             })
     };
-    let python_locks = ["poetry.lock", "uv.lock", "Pipfile.lock", "pylock.toml"];
+    let python_locks = [
+        "poetry.lock",
+        "pdm.lock",
+        "uv.lock",
+        "Pipfile.lock",
+        "pylock.toml",
+    ];
+    let gradle_locked = |dir: &Path| present(&dir.join("gradle.lockfile"));
     let missing = match name {
-        "package.json"
-            if !under_lock(&[
-                "package-lock.json",
-                "pnpm-lock.yaml",
-                "yarn.lock",
-                "bun.lock",
-                "bun.lockb",
-            ]) =>
-        {
+        "package.json" if !under_lock(JS_LOCKS) => {
             Some((
                 "package-lock.json (or your package manager's supported lockfile)",
                 "npm install --package-lock-only",
@@ -475,7 +518,7 @@ fn unsupported(path: &Path, root: &Path) -> Result<Option<String>> {
                 }
             }
             Some((
-                "uv.lock, poetry.lock, Pipfile.lock or pinned requirements.txt",
+                "uv.lock, poetry.lock, Pipfile.lock, pdm.lock or pinned requirements.txt",
                 "uv lock",
             ))
         }
@@ -488,6 +531,10 @@ fn unsupported(path: &Path, root: &Path) -> Result<Option<String>> {
             && !under_lock(&["packages.lock.json"]) =>
         {
             Some(("packages.lock.json", "dotnet restore --use-lock-file"))
+        }
+        // Gradle locks each project in its own folder: a lockfile higher up does not cover it.
+        "build.gradle" | "build.gradle.kts" if !gradle_locked(parent) => {
+            Some(("gradle.lockfile", "gradle dependencies --write-locks"))
         }
         _ => None,
     };
@@ -507,6 +554,8 @@ fn unsupported(path: &Path, root: &Path) -> Result<Option<String>> {
         "Pipfile",
         "packages.config",
         "Directory.Packages.props",
+        "build.gradle",
+        "build.gradle.kts",
     ]
     .contains(&name)
         || [".csproj", ".fsproj", ".vbproj", ".gemspec"]
@@ -515,14 +564,30 @@ fn unsupported(path: &Path, root: &Path) -> Result<Option<String>> {
     {
         return Ok(None);
     }
+    // The root project's lockfile holds what settings and the version catalog resolve to.
+    let catalog_locked = || {
+        parent
+            .ancestors()
+            .take(2)
+            .take_while(|p| p.starts_with(root))
+            .any(gradle_locked)
+    };
+    if matches!(name, "settings.gradle" | "settings.gradle.kts") && gradle_locked(parent)
+        || name == "libs.versions.toml" && catalog_locked()
+    {
+        return Ok(None);
+    }
     if [
-        "pom.xml",
         "POM.xml",
         "build.gradle",
         "build.gradle.kts",
         "settings.gradle",
         "settings.gradle.kts",
+        // Read when spelled exactly; another letter case is named, not silently ignored.
         "gradle.lockfile",
+        "buildscript-gradle.lockfile",
+        // Locks the settings script's plugins; osv-scanner does not read it either.
+        "settings-gradle.lockfile",
         "libs.versions.toml",
         "npm-shrinkwrap.json",
         "pdm.lock",
@@ -660,6 +725,11 @@ struct Listing {
 
 thread_local! {
     static LISTINGS: std::cell::RefCell<BTreeMap<PathBuf, Rc<Listing>>> = Default::default();
+    /// Set for the length of an online scan: parent POMs and BOMs from Maven Central.
+    static CENTRAL: std::cell::RefCell<Option<central::Central>> = const { std::cell::RefCell::new(None) };
+    /// The first-party folders (root `.` or workspace members) the last lockfile read listed
+    /// and nothing else; `empty_lock_doubt` takes it to check those members' manifests.
+    static FIRST_PARTY_ONLY: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 fn read_text(path: &Path, root: &Path) -> Option<String> {
@@ -753,12 +823,10 @@ fn read_listing(lock: &Path, root: &Path) -> Listing {
 
 /// Whether a package.json declares dependencies a lockfile would pin. One that declares none
 /// (a build output's module-type marker, an editor SDK) has nothing to lock.
-fn js_dependencies(path: &Path, root: &Path) -> bool {
-    let Some(value) = read_text(path, root).and_then(|t| serde_json::from_str::<Value>(&t).ok())
-    else {
-        return true;
-    };
-    js_dependencies_in(&value)
+fn js_dependencies(path: &Path, root: &Path) -> Option<bool> {
+    let text = read_text(path, root)?;
+    let value = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok()?;
+    value.is_object().then(|| js_dependencies_in(&value))
 }
 
 fn js_dependencies_in(value: &Value) -> bool {
@@ -791,18 +859,22 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
             "{name} is empty, so it does not show what the project depends on; coverage is unknown"
         ));
     }
+    // The workspace member folders the lock listed besides the root, and nothing else.
+    let members: std::collections::BTreeSet<String> = FIRST_PARTY_ONLY
+        .with(|f| std::mem::take(&mut *f.borrow_mut()))
+        .iter()
+        .map(|m| folder(m))
+        .filter(|m| m != ".")
+        .collect();
     // Whether the manifest declares anything a lockfile would pin; `None` when unreadable.
     let (manifest, declares): (&str, fn(&str) -> Option<bool>) = match name {
-        "package-lock.json" | "yarn.lock" | "pnpm-lock.yaml" | "bun.lock" => {
-            ("package.json", |t| {
-                let v = serde_json::from_str::<Value>(t)
-                    .ok()
-                    .filter(Value::is_object)?;
-                let workspaces = !matches!(&v["workspaces"], Value::Null | Value::Bool(false))
-                    && v["workspaces"] != json!([])
-                    && v["workspaces"] != json!({});
-                Some(workspaces || js_dependencies_in(&v))
-            })
+        "package-lock.json"
+        | "npm-shrinkwrap.json"
+        | "yarn.lock"
+        | "pnpm-lock.yaml"
+        | "bun.lock" => return js_empty_doubt(lock, root, name, text, &members),
+        _ if matches!(name, "poetry.lock" | "uv.lock" | "pdm.lock") || pylock(name) => {
+            return python_empty_doubt(lock, root, name, &members)
         }
         "Cargo.lock" => ("Cargo.toml", |t| {
             let v = toml::from_str::<toml::Table>(t).ok()?;
@@ -820,35 +892,6 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
                         v.get(*key)
                             .is_some_and(|d| d.as_table().is_none_or(|d| !d.is_empty()))
                     }),
-            )
-        }),
-        "poetry.lock" | "uv.lock" => ("pyproject.toml", |t| {
-            let v = toml::from_str::<toml::Table>(t).ok()?;
-            let at = |path: &[&str]| path.iter().try_fold(&v, |t, k| t.get(*k)?.as_table());
-            let listed = |t: Option<&toml::Table>, key: &str| {
-                t.and_then(|t| t.get(key)).is_some_and(|d| match d {
-                    toml::Value::Table(d) => d.keys().any(|k| k != "python"),
-                    toml::Value::Array(d) => !d.is_empty(),
-                    _ => true,
-                })
-            };
-            let project = at(&["project"]);
-            let poetry = at(&["tool", "poetry"]);
-            let uv = at(&["tool", "uv"]);
-            // `dynamic = ["dependencies"]`: the build backend fills them in.
-            let dynamic = project
-                .and_then(|p| p.get("dynamic")?.as_array())
-                .is_some_and(|d| d.iter().any(|f| f.as_str() != Some("version")));
-            Some(
-                listed(project, "dependencies")
-                    || listed(project, "optional-dependencies")
-                    || dynamic
-                    || v.contains_key("dependency-groups")
-                    || listed(poetry, "dependencies")
-                    || listed(poetry, "dev-dependencies")
-                    || listed(poetry, "group")
-                    || listed(uv, "dev-dependencies")
-                    || listed(uv, "workspace"),
             )
         }),
         "Pipfile.lock" => ("Pipfile", |t| {
@@ -892,12 +935,13 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
         {
             return None
         }
+        // pom.rs names every gap itself: a pom.xml with nothing listed or named declares nothing.
+        "pom.xml" => return None,
+        // Read only when Gradle's own `empty=` line says every configuration resolved nothing.
+        "gradle.lockfile" | "buildscript-gradle.lockfile" => return None,
         _ => return Some(format!("{name} lists no packages; coverage is unknown")),
     };
     let beside = lock.with_file_name(manifest);
-    if name == "pnpm-lock.yaml" && beside.with_file_name("pnpm-workspace.yaml").exists() {
-        return Some(format!("pnpm-workspace.yaml may name workspace packages but {name} lists none; coverage is unknown"));
-    }
     match read_text(&beside, root).as_deref().and_then(declares) {
         Some(false) => None,
         Some(true) => Some(format!(
@@ -907,8 +951,859 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
     }
 }
 
+/// A lockfile's folder path in one spelling: `/`-separated, no `.` or empty parts, `.` for
+/// the root itself.
+fn folder(path: &str) -> String {
+    let parts: Vec<_> = path
+        .split(['/', '\\'])
+        .filter(|p| !p.is_empty() && *p != ".")
+        .collect();
+    if parts.is_empty() {
+        ".".into()
+    } else {
+        parts.join("/")
+    }
+}
+
+/// The member folders (relative to `dir`) that hold `manifest` and that `workspaces`
+/// names, read from disk. `None` when there are too many folders to look through.
+fn members_on_disk(
+    dir: &Path,
+    workspaces: &lock_validation::Workspaces,
+    manifest: &str,
+) -> std::result::Result<std::collections::BTreeSet<String>, String> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut queue = vec![String::new()];
+    let mut seen = 0usize;
+    while let Some(rel) = queue.pop() {
+        // A folder that cannot be listed could hold a member.
+        let unlisted = || {
+            format!(
+                "the folder {} cannot be listed to find workspace members",
+                if rel.is_empty() { "." } else { &rel }
+            )
+        };
+        let entries = fs::read_dir(dir.join(&rel)).map_err(|_| unlisted())?;
+        for entry in entries {
+            let entry = entry.map_err(|_| unlisted())?;
+            seen += 1;
+            if seen > 4 * MAX_INPUT_PACKAGES {
+                return Err(format!("the workspace patterns in {manifest} reach too many folders to check against the lock"));
+            }
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            // npm and bun skip node_modules; uv does not.
+            if (name == "node_modules" && manifest == "package.json") || name == ".git" {
+                continue;
+            }
+            let path = if rel.is_empty() {
+                name
+            } else {
+                format!("{rel}/{name}")
+            };
+            // A symlink is not followed: one the patterns reach could hold a member.
+            if kind.is_symlink() && (workspaces.member(&path) || workspaces.member_path(&path)) {
+                return Err(format!("{path} is a symlink the workspace patterns in {manifest} reach, and Vorda does not follow it"));
+            }
+            if !kind.is_dir() {
+                continue;
+            }
+            if workspaces.member(&path) && lock_present(&dir.join(&path).join(manifest)) {
+                found.insert(path.clone());
+            }
+            if workspaces.member_path(&path) {
+                queue.push(path);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Why the lock's members differ from those the root manifest names on disk, if they do.
+fn member_mismatch(
+    name: &str,
+    manifest: &str,
+    declared: &std::collections::BTreeSet<String>,
+    listed: &std::collections::BTreeSet<String>,
+) -> Option<String> {
+    if let Some(m) = declared.difference(listed).next() {
+        return Some(format!("{manifest} names workspace member {m} but {name} does not list it, so the lock may be out of date; coverage is unknown"));
+    }
+    listed.difference(declared).next().map(|m| format!("{name} lists workspace member {m} but {manifest} does not name it, so the lock may be out of date; coverage is unknown"))
+}
+
+/// Why the members on disk cannot be found exactly: the first workspace pattern that is not
+/// a folder path inside the project, optionally ending in one `*` or `**` segment. npm, bun
+/// and uv also read braces, `?`, `[...]`, `!`, `*` inside a name and `**` mid-path; Vorda
+/// matches none of those against disk, so they leave coverage unknown.
+fn unmatched_pattern(manifest: &str, globs: &[String]) -> Option<String> {
+    let plain = |glob: &str| {
+        let mut parts: Vec<_> = glob
+            .trim_start_matches("./")
+            .trim_end_matches('/')
+            .split('/')
+            .collect();
+        if parts == ["*"] || (parts.len() > 1 && matches!(parts.last(), Some(&("*" | "**")))) {
+            parts.pop();
+        }
+        parts
+            .iter()
+            .all(|p| !matches!(*p, "" | "." | "..") && !p.contains(|c| "*?[]{}()!\\#".contains(c)))
+    };
+    globs.iter().find(|g| !plain(g)).map(|g| {
+        format!("{manifest} has a workspace pattern Vorda does not match against disk ({g}); coverage is unknown")
+    })
+}
+
+/// Whether `v` is a plain `X.Y.Z` release: digits only, no prerelease or build tag.
+fn plain_release(v: &str) -> bool {
+    let parts: Vec<_> = v.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `version` (plain `X.Y.Z`) satisfies `range`, read only as `X.Y.Z`, `^X.Y.Z` or
+/// `~X.Y.Z`; any other range or a prerelease is not evaluated.
+fn local_range_satisfied(range: &str, version: &str) -> bool {
+    let plain = plain_release;
+    let bare = range.strip_prefix(['^', '~']).unwrap_or(range);
+    if !plain(version) || !plain(bare) {
+        return false;
+    }
+    match (
+        node_semver::Range::parse(range),
+        node_semver::Version::parse(version),
+    ) {
+        (Ok(range), Ok(version)) => range.satisfies(&version),
+        _ => false,
+    }
+}
+
+/// Why a JavaScript lock that lists only the project and its workspace members does not show
+/// a project with no dependencies: the members it lists must be exactly those the root
+/// package.json names, and every dependency the root and members declare must be one of them.
+fn js_empty_doubt(
+    lock: &Path,
+    root: &Path,
+    name: &str,
+    text: &str,
+    members: &std::collections::BTreeSet<String>,
+) -> Option<String> {
+    let dir = lock.parent()?;
+    if name == "pnpm-lock.yaml" && dir.join("pnpm-workspace.yaml").exists() {
+        return Some(format!("pnpm-workspace.yaml may name workspace packages but {name} lists none; coverage is unknown"));
+    }
+    let read = |member: &str| {
+        read_text(&dir.join(member).join("package.json"), root)
+            .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok())
+            .filter(Value::is_object)
+    };
+    let Some(top) = read(".") else {
+        return Some(format!("{name} lists no packages and there is no readable package.json beside it to show the project declares none; coverage is unknown"));
+    };
+    // A list of strings, or an object holding one as `packages`; nothing else is read.
+    let strings = |a: &Value| -> Option<Vec<String>> {
+        a.as_array()?
+            .iter()
+            .map(|g| g.as_str().map(str::to_owned))
+            .collect()
+    };
+    let globs = match &top["workspaces"] {
+        Value::Null | Value::Bool(false) => Some(Vec::new()),
+        Value::Object(w) if w.keys().all(|k| k == "packages" || k == "nohoist") => {
+            w.get("packages").and_then(strings)
+        }
+        w => strings(w),
+    };
+    let Some(globs) = globs else {
+        return Some(
+            "package.json has a `workspaces` value Vorda cannot read; coverage is unknown".into(),
+        );
+    };
+    if let Some(reason) = unmatched_pattern("package.json", &globs) {
+        return Some(reason);
+    }
+    let workspaces = match lock_validation::Workspaces::new(Some(&top)) {
+        Ok(w) => w,
+        Err(reason) => return Some(reason),
+    };
+    let declared = match members_on_disk(dir, &workspaces, "package.json") {
+        Ok(declared) => declared,
+        Err(why) => {
+            return Some(format!(
+                "{why}, so {name} may not list every member; coverage is unknown"
+            ))
+        }
+    };
+    if let Some(reason) = member_mismatch(name, "package.json", &declared, members) {
+        return Some(reason);
+    }
+    let mut manifests = vec![(".".to_string(), top)];
+    for member in members {
+        match read(member) {
+            Some(v) => manifests.push((member.clone(), v)),
+            None => return Some(format!("{name} lists workspace member {member} but its package.json is not readable to show it declares none; coverage is unknown")),
+        }
+    }
+    // Member name to folder and version: a dependency on one of these can resolve inside the
+    // project. The root is not a member: npm and bun fetch its name from the registry.
+    let mut local = BTreeMap::new();
+    for (member, v) in &manifests[1..] {
+        if let Some(n) = v["name"].as_str() {
+            // A version that is not a plain string keeps its JSON text, which no spec matches.
+            let version = v.get("version").map(|v| match v {
+                Value::String(s) => s.clone(),
+                other => other.to_string(),
+            });
+            if local
+                .insert(n.to_owned(), (member.clone(), version))
+                .is_some()
+            {
+                return Some(format!(
+                    "two workspace members are named {n}; coverage is unknown"
+                ));
+            }
+        }
+    }
+    for (member, v) in &manifests {
+        let shown = if member == "." {
+            "package.json".to_string()
+        } else {
+            format!("workspace member {member}'s package.json")
+        };
+        if member != "." && !matches!(&v["workspaces"], Value::Null) {
+            return Some(format!(
+                "{shown} names workspaces of its own; coverage is unknown"
+            ));
+        }
+        if let Some(dep) = js_external_dependency(v, member, &local) {
+            return Some(format!(
+                "{shown} declares dependencies but {name} lists none ({dep}); coverage is unknown"
+            ));
+        }
+    }
+    // bun keeps a copy of each member's dependencies in the lock: it must agree.
+    if name == "bun.lock" {
+        let Ok(data) = crate::scanner::agentbom::discover::jsonc(text) else {
+            return Some(
+                "bun.lock cannot be read again to compare its members; coverage is unknown".into(),
+            );
+        };
+        for (member, entry) in data["workspaces"].as_object().into_iter().flatten() {
+            if let Some(dep) = js_external_dependency(entry, &folder(member), &local) {
+                return Some(format!("bun.lock's entry for {} declares {dep} but lists no package for it; coverage is unknown", folder(member)));
+            }
+        }
+    }
+    None
+}
+
+/// The first dependency a package.json (in folder `member`) declares that is not a workspace
+/// member of this project, described for an error; `None` when every one is local.
+fn js_external_dependency(
+    value: &Value,
+    member: &str,
+    local: &BTreeMap<String, (String, Option<String>)>,
+) -> Option<String> {
+    for key in [
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+    ] {
+        match &value[key] {
+            Value::Null | Value::Bool(false) => {}
+            Value::Object(deps) => {
+                for (dep, spec) in deps {
+                    let target = local.get(dep).filter(|(t, _)| t.as_str() != member);
+                    let resolved = target.is_some_and(|(target, version)| {
+                        let Some(spec) = spec.as_str() else {
+                            return false;
+                        };
+                        // A member whose version is not a plain `X.Y.Z` (a prerelease, say) is
+                        // never proven local: bun fetches `*` for it from the registry.
+                        if version.as_deref().is_some_and(|v| !plain_release(v)) {
+                            return false;
+                        }
+                        // A `file:` or `link:` path must point at the member; `*` and
+                        // `workspace:*`, `^` or `~` link it, with or without a version;
+                        // any other spec must be a range Vorda evaluates that the member's own
+                        // version satisfies. Aliases, URLs,
+                        // Git, tags and other ranges do not count.
+                        if let Some(path) = spec
+                            .strip_prefix("file:")
+                            .or_else(|| spec.strip_prefix("link:"))
+                        {
+                            lock_validation::inside_project(path)
+                                && folder(&format!("{member}/{path}")) == *target
+                        } else {
+                            let range = spec.strip_prefix("workspace:");
+                            spec == "*"
+                                || matches!(range, Some("*" | "^" | "~"))
+                                || version.as_deref().is_some_and(|v| {
+                                    local_range_satisfied(range.unwrap_or(spec), v)
+                                })
+                        }
+                    });
+                    if !resolved {
+                        return Some(format!("{dep} in {key}"));
+                    }
+                }
+            }
+            _ => return Some(format!("an unreadable {key} value")),
+        }
+    }
+    ["bundleDependencies", "bundledDependencies"]
+        .into_iter()
+        .find(|key| match &value[*key] {
+            Value::Null | Value::Bool(false) => false,
+            Value::Array(a) => !a.is_empty(),
+            _ => true,
+        })
+        .map(|key| format!("packages in {key}"))
+}
+
+/// Why a Python lock that lists only the project and its workspace members does not show a
+/// project with no dependencies. Each pyproject.toml must parse, name its dependencies in
+/// tables Vorda reads (not through a build backend, setup.py or setup.cfg), and depend on
+/// nothing but the other members; the members listed must be exactly those
+/// `[tool.uv.workspace]` names on disk.
+fn python_empty_doubt(
+    lock: &Path,
+    root: &Path,
+    name: &str,
+    members: &std::collections::BTreeSet<String>,
+) -> Option<String> {
+    let dir = lock.parent()?;
+    let read = |member: &str| -> Option<toml::Value> {
+        let text = read_text(&dir.join(member).join("pyproject.toml"), root)?;
+        lock_validation::toml_bounded(&text).ok()?;
+        text.parse().ok()
+    };
+    let Some(top) = read(".") else {
+        return Some(format!("{name} lists no packages and there is no readable pyproject.toml beside it to show the project declares none; coverage is unknown"));
+    };
+    let workspace = top
+        .get("tool")
+        .and_then(|t| t.get("uv"))
+        .and_then(|u| u.get("workspace"));
+    let globs = |key: &str| -> Option<Vec<String>> {
+        match workspace.and_then(|w| w.get(key)) {
+            None => Some(Vec::new()),
+            Some(toml::Value::Array(a)) => {
+                a.iter().map(|g| g.as_str().map(str::to_owned)).collect()
+            }
+            Some(_) => None,
+        }
+    };
+    let (Some(include), Some(exclude)) = (globs("members"), globs("exclude")) else {
+        return Some(
+            "pyproject.toml has a [tool.uv.workspace] table Vorda cannot read; coverage is unknown"
+                .into(),
+        );
+    };
+    if workspace.is_some_and(|w| !w.is_table()) {
+        return Some(
+            "pyproject.toml has a [tool.uv.workspace] table Vorda cannot read; coverage is unknown"
+                .into(),
+        );
+    }
+    if let Some(reason) = unmatched_pattern("pyproject.toml", &[&include[..], &exclude].concat()) {
+        return Some(reason);
+    }
+    // uv reads an exclude glob differently from an include one (`dir/**` keeps `dir`), so only
+    // a literal folder path is matched; any wildcard leaves coverage unknown.
+    if let Some(g) = exclude.iter().find(|g| g.contains('*')) {
+        return Some(format!("pyproject.toml has a workspace exclude pattern Vorda does not match against disk ({g}); coverage is unknown"));
+    }
+    let patterns: Vec<_> = include
+        .into_iter()
+        .chain(exclude.into_iter().map(|g| format!("!{g}")))
+        .collect();
+    let workspaces =
+        match lock_validation::Workspaces::new(Some(&json!({ "workspaces": patterns }))) {
+            Ok(w) => w,
+            Err(reason) => return Some(reason),
+        };
+    let declared = match members_on_disk(dir, &workspaces, "pyproject.toml") {
+        Ok(declared) => declared,
+        Err(why) => {
+            return Some(format!(
+                "{why}, so {name} may not list every member; coverage is unknown"
+            ))
+        }
+    };
+    if let Some(reason) = member_mismatch(name, "pyproject.toml", &declared, members) {
+        return Some(reason);
+    }
+    let mut manifests = vec![(".".to_string(), top)];
+    for member in members {
+        match read(member) {
+            Some(v) => manifests.push((member.clone(), v)),
+            None => return Some(format!("{name} lists workspace member {member} but its pyproject.toml is not readable to show it declares none; coverage is unknown")),
+        }
+    }
+    // Member name to folder. Only uv resolves a dependency inside the project, and only
+    // through a `{ workspace = true }` source; a manifest never resolves its own name.
+    let mut local = BTreeMap::new();
+    for (member, v) in &manifests {
+        let own = v
+            .get("project")
+            .and_then(|p| p.get("name"))
+            .and_then(toml::Value::as_str);
+        if let Some(n) = own.map(python_name) {
+            if local.insert(n.clone(), member.as_str()).is_some() {
+                return Some(format!(
+                    "two workspace members are named {n}; coverage is unknown"
+                ));
+            }
+        }
+    }
+    fn source<'a>(v: &'a toml::Value, dep: &str) -> Option<&'a toml::Value> {
+        let sources = v.get("tool")?.get("uv")?.get("sources")?.as_table()?;
+        sources
+            .iter()
+            .find(|(k, _)| python_name(k) == dep)
+            .map(|s| s.1)
+    }
+    let in_workspace = |member: &str, v: &toml::Value, dep: &str| {
+        name == "uv.lock"
+            && local.get(dep).is_some_and(|t| *t != member)
+            && source(v, dep)
+                .or_else(|| source(&manifests[0].1, dep))
+                .and_then(toml::Value::as_table)
+                .is_some_and(|s| {
+                    s.len() == 1 && s.get("workspace") == Some(&toml::Value::Boolean(true))
+                })
+    };
+    for (member, v) in &manifests {
+        let shown = if member == "." {
+            "pyproject.toml".to_string()
+        } else {
+            format!("workspace member {member}'s pyproject.toml")
+        };
+        // setuptools reads these too; Vorda does not run them.
+        for setup in ["setup.py", "setup.cfg"] {
+            if lock_present(&dir.join(member).join(setup)) {
+                let at = if member == "." {
+                    setup.to_string()
+                } else {
+                    format!("{member}/{setup}")
+                };
+                return Some(format!("{at} can declare dependencies Vorda does not read, and {name} lists no packages; coverage is unknown"));
+            }
+        }
+        if member != "." && workspace_of(v) {
+            return Some(format!(
+                "{shown} names a workspace of its own; coverage is unknown"
+            ));
+        }
+        match python_requirements(v) {
+            Err(why) => {
+                return Some(format!(
+                    "{shown} {why}, and {name} lists no packages; coverage is unknown"
+                ))
+            }
+            Ok(names) => {
+                if let Some(dep) = names.iter().find(|n| !in_workspace(member, v, n)) {
+                    return Some(format!("{shown} declares dependencies but {name} lists none ({dep}); coverage is unknown"));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn workspace_of(value: &toml::Value) -> bool {
+    value
+        .get("tool")
+        .and_then(|t| t.get("uv"))
+        .is_some_and(|u| u.get("workspace").is_some())
+}
+
+/// A PEP 503 normalized distribution name.
+fn python_name(name: &str) -> String {
+    let mut out = String::new();
+    for part in name.split(['-', '_', '.']).filter(|p| !p.is_empty()) {
+        if !out.is_empty() {
+            out.push('-');
+        }
+        out.push_str(&part.to_ascii_lowercase());
+    }
+    out
+}
+
+/// The normalized names of every dependency a pyproject.toml declares, or why they cannot all
+/// be read from it.
+fn python_requirements(value: &toml::Value) -> std::result::Result<Vec<String>, &'static str> {
+    let mut names = Vec::new();
+    let requirement = |names: &mut Vec<String>, r: &toml::Value| {
+        let r = r.as_str().ok_or("has a dependency Vorda cannot read")?;
+        // `name @ URL` installs from that URL or path, never from inside the project.
+        if r.contains('@') {
+            return Err("names a dependency by URL or path");
+        }
+        let end = r
+            .find(|c: char| !(c.is_ascii_alphanumeric() || "-_.".contains(c)))
+            .unwrap_or(r.len());
+        let name = python_name(&r[..end]);
+        if name.is_empty() {
+            return Err("has a dependency Vorda cannot read");
+        }
+        names.push(name);
+        Ok(())
+    };
+    let list = |names: &mut Vec<String>, v: Option<&toml::Value>| match v {
+        None => Ok(()),
+        Some(toml::Value::Array(a)) => a.iter().try_for_each(|r| requirement(names, r)),
+        Some(_) => Err("has a dependency list Vorda cannot read"),
+    };
+    let table = |v: Option<&toml::Value>| match v {
+        None => Ok(None),
+        Some(toml::Value::Table(t)) => Ok(Some(t.clone())),
+        Some(_) => Err("has a dependency table Vorda cannot read"),
+    };
+    let project = value.get("project");
+    match project {
+        Some(p) if !p.is_table() => return Err("has a [project] value Vorda cannot read"),
+        // The build backend reads dependencies from somewhere Vorda does not.
+        None if value.get("build-system").is_some()
+            && !value
+                .get("tool")
+                .and_then(|t| t.get("poetry"))
+                .is_some_and(toml::Value::is_table) =>
+        {
+            return Err("has a build backend but no [project] table to show its dependencies")
+        }
+        _ => {}
+    }
+    if let Some(p) = project {
+        match p.get("dynamic") {
+            None => {}
+            Some(toml::Value::Array(fields)) => {
+                if fields.iter().any(|f| {
+                    !f.as_str()
+                        .is_some_and(|f| !matches!(f, "dependencies" | "optional-dependencies"))
+                }) {
+                    return Err("leaves its dependencies to the build backend");
+                }
+            }
+            Some(_) => return Err("has a `dynamic` value Vorda cannot read"),
+        }
+        list(&mut names, p.get("dependencies"))?;
+        for extra in table(p.get("optional-dependencies"))?.into_iter().flatten() {
+            list(&mut names, Some(&extra.1))?;
+        }
+    }
+    for (_, group) in table(value.get("dependency-groups"))?.into_iter().flatten() {
+        let toml::Value::Array(items) = group else {
+            return Err("has a dependency group Vorda cannot read");
+        };
+        for item in items {
+            match item {
+                toml::Value::Table(t) if t.keys().all(|k| k == "include-group") => {}
+                r => requirement(&mut names, &r)?,
+            }
+        }
+    }
+    let tool = |path: &[&str]| path.iter().try_fold(value.get("tool")?, |v, k| v.get(*k));
+    list(&mut names, tool(&["uv", "dev-dependencies"]))?;
+    // Poetry names its dependencies as table keys.
+    let mut poetry_keys = |v: Option<&toml::Value>| -> std::result::Result<(), &'static str> {
+        for (k, _) in table(v)?.into_iter().flatten() {
+            if k != "python" {
+                names.push(python_name(&k));
+            }
+        }
+        Ok(())
+    };
+    poetry_keys(tool(&["poetry", "dependencies"]))?;
+    poetry_keys(tool(&["poetry", "dev-dependencies"]))?;
+    for (_, group) in table(tool(&["poetry", "group"]))?.into_iter().flatten() {
+        poetry_keys(group.get("dependencies"))?;
+    }
+    // Other tools' dependency tables: any entry at all is a doubt.
+    fn populated(value: &toml::Value) -> bool {
+        match value {
+            toml::Value::Array(a) => a.iter().any(populated),
+            toml::Value::Table(t) => t.values().any(populated),
+            _ => true,
+        }
+    }
+    let any = |path: &[&str]| tool(path).is_some_and(populated);
+    let groups = |path: &[&str], keys: &[&str]| {
+        tool(path).and_then(toml::Value::as_table).is_some_and(|g| {
+            g.values()
+                .any(|g| keys.iter().any(|k| g.get(*k).is_some_and(populated)))
+        })
+    };
+    let other = any(&["pdm", "dependencies"])
+        || any(&["pdm", "optional-dependencies"])
+        || any(&["pdm", "dev-dependencies"])
+        || groups(&["pdm", "group"], &["dependencies"])
+        || groups(&["hatch", "envs"], &["dependencies", "extra-dependencies"])
+        || any(&["pixi", "dependencies"])
+        || any(&["pixi", "pypi-dependencies"])
+        || groups(&["pixi", "feature"], &["dependencies", "pypi-dependencies"])
+        || any(&["flit", "metadata", "requires"])
+        || any(&["flit", "metadata", "requires-extra"])
+        || any(&["rye", "dev-dependencies"]);
+    if other {
+        return Err("declares dependencies in a tool table Vorda does not read");
+    }
+    Ok(names)
+}
+
 fn rx(s: &str) -> Regex {
     Regex::new(s).expect("static parser expression")
+}
+
+/// What a lock entry is, by its recorded source. Only a registry release is looked up by name;
+/// only the root or a proven workspace member is skipped; anything else is an uncheckable row.
+enum Gate {
+    Registry,
+    /// The root or a workspace member: the folder, relative to the lock.
+    FirstParty(String),
+    /// Not a registry release and not proven first-party: the source, named for the row.
+    Unchecked(String),
+}
+
+/// A lock-relative folder path that is not empty and stays inside the project.
+fn inside(path: &str) -> bool {
+    !path.trim().is_empty() && lock_validation::inside_project(path)
+}
+
+/// Whether `url` is an `http(s)` URL: a package index, not a folder or a VCS checkout.
+fn index_url(url: &str) -> bool {
+    url.starts_with("https://") || url.starts_with("http://")
+}
+
+/// Whether an npm or Yarn `resolved` URL is a registry tarball (`.../-/NAME-VERSION.tgz`).
+fn registry_tarball(url: &str) -> bool {
+    let url = url.split(['#', '?']).next().unwrap_or(url);
+    index_url(url) && url.contains("/-/") && url.ends_with(".tgz")
+}
+
+/// The crates a Cargo.lock lists without a `source` that are proven first-party: the root
+/// package and the `[workspace] members` found on disk the way the first-party-only check
+/// finds members (folder paths, optionally one trailing `*`, plus `.` or `./` for the root
+/// package itself), each named by its own Cargo.toml. A `**` member or any `exclude` proves no
+/// member. Crate name to folder. Path dependencies that are not members (vendored or `[patch]`
+/// copies, folders outside the project) are never in it.
+fn cargo_first_party(
+    dir: &Path,
+    root: &Path,
+) -> std::result::Result<BTreeMap<String, String>, String> {
+    let read = |member: &str| -> Option<toml::Value> {
+        let text = read_text(&dir.join(member).join("Cargo.toml"), root)?;
+        lock_validation::toml_bounded(&text).ok()?;
+        text.parse().ok()
+    };
+    let name_of = |v: &toml::Value| {
+        v.get("package")
+            .and_then(|p| p.get("name"))
+            .and_then(toml::Value::as_str)
+            .map(str::to_owned)
+    };
+    let top = read(".").ok_or("there is no readable Cargo.toml beside it")?;
+    let mut crates = BTreeMap::new();
+    match (name_of(&top), top.get("package")) {
+        (Some(n), _) => {
+            crates.insert(n, ".".to_string());
+        }
+        (None, Some(_)) => return Err("Cargo.toml's [package] has no readable name".into()),
+        (None, None) => {}
+    }
+    let Some(workspace) = top.get("workspace") else {
+        return Ok(crates);
+    };
+    let unreadable = || "Cargo.toml has a [workspace] table Vorda cannot read".to_string();
+    let list = |key: &str| -> Option<Vec<String>> {
+        match workspace.get(key) {
+            None => Some(Vec::new()),
+            Some(toml::Value::Array(a)) => {
+                a.iter().map(|g| g.as_str().map(str::to_owned)).collect()
+            }
+            Some(_) => None,
+        }
+    };
+    let (true, Some(include), Some(exclude)) =
+        (workspace.is_table(), list("members"), list("exclude"))
+    else {
+        return Err(unreadable());
+    };
+    let (roots, subdirs): (Vec<String>, Vec<String>) = include
+        .into_iter()
+        .partition(|g| matches!(g.as_str(), "." | "./"));
+    if unmatched_pattern("Cargo.toml", &subdirs).is_some()
+        || subdirs
+            .iter()
+            .any(|g| g.trim_end_matches('/').ends_with("**"))
+    {
+        return Err("Cargo.toml has a workspace pattern Vorda does not match against disk".into());
+    }
+    // Cargo excludes a whole subtree, even below a member pattern; Vorda does not model that,
+    // so no member is proven when there is an exclude list.
+    if !exclude.is_empty() {
+        return Err(
+            "Cargo.toml has a [workspace] exclude list, which Vorda does not match against disk"
+                .into(),
+        );
+    }
+    if !roots.is_empty() && crates.is_empty() {
+        return Err("workspace member .'s Cargo.toml has no readable [package] name".into());
+    }
+    if !subdirs.is_empty() {
+        let workspaces = lock_validation::Workspaces::new(Some(&json!({ "workspaces": subdirs })))?;
+        for member in members_on_disk(dir, &workspaces, "Cargo.toml")? {
+            let name = read(&member).as_ref().and_then(name_of).ok_or_else(|| {
+                format!("workspace member {member}'s Cargo.toml has no readable [package] name")
+            })?;
+            if crates.insert(name.clone(), member).is_some() {
+                return Err(format!("two workspace crates are named {name}"));
+            }
+        }
+    }
+    Ok(crates)
+}
+
+thread_local! {
+    /// The proven first-party crates for the Cargo.lock being read, from `cargo_first_party`.
+    /// The scan always sets it. It is unset only for `parse_lockfile` (capture and the hub),
+    /// which has no folder: there a crate with no `source` is listed as before.
+    static CARGO_FIRST_PARTY: std::cell::RefCell<Option<std::result::Result<BTreeMap<String, String>, String>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The gate for one Cargo, uv, Poetry or PDM lock entry.
+fn toml_gate(
+    lock: &str,
+    block: &toml::Value,
+    members: &[&str],
+    cargo: Option<&std::result::Result<BTreeMap<String, String>, String>>,
+    shared_paths: &std::collections::BTreeSet<String>,
+) -> Gate {
+    let package = block
+        .get("name")
+        .and_then(toml::Value::as_str)
+        .unwrap_or("");
+    let source = block.get("source");
+    let unreadable = || Gate::Unchecked("a source Vorda cannot read".into());
+    match lock {
+        // Cargo writes no `source` for the root, workspace members and path crates alike.
+        "Cargo.lock" => match source {
+            None => match cargo {
+                // Read without its folder (capture and the hub): nothing can be proven, so the
+                // crate is listed by name and version as before, which every older device sent.
+                None => Gate::Registry,
+                Some(Ok(crates)) if !shared_paths.contains(package) => match crates.get(package) {
+                    Some(folder) => Gate::FirstParty(folder.clone()),
+                    None => Gate::Unchecked(
+                        "a path crate that is not the root package or a workspace member".into(),
+                    ),
+                },
+                Some(Ok(_)) => {
+                    Gate::Unchecked("a path crate whose name another path crate shares".into())
+                }
+                Some(Err(why)) => Gate::Unchecked(format!("a path crate ({why})")),
+            },
+            Some(toml::Value::String(s)) => match s.as_str() {
+                "registry+https://github.com/rust-lang/crates.io-index"
+                | "sparse+https://index.crates.io/" => Gate::Registry,
+                // Source replacement (mirrors) keeps crates.io here: another registry is
+                // another set of crates.
+                other => Gate::Unchecked(other.split('#').next().unwrap_or(other).to_owned()),
+            },
+            Some(_) => unreadable(),
+        },
+        "uv.lock" => {
+            let Some(source) = source.and_then(toml::Value::as_table) else {
+                return unreadable();
+            };
+            let only = |key: &str| {
+                (source.len() == 1)
+                    .then(|| source.get(key).and_then(toml::Value::as_str))
+                    .flatten()
+            };
+            if only("registry").is_some_and(index_url) {
+                return Gate::Registry;
+            }
+            if let Some(local) = ["editable", "virtual", "directory"]
+                .into_iter()
+                .find_map(only)
+            {
+                return if inside(local) && (folder(local) == "." || members.contains(&package)) {
+                    Gate::FirstParty(local.to_owned())
+                } else {
+                    Gate::Unchecked(format!("file:{local}"))
+                };
+            }
+            // git, url, path, a local `registry` folder (find-links), or anything else.
+            let named: Vec<_> = source
+                .iter()
+                .filter_map(|(k, v)| v.as_str().map(|v| format!("{k}:{v}")))
+                .collect();
+            if named.is_empty() {
+                unreadable()
+            } else {
+                Gate::Unchecked(named.join(", "))
+            }
+        }
+        // Poetry writes no source for PyPI and never lists the root; it has no workspaces,
+        // so a `directory` package is never proven first-party.
+        "poetry.lock" => match source {
+            None => Gate::Registry,
+            Some(toml::Value::Table(source)) => {
+                let field = |k: &str| source.get(k).and_then(toml::Value::as_str);
+                match (field("type"), field("url")) {
+                    (Some("legacy"), Some(url)) if index_url(url) => Gate::Registry,
+                    (Some(kind), Some(url)) => Gate::Unchecked(format!("{kind}:{url}")),
+                    (Some(kind), None) => Gate::Unchecked(kind.to_owned()),
+                    (None, _) => unreadable(),
+                }
+            }
+            Some(_) => unreadable(),
+        },
+        _ => Gate::Registry,
+    }
+}
+
+/// The gate for a Yarn Berry `resolution` (`name@reference`).
+fn yarn_berry_gate(resolution: &str) -> Gate {
+    let reference = |r: &str| {
+        let at = r[usize::from(r.starts_with('@'))..].find('@')? + usize::from(r.starts_with('@'));
+        (at > 0).then(|| r[at + 1..].to_owned())
+    };
+    let Some(target) = reference(resolution) else {
+        return Gate::Unchecked(format!("an unreadable resolution {resolution}"));
+    };
+    if target.starts_with("npm:") {
+        return Gate::Registry;
+    }
+    if let Some(path) = target.strip_prefix("workspace:") {
+        return if inside(path) {
+            Gate::FirstParty(path.to_owned())
+        } else {
+            Gate::Unchecked(format!("workspace:{path} (outside the project)"))
+        };
+    }
+    // `patch:NAME@npm%3AVERSION#...`: a patch of a registry release is that release.
+    if let Some(patched) = target.strip_prefix("patch:") {
+        let patched = patched
+            .split('#')
+            .next()
+            .unwrap_or(patched)
+            .replace("%3A", ":");
+        if reference(&patched).is_some_and(|r| r.starts_with("npm:")) {
+            return Gate::Registry;
+        }
+    }
+    Gate::Unchecked(target.split("::").next().unwrap_or(&target).to_owned())
 }
 
 /// The package a Yarn Berry block installs, from its `resolution`.
@@ -1103,6 +1998,16 @@ pub(super) fn lockfile_report(
     path: &Path,
     root: Option<&Path>,
 ) -> Result<(Vec<Package>, Vec<String>)> {
+    read_lockfile(path, root, pypi::Mode::Listed, &[])
+}
+
+/// `modules`: unchecked rows for the Maven modules a pom.xml lists that the scan does not read.
+fn read_lockfile(
+    path: &Path,
+    root: Option<&Path>,
+    python: pypi::Mode<'_>,
+    modules: &[String],
+) -> Result<(Vec<Package>, Vec<String>)> {
     let path = input::absolute(path)?;
     let root = root.map(input::absolute).transpose()?;
     let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
@@ -1113,7 +2018,7 @@ pub(super) fn lockfile_report(
     if !supported(name) && !requirements_input(&path, root.as_deref().unwrap_or(parent)) {
         let root = root.as_deref().unwrap_or(parent);
         LISTINGS.with(|cache| cache.borrow_mut().clear());
-        return Err(error(unsupported(&path, root)?.unwrap_or_else(|| {
+        return Err(error(unsupported(&path, root, |lock| js_lock_in_scope(lock, lock_present))?.unwrap_or_else(|| {
             format!("Vorda does not read {name} directly; scan its supported lockfile or containing folder")
         })));
     }
@@ -1156,8 +2061,34 @@ pub(super) fn lockfile_report(
         let (_, module_issues) = parse_lockfile_report(name, &text, &path.to_string_lossy())?;
         issues.extend(module_issues.into_iter().filter(|i| i != GO_BEFORE_117));
         (packages, issues)
+    } else if name == "pom.xml" {
+        // Parent POMs are read only inside the scanned root (or the pom's own folder).
+        let within = root.as_deref().unwrap_or(parent);
+        let read = |file: &Path| {
+            input::read_regular(file, Some(within), input::MAX_FILE, false)
+                .ok()
+                .and_then(|bytes| String::from_utf8(bytes).ok())
+        };
+        let fetch = |g: &str, a: &str, v: &str| {
+            CENTRAL.with(|c| match c.borrow_mut().as_mut() {
+                Some(central) => central.pom(g, a, v),
+                None => Err("this scan is offline".into()),
+            })
+        };
+        let online = CENTRAL.with(|c| c.borrow().is_some());
+        let remote: Option<pom::Remote> = online.then_some(&fetch);
+        let (packages, mut issues) =
+            pom_entries(&path, &text, &read, remote).map_err(lock_validation::file)?;
+        issues.splice(0..0, modules.iter().cloned());
+        (packages, issues)
     } else {
-        parse_lockfile_report(name, &text, &path.to_string_lossy())?
+        if name == "Cargo.lock" {
+            let first_party = cargo_first_party(parent, root.as_deref().unwrap_or(parent));
+            CARGO_FIRST_PARTY.with(|c| *c.borrow_mut() = Some(first_party));
+        }
+        let read = parse_lockfile_report(name, &text, &path.to_string_lossy());
+        CARGO_FIRST_PARTY.with(|c| c.borrow_mut().take());
+        read?
     };
     // A go.work at or above a module can change its versions (`use`, `replace`). Vorda never
     // opens it: any entry named go.work (file, folder, broken link) makes coverage unknown.
@@ -1172,6 +2103,11 @@ pub(super) fn lockfile_report(
     if packages.len() + issues.len() > MAX_INPUT_PACKAGES {
         return Err(over_input_cap());
     }
+    if name.starts_with("requirements") && !(packages.is_empty() && issues.is_empty()) {
+        // Interpreter evidence is read only from the requirements file's own folder.
+        let read_sibling = |file: &Path| pypi::sibling(file, parent);
+        python.extend(&path, &text, &read_sibling, &mut packages, &mut issues);
+    }
     if dev {
         for p in &mut packages {
             p.scope = "likely-dev-only".into();
@@ -1180,6 +2116,9 @@ pub(super) fn lockfile_report(
     Ok((packages, issues))
 }
 
+/// The packages a lockfile's text lists, refusing any uncheckable entry. Used by capture and the
+/// hub, which have no folder: a Cargo crate with no `source` cannot be proven first-party here,
+/// so it is listed by name and version, as every older device sent it.
 pub fn parse_lockfile(name: &str, text: &str, path: &str) -> Result<Vec<Package>> {
     let (packages, issues) = parse_lockfile_report(name, text, path)?;
     if !issues.is_empty() {
@@ -1205,11 +2144,19 @@ fn parse_lockfile_entries(
     let mut out = Vec::new();
     let mut issues = Vec::new();
     let unresolved_paths = Unreadable::default();
-    // Workspace members are skipped, not listed, but still count toward the per-input cap.
-    let members = std::cell::Cell::new(0);
+    // The root project and workspace members are first-party code: skipped, not listed, but
+    // counted toward the per-input cap, and a lockfile that lists only them is an empty one.
+    let first_party = std::cell::RefCell::new(Vec::<String>::new());
+    // Other local folders skipped without a version (pylock): not known to be first-party.
+    let local_folders = std::cell::RefCell::new(Vec::<String>::new());
+    FIRST_PARTY_ONLY.with(|f| f.borrow_mut().clear());
     let empty;
     let mut add = |n: &str, v: &str, e: &str, dev: bool| -> Result<()> {
-        if out.len() + issues.len() + unresolved_paths.seen.get() + members.get()
+        if out.len()
+            + issues.len()
+            + unresolved_paths.seen.get()
+            + first_party.borrow().len()
+            + local_folders.borrow().len()
             >= MAX_INPUT_PACKAGES
         {
             return Err(over_input_cap());
@@ -1229,10 +2176,21 @@ fn parse_lockfile_entries(
             }
             return Ok((packages, issues));
         }
-        "package-lock.json" => {
+        "package-lock.json" | "npm-shrinkwrap.json" => {
             let data: Value = serde_json::from_str(text)?;
             if !data.is_object() {
-                return Err(error("invalid package-lock schema"));
+                return Err(error(format!("invalid {name} schema")));
+            }
+            if name == "npm-shrinkwrap.json"
+                && !match data["lockfileVersion"].as_u64() {
+                    Some(1) => data.get("packages").is_none(),
+                    Some(2 | 3) => data["packages"].is_object(),
+                    _ => false,
+                }
+            {
+                return Err(error(
+                    "invalid npm-shrinkwrap.json schema or lockfile version",
+                ));
             }
             if let Some(packages) = data.get("packages") {
                 empty = packages.as_object().is_some_and(|m| {
@@ -1270,10 +2228,11 @@ fn parse_lockfile_entries(
                             && lock_validation::inside_project(key)
                             && workspaces.member(key)
                         {
-                            members.set(members.get() + 1);
+                            first_party.borrow_mut().push(key.to_string());
                             continue;
                         }
-                        if (p.get("link") == Some(&Value::Bool(true)) && p.get("version").is_none())
+                        // A link is local code whatever its version: never a registry release.
+                        if p.get("link") == Some(&Value::Bool(true))
                             || !key.contains("node_modules/")
                         {
                             unresolved_paths.push(lock_validation::uncheckable(
@@ -1284,6 +2243,24 @@ fn parse_lockfile_entries(
                                         .filter(|r| !r.is_empty())
                                         .unwrap_or(key)
                                 ),
+                            ));
+                            continue;
+                        }
+                        // Only a registry tarball (or no `resolved`, which npm writes for
+                        // registry packages when told to omit it) is a registry release; git,
+                        // `file:`, other URLs and unreadable values are uncheckable.
+                        let resolved = match p.get("resolved") {
+                            None => None,
+                            Some(Value::String(r)) if registry_tarball(r) => None,
+                            Some(Value::String(r)) => {
+                                Some(r.split('#').next().unwrap_or(r).to_owned())
+                            }
+                            Some(other) => Some(format!("resolved {other}")),
+                        };
+                        if let Some(resolved) = resolved {
+                            unresolved_paths.push(lock_validation::uncheckable(
+                                p.get("name").and_then(Value::as_str).unwrap_or(key),
+                                &resolved,
                             ));
                             continue;
                         }
@@ -1385,6 +2362,18 @@ fn parse_lockfile_entries(
                     ))
                 })?;
                 for p in items {
+                    // A `path` repository package is local code, not a Packagist release.
+                    // Composer has no workspaces, so it cannot be checked.
+                    if let Some(url) = ["dist", "source"]
+                        .iter()
+                        .find_map(|k| (p[k]["type"] == "path").then(|| super::string(&p[k], "url")))
+                    {
+                        unresolved_paths.push(lock_validation::uncheckable(
+                            super::string(p, "name"),
+                            &format!("file:{url}"),
+                        ));
+                        continue;
+                    }
                     add(
                         super::string(p, "name"),
                         super::string(p, "version").trim_start_matches('v'),
@@ -1394,19 +2383,20 @@ fn parse_lockfile_entries(
                 }
             }
         }
-        "Cargo.lock" | "poetry.lock" | "uv.lock" => {
+        "Cargo.lock" | "poetry.lock" | "uv.lock" | "pdm.lock" => {
             let data = lock_validation::toml_lock(name, text)?;
             let packages = match data.get("package") {
                 None => &[][..],
                 Some(toml::Value::Array(packages)) => packages.as_slice(),
                 Some(_) => return Err(error("invalid package collection")),
             };
-            // Declared empty: Cargo's bare version header, or uv/Poetry's `package = []`.
+            // Declared empty: Cargo's bare version header, uv/Poetry's `package = []`, or a PDM
+            // lock with no package table (PDM leaves it out when nothing is locked).
             empty = packages.is_empty()
-                && if name == "Cargo.lock" {
-                    data.keys().all(|k| k == "version")
-                } else {
-                    data.contains_key("package")
+                && match name {
+                    "Cargo.lock" => data.keys().all(|k| k == "version"),
+                    "pdm.lock" => data.keys().all(|k| k == "metadata"),
+                    _ => data.contains_key("package"),
                 };
             let members: Vec<_> = data
                 .get("manifest")
@@ -1416,26 +2406,45 @@ fn parse_lockfile_entries(
                 .flatten()
                 .filter_map(toml::Value::as_str)
                 .collect();
+            let cargo = CARGO_FIRST_PARTY.with(|c| c.borrow_mut().take());
+            // Path crates sharing a name cannot be told apart by name.
+            let mut shared_paths = std::collections::BTreeSet::new();
+            let mut path_names = std::collections::BTreeSet::new();
+            for block in packages
+                .iter()
+                .filter(|b| name == "Cargo.lock" && b.get("source").is_none())
+            {
+                let n = block
+                    .get("name")
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or("");
+                if !path_names.insert(n) {
+                    shared_paths.insert(n.to_owned());
+                }
+            }
             for block in packages {
                 let field = |key: &str| block.get(key).and_then(toml::Value::as_str);
                 let package = field("name").unwrap_or("");
-                let local = block
-                    .get("source")
-                    .and_then(|s| s.get("editable").or_else(|| s.get("virtual")))
-                    .and_then(toml::Value::as_str)
-                    .filter(|_| name == "uv.lock");
-                if let Some(local) = local {
-                    // An editable source outside the project cannot be checked.
-                    if !lock_validation::inside_project(local) {
-                        unresolved_paths.push(lock_validation::uncheckable(
-                            package,
-                            &format!("file:{local}"),
-                        ));
+                if name == "pdm.lock" {
+                    if let Some(source) = ["git", "hg", "svn", "bzr", "url", "path", "editable"]
+                        .into_iter()
+                        .find(|key| block.get(key).is_some_and(|v| v.as_bool() != Some(false)))
+                    {
+                        unresolved_paths.push(lock_validation::uncheckable(package, source));
                         continue;
                     }
-                    // The root and workspace members are first-party code, skipped; other
-                    // local packages (vendored copies) are queried by name and version.
-                    if local == "." || members.contains(&package) {
+                }
+                // Only registry releases are looked up by name, never a same-named project.
+                // Only the root and proven workspace members are skipped; any other source
+                // (path, VCS, archive, a local index, or one Vorda cannot read) is uncheckable.
+                match toml_gate(name, block, &members, cargo.as_ref(), &shared_paths) {
+                    Gate::Registry => {}
+                    Gate::FirstParty(local) => {
+                        first_party.borrow_mut().push(local);
+                        continue;
+                    }
+                    Gate::Unchecked(source) => {
+                        unresolved_paths.push(lock_validation::uncheckable(package, &source));
                         continue;
                     }
                 }
@@ -1466,9 +2475,10 @@ fn parse_lockfile_entries(
                     .and_then(|d| d.get("path"))
                     .and_then(toml::Value::as_str);
                 if let Some(local) = directory {
-                    // A folder inside the project with no version is first-party code, skipped;
-                    // a versioned copy is queried by name and version.
-                    if !lock_validation::inside_project(local) {
+                    // A folder inside the project with no version is skipped only when it is the
+                    // root: pylock does not say which other folders are members. A versioned copy
+                    // is not a registry release: never looked up by name.
+                    if !inside(local) {
                         unresolved_paths.push(lock_validation::uncheckable(
                             package,
                             &format!("file:{local}"),
@@ -1476,9 +2486,18 @@ fn parse_lockfile_entries(
                         continue;
                     }
                     if field("version").is_none() {
-                        members.set(members.get() + 1);
-                        continue;
+                        if folder(local) == "." {
+                            first_party.borrow_mut().push(local.to_owned());
+                        } else {
+                            local_folders.borrow_mut().push(local.to_owned());
+                        }
+                    } else {
+                        unresolved_paths.push(lock_validation::uncheckable(
+                            package,
+                            &format!("file:{local}"),
+                        ));
                     }
+                    continue;
                 } else if let Some(source) = ["vcs", "archive", "directory"]
                     .into_iter()
                     .find(|key| block.get(key).is_some())
@@ -1531,17 +2550,82 @@ fn parse_lockfile_entries(
                 unresolved_paths.push(GO_BEFORE_117.into());
             }
         }
+        // osv-scanner's reading: `group:artifact:version=configurations` per line.
+        "gradle.lockfile" | "buildscript-gradle.lockfile" => {
+            let text = text.trim_start_matches('\u{feff}');
+            empty = text.lines().any(|l| l.trim().starts_with("empty="));
+            let mut seen = std::collections::HashSet::new();
+            for line in text.lines().map(str::trim) {
+                if line.is_empty() || line.starts_with('#') || line.starts_with("empty=") {
+                    continue;
+                }
+                // Gradle writes `=configurations` on every entry; a line without one is not its own.
+                let Some((coordinate, configurations)) = line.split_once('=') else {
+                    add(line, "", "Maven", false)?;
+                    continue;
+                };
+                match coordinate.split(':').collect::<Vec<_>>()[..] {
+                    [group, artifact, version] if !group.is_empty() && !artifact.is_empty() => {
+                        // Resolved only by test configurations: test-only, like a pom's test scope.
+                        let test = !configurations.is_empty()
+                            && configurations
+                                .split(',')
+                                .all(|c| c.trim().starts_with("test"));
+                        if seen.insert(coordinate) {
+                            add(&format!("{group}:{artifact}"), version, "Maven", test)?;
+                        }
+                    }
+                    // An empty version makes `add` name the line as malformed.
+                    _ => add(coordinate, "", "Maven", false)?,
+                }
+            }
+        }
         "Gemfile.lock" => {
             empty = lock_validation::empty_text(name, text);
             let spec = rx(r"^    ([^\s].*|) \(([^)]*)\)$");
             let mut specs = false;
             let mut seen = std::collections::HashSet::new();
+            // The source section the specs sit in: only `GEM` lists registry releases. A `PATH`
+            // inside the project is first-party code; `GIT`, a `PATH` outside it and plugin
+            // sources cannot be checked.
+            let (mut section, mut remote) = (String::new(), String::new());
             for line in text.lines() {
                 if !line.starts_with(' ') && !line.is_empty() {
                     specs = false;
+                    section = line.trim_end().to_owned();
+                    remote.clear();
+                }
+                if let Some(r) = line.strip_prefix("  remote: ") {
+                    remote = r.trim().to_owned();
                 }
                 if line == "  specs:" {
                     specs = true;
+                    continue;
+                }
+                if specs
+                    && section != "GEM"
+                    && line.starts_with("    ")
+                    && !line.starts_with("      ")
+                    && !line.trim().is_empty()
+                {
+                    let gem = spec
+                        .captures(line)
+                        .map_or(line.trim().to_owned(), |c| c[1].to_owned());
+                    // Only `remote: .` (the gemspec project itself) is the root; a missing,
+                    // absolute or other remote is not proven first-party.
+                    if section == "PATH" && matches!(remote.as_str(), "." | "./") {
+                        first_party.borrow_mut().push(".".into());
+                    } else {
+                        let kind = if section == "PATH" { "file" } else { "git" };
+                        let source = if remote.is_empty() {
+                            format!("{section} with no remote")
+                        } else if section == "PATH" || section == "GIT" {
+                            format!("{kind}:{remote}")
+                        } else {
+                            format!("{section} {remote}")
+                        };
+                        unresolved_paths.push(lock_validation::uncheckable(&gem, &source));
+                    }
                     continue;
                 }
                 if specs && !line.starts_with("      ") && !line.trim().is_empty() {
@@ -1560,6 +2644,7 @@ fn parse_lockfile_entries(
         }
         "yarn.lock" => {
             empty = lock_validation::empty_text(name, text);
+            let berry = rx(r#"(?m)^['"]?__metadata['"]?:"#).is_match(text);
             let header = rx(r#"^"?((?:@[^/\s]+/)?[^@\s:"]+)@"#);
             let version = rx(r#"\n[ \t]+version[ :]+("[^"]*"|[^\r\n]+)"#);
             let metadata = rx(r#"^['"]?__metadata['"]?:"#);
@@ -1576,7 +2661,38 @@ fn parse_lockfile_entries(
                             .as_ref()
                             .map(|v| v[1].trim().trim_matches('"'))
                             .unwrap_or("");
-                        if let Some(n) = n {
+                        // Berry's `resolution` names the source; yarn v1 has none, and its
+                        // `resolved` URL does. Only an `npm:` release (or a `patch:` of one), or a
+                        // v1 registry tarball, is looked up; an in-project `workspace:` is
+                        // first-party; anything else is uncheckable.
+                        let shown = block
+                            .lines()
+                            .next()
+                            .unwrap_or("")
+                            .trim()
+                            .trim_end_matches(':');
+                        let gate = match rx(r#"\n[ \t]+resolution:[ \t]+"?([^"\r\n]+)"?"#)
+                            .captures(&block)
+                        {
+                            Some(c) => yarn_berry_gate(&c[1]),
+                            None if berry => {
+                                Gate::Unchecked("a Berry entry with no resolution".into())
+                            }
+                            None => match rx(r#"\n[ \t]+resolved[ \t]+"?([^"\r\n]+)"?"#)
+                                .captures(&block)
+                            {
+                                Some(c) if registry_tarball(&c[1]) => Gate::Registry,
+                                Some(c) => Gate::Unchecked(
+                                    c[1].split('#').next().unwrap_or(&c[1]).to_owned(),
+                                ),
+                                None => Gate::Unchecked("an entry with no resolved URL".into()),
+                            },
+                        };
+                        if let Gate::FirstParty(path) = gate {
+                            first_party.borrow_mut().push(path);
+                        } else if let Gate::Unchecked(source) = gate {
+                            unresolved_paths.push(lock_validation::uncheckable(shown, &source));
+                        } else if let Some(n) = n {
                             let spec = block[n.get(0).map_or(0, |m| m.end())..]
                                 .split([',', '"', '\n'])
                                 .next()
@@ -1699,11 +2815,26 @@ fn parse_lockfile_entries(
                         workspaces.is_some_and(|w| w.contains_key(path))
                             && lock_validation::inside_project(path)
                     }) {
+                        first_party
+                            .borrow_mut()
+                            .push(v.trim_start_matches("workspace:").to_owned());
                         continue;
                     }
                     add(n, v, "npm", false)?;
                 } else {
                     unresolved_paths.push(lock_validation::uncheckable(key, locator));
+                }
+            }
+            // Every member bun names, whether or not it has a package entry, so each one's
+            // manifest is read before the lock counts as empty.
+            for key in workspaces.into_iter().flat_map(|w| w.keys()) {
+                if !key.is_empty()
+                    && !first_party
+                        .borrow()
+                        .iter()
+                        .any(|m| folder(m) == folder(key))
+                {
+                    first_party.borrow_mut().push(key.clone());
                 }
             }
         }
@@ -1718,10 +2849,7 @@ fn parse_lockfile_entries(
             empty = text
                 .lines()
                 .all(|l| l.trim().is_empty() || l.trim().starts_with('#'));
-            // `===` (arbitrary equality) is an exact pin too.
-            let exact = rx(r"^[\w.-]+(?:\[[^\]]+\])?===?[^\s;*\\=]+(?:\s|;|$)");
-            let pin = rx(r"^([\w.-]+)(?:\[[^\]]+\])?===?([^\s;\\=]+)");
-            let unpinned = rx(r"^([A-Za-z0-9][\w.-]*)");
+            let exact = rx(r"^([\w.-]+)(?:\[[^\]]+\])?\s*===?\s*([A-Za-z0-9][A-Za-z0-9._+!-]*)$");
             for (number, line) in text.lines().enumerate() {
                 let line = line.trim();
                 if ["-r", "--requirement"].iter().any(|p| line.starts_with(p)) {
@@ -1741,38 +2869,78 @@ fn parse_lockfile_entries(
                 if line.is_empty() || line.starts_with(['#', '-', '\\']) {
                     continue;
                 }
-                if !exact.is_match(line) {
-                    // A bare name or a range (`fastapi>=0.115  # api`), not a URL or path.
-                    let spec = line.split(" #").next().unwrap_or(line).trim_end();
-                    let issue = match unpinned.captures(spec) {
-                        Some(c) if !spec.contains(['@', '/', '\\']) && !spec.contains("==") => {
-                            lock_validation::unpinned(&c[1], number + 1, name)
-                        }
-                        _ => lock_validation::uncheckable(&format!("line {}", number + 1), line),
-                    };
-                    unresolved_paths.push(issue);
+                let spec = pypi::declaration(line);
+                if let Some(pin) = exact.captures(spec) {
+                    add(&pin[1], &pin[2], "PyPI", false)?;
                     continue;
                 }
-                if let Some(c) = pin.captures(line) {
-                    add(&c[1], &c[2], "PyPI", false)?;
-                }
+                let issue = match pypi::requirement_name(spec) {
+                    Some(pkg)
+                        if !spec.contains(['@', '/', '\\'])
+                            && (!spec.contains("==") || spec.contains(['*', ','])) =>
+                    {
+                        lock_validation::unpinned(pkg, number + 1, name)
+                    }
+                    _ => lock_validation::uncheckable(&format!("line {}", number + 1), line),
+                };
+                unresolved_paths.push(issue);
             }
         }
+        "pom.xml" => return pom_entries(Path::new(path), text, &|_| None, None),
         _ => {
             return Err(error(
                 "Vorda does not read this dependency format; it is not supported",
             ))
         }
     }
-    if out.len() + issues.len() + unresolved_paths.seen.get() + members.get() > MAX_INPUT_PACKAGES {
+    if out.len()
+        + issues.len()
+        + unresolved_paths.seen.get()
+        + first_party.borrow().len()
+        + local_folders.borrow().len()
+        > MAX_INPUT_PACKAGES
+    {
         return Err(over_input_cap());
     }
     issues.extend(unresolved_paths.kept.into_inner());
-    if out.is_empty() && issues.is_empty() && !empty {
-        return Err(error(format!(
-            "no readable package entries; file content {}",
-            lock_validation::display(text)
-        )));
+    if out.is_empty() && issues.is_empty() {
+        if let Some(local) = local_folders.borrow().first() {
+            return Err(error(format!(
+                "lists only the local folder {local} and the project itself, and does not show whether that folder is first-party code or a vendored copy; coverage is unknown"
+            )));
+        }
+        if first_party.borrow().is_empty() && !empty {
+            return Err(error(format!(
+                "no readable package entries; file content {}",
+                lock_validation::display(text)
+            )));
+        }
+        FIRST_PARTY_ONLY.with(|f| *f.borrow_mut() = first_party.into_inner());
+    }
+    Ok((out, issues))
+}
+
+/// A pom.xml's direct dependencies as Maven packages, plus the entries and gaps left unchecked.
+fn pom_entries(
+    path: &Path,
+    text: &str,
+    read: pom::Reader,
+    remote: Option<pom::Remote>,
+) -> Result<(Vec<Package>, Vec<String>)> {
+    let (deps, mut issues) = pom::report(path, text, read, remote)?;
+    let mut out = Vec::new();
+    for (name, version, test) in deps {
+        match lock_validation::entry_issue(&name, &version, "Maven") {
+            Some(issue) => issues.push(issue),
+            None => out.push(package(
+                &name,
+                &version,
+                "Maven",
+                &path.to_string_lossy(),
+                test,
+                "project",
+            )),
+        }
     }
     Ok((out, issues))
 }
@@ -1901,6 +3069,14 @@ fn walked_elsewhere(link: &Path, root: &Path) -> Option<PathBuf> {
 }
 
 pub fn collect(options: &InventoryOptions) -> Result<Record> {
+    collect_inventory(options, false)
+}
+
+pub(crate) fn collect_for_scan(options: &InventoryOptions) -> Result<Record> {
+    collect_inventory(options, true)
+}
+
+fn collect_inventory(options: &InventoryOptions, scan: bool) -> Result<Record> {
     if let Some(path) = &options.oci {
         let path = input::absolute(path)?;
         let result = super::container::inventory(&path, super::container::Limits::default());
@@ -1908,6 +3084,21 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
     }
     // Lockfile listings are read once per scan, never carried into the next one.
     LISTINGS.with(|cache| cache.borrow_mut().clear());
+    // So are POMs from Maven Central, which only online scans download.
+    struct Online;
+    impl Drop for Online {
+        fn drop(&mut self) {
+            CENTRAL.with(|c| c.borrow_mut().take());
+        }
+    }
+    let _online = Online;
+    CENTRAL.with(|c| {
+        *c.borrow_mut() = options
+            .maven_central
+            .then(|| central::Central::new(central::MAVEN_CENTRAL))
+    });
+    let mut pypi = (scan && options.maven_central).then(pypi::Registry::new);
+    let mut npm = (scan && options.maven_central && !options.machine).then(npm::Registry::default);
     // Errors Vorda names as not covered (an unsupported format, an unlocked manifest, an
     // unpinned entry) rather than a read or lookup that failed. Each is also in `errors`.
     let mut gaps = Vec::<String>::new();
@@ -1931,6 +3122,13 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
                 continue;
             }
         };
+        if options.exclude.contains(&root) {
+            let reason = "the selected root was excluded; nothing was checked";
+            errors.push(format!("{}: {reason}", root.display()));
+            evidence.push(json!({"kind":"excluded","path":root}));
+            evidence.push(json!({"kind":"incomplete-input","path":root,"reason":reason}));
+            continue;
+        }
         let explicit = !root.is_dir();
         if let Err(e) = input::refuse_links(&root) {
             (if explicit { &mut errors } else { &mut warnings })
@@ -1953,6 +3151,7 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
         };
         let mut work = 0;
         let mut unread = Vec::new();
+        let mut excluded_js = false;
         while let Some((dir, depth)) = stack.pop() {
             let entries = match fs::read_dir(&dir) {
                 Ok(e) => e,
@@ -1987,6 +3186,11 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
                 // would not (a Windows drive letter's case), and the scan scope uses the spelling.
                 if let Some(excluded) = options.exclude.iter().find(|e| **e == path) {
                     evidence.push(json!({"kind":"excluded","path":excluded}));
+                    excluded_js |= path.is_dir()
+                        || path
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| name == "package.json" || JS_LOCKS.contains(&name));
                     continue;
                 }
                 if options.machine && depth <= 1 && HOME_SKIP.iter().any(|s| path == root.join(s)) {
@@ -2003,7 +3207,11 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
                         continue;
                     }
                 };
-                if metadata.is_dir() || input::linked(&path) && !supported(&name) && path.is_dir() {
+                if name == "npm-shrinkwrap.json" {
+                    files.push(path);
+                } else if metadata.is_dir()
+                    || input::linked(&path) && !supported(&name) && path.is_dir()
+                {
                     // A linked folder is never taken as generated: it stays unknown below.
                     let generated = (!input::linked(&path)).then(|| generated(&path)).flatten();
                     if SKIP.contains(&name.as_str()) {
@@ -2062,6 +3270,16 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
                 }
             }
         }
+        let js_locks: std::collections::HashSet<_> = files
+            .iter()
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| JS_LOCKS.contains(&name))
+            })
+            .cloned()
+            .collect();
+        let js_lock = |lock: &Path| js_lock_in_scope(lock, |path| js_locks.contains(path));
         for path in unread {
             if path
                 .file_name()
@@ -2074,13 +3292,21 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
             {
                 continue;
             }
-            let (reason, gap) = match unsupported(&path, &root) {
+            let (reason, gap) = match unsupported(&path, &root, js_lock) {
                 Ok(Some(reason)) => (reason, true),
                 Ok(None) => continue,
                 Err(e) => (e.to_string(), false),
             };
             if test_data(&path, &root) {
                 skip_test_data(&path, &reason, &mut warnings, &mut evidence);
+                continue;
+            }
+            if gap
+                && npm.is_some()
+                && path.file_name().is_some_and(|n| n == "package.json")
+                && js_dependencies(&path, &root) == Some(true)
+            {
+                files.push(path);
                 continue;
             }
             if gap {
@@ -2097,13 +3323,72 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
             .map(|f| f.with_file_name("go.sum"))
             .collect();
         files.retain(|f| !modules.contains(f));
+        if !explicit {
+            files.retain(|f| !f.ends_with("package-lock.json") || js_lock(f));
+        }
+        if excluded_js && files.is_empty() {
+            let reason = "excluded package inputs; no package versions were checked";
+            errors.push(format!("{}: {reason}", root.display()));
+            evidence.push(json!({"kind":"incomplete-input","path":root,"reason":reason}));
+        }
         let base = if explicit {
             root.parent().unwrap_or(Path::new("/"))
         } else {
             &root
         };
+        let explicit_lock_present = |lock: &Path| {
+            !options
+                .exclude
+                .iter()
+                .any(|excluded| lock.starts_with(excluded))
+                && lock_present(lock)
+        };
+        let explicit_js_lock = |lock: &Path| js_lock_in_scope(lock, explicit_lock_present);
+        // Offline, Maven modules a pom.xml lists that the scan does not read.
+        let modules = if options.maven_central {
+            BTreeMap::new()
+        } else {
+            let excluded = |file: &Path| options.exclude.iter().any(|e| file.starts_with(e));
+            let poms: Vec<_> = files
+                .iter()
+                .filter(|path| path.ends_with("pom.xml") && !excluded(path))
+                .cloned()
+                .collect();
+            let read = |file: &Path| {
+                input::read_regular(file, Some(base), input::MAX_FILE, false)
+                    .ok()
+                    .and_then(|bytes| String::from_utf8(bytes).ok())
+            };
+            pom::unread_modules(base, &poms, &excluded, &read)
+        };
         for path in files {
-            match lockfile_report(&path, Some(base))
+            let modules = modules.get(&path).map_or(&[][..], Vec::as_slice);
+            let python = match &mut pypi {
+                Some(registry) => pypi::Mode::Online(registry),
+                None if scan => pypi::Mode::Offline,
+                None => pypi::Mode::Export,
+            };
+            let read = match &mut npm {
+                _ if explicit && path.ends_with("package-lock.json")
+                    && explicit_lock_present(&path.with_file_name("npm-shrinkwrap.json")) => {
+                    Err(error("npm-shrinkwrap.json takes precedence; scan that lockfile or its project folder"))
+                }
+                Some(registry) if path.file_name().is_some_and(|n| n == "package.json") => {
+                    if explicit {
+                        unsupported(&path, base, explicit_js_lock).and_then(|gap| {
+                            if gap.is_some() && js_dependencies(&path, base) == Some(true) {
+                                registry.read(&path, base)
+                            } else {
+                                read_lockfile(&path, Some(base), python, modules)
+                            }
+                        })
+                    } else {
+                        registry.read(&path, base)
+                    }
+                }
+                _ => read_lockfile(&path, Some(base), python, modules),
+            };
+            match read
                 .and_then(|(items, issues)| {
                     let read = packages.len() + errors.len();
                     Ok((within_scan_cap(read, items, issues.len())?, issues))
@@ -2282,6 +3567,16 @@ pub fn collect(options: &InventoryOptions) -> Result<Record> {
         let reason = "No package versions found; nothing was checked; package coverage is unknown";
         errors.push(reason.into());
         evidence.push(json!({"kind":"incomplete-input","reason":reason}));
+    }
+    if completed.is_empty()
+        && packages.is_empty()
+        && errors.is_empty()
+        && evidence
+            .iter()
+            .any(|e| e["kind"] == "not-covered-test-data")
+    {
+        errors.push(ONLY_TEST_DATA_UNCHECKED.into());
+        evidence.push(json!({"kind":"incomplete-input","reason":ONLY_TEST_DATA_UNCHECKED}));
     }
     let unique: BTreeMap<_, _> = packages
         .into_iter()

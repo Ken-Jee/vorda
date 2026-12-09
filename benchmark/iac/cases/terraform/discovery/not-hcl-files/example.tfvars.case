@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars and fill in.
+db_password = "Sup3rS3cret-example"
+public_api  = true

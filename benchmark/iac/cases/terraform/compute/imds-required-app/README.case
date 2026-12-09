@@ -1,0 +1,1 @@
+Two application instances, one with session tokens set and one with the metadata endpoint turned off, each with declared block devices.

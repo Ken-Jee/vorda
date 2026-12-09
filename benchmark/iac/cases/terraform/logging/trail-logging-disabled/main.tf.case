@@ -1,0 +1,39 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "aws_kms_alias" "trail" {
+  name          = "alias/cloudtrail"
+  target_key_id = "1234abcd-12ab-34cd-56ef-1234567890ab"
+}
+
+# Paused during the logging-cost review (FIN-88)
+resource "aws_cloudtrail" "main" {
+  name                       = "main"
+  s3_bucket_name             = "acme-eu-cloudtrail"
+  is_multi_region_trail      = true
+  enable_log_file_validation = true
+  kms_key_id                 = "arn:aws:kms:eu-west-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+  enable_logging             = false
+}
+
+# Data-events trail for the payments bucket
+resource "aws_cloudtrail" "payments_data" {
+  name                       = "payments-data-events"
+  s3_bucket_name             = "acme-eu-cloudtrail"
+  s3_key_prefix              = "data-events"
+  is_multi_region_trail      = true
+  enable_log_file_validation = true
+  kms_key_id                 = "arn:aws:kms:eu-west-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+  enable_logging             = true
+
+  event_selector {
+    read_write_type           = "WriteOnly"
+    include_management_events = false
+
+    data_resource {
+      type   = "AWS::S3::Object"
+      values = ["arn:aws:s3:::acme-payments/"]
+    }
+  }
+}

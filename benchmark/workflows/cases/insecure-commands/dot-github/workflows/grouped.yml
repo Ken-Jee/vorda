@@ -1,0 +1,44 @@
+name: grouped
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  groups:
+    runs-on: ubuntu-latest
+    steps:
+      - name: one-line group
+        run: '{ echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true"; echo "MODE=fast"; } >> "$GITHUB_ENV"'
+      - name: block group
+        run: |
+          {
+            echo "MODE=fast"
+            echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true"
+          } >> "$GITHUB_ENV"
+      - name: loop
+        run: |
+          for attempt in 1; do
+            echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true"
+          done >> $GITHUB_ENV
+      - name: if block inside a group
+        run: |
+          {
+            if [ "$RUNNER_OS" = "Linux" ]; then
+              echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true"
+            fi
+          } >> "$GITHUB_ENV"
+      - name: background write
+        run: echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true" >> "$GITHUB_ENV" 2>&1 &
+      - name: group written to another file
+        run: |
+          {
+            echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true"
+          } > settings.env
+          echo "MODE=fast" >> "$GITHUB_ENV"
+      - name: exported, not printed
+        run: '{ export ACTIONS_ALLOW_UNSECURE_COMMANDS=true; echo "MODE=fast"; } >> "$GITHUB_ENV"'
+      - name: printed to stderr inside the group
+        run: '{ echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true" >&2; echo "MODE=fast"; } >> "$GITHUB_ENV"'
+      - name: lone ampersand
+        run: echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true" & echo "MODE=fast" >> "$GITHUB_ENV"

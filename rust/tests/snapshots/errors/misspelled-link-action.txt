@@ -1,0 +1,2 @@
+error: unrecognized linking argument: servee
+Run 'vorda link --help' for usage.

@@ -1,0 +1,55 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_iam_role" "worker" {
+  name = "etl-worker"
+  path = "/workers/"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "glue.amazonaws.com" }
+    }]
+  })
+}
+
+# Orchestrator may only pass the worker role
+data "aws_iam_policy_document" "orchestrator" {
+  statement {
+    sid       = "StartJobs"
+    actions   = ["glue:StartJobRun", "glue:GetJobRun"]
+    resources = ["arn:aws:glue:us-east-1:111122223333:job/etl-*"]
+  }
+
+  statement {
+    sid       = "PassWorker"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.worker.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "orchestrator" {
+  name   = "orchestrator"
+  role   = "etl-orchestrator"
+  policy = data.aws_iam_policy_document.orchestrator.json
+}
+
+# Older notebook policy, copied from a blog post
+data "aws_iam_policy_document" "notebooks" {
+  statement {
+    sid = "Notebooks"
+    actions = [
+      "sagemaker:CreateNotebookInstance",
+      "sagemaker:StartNotebookInstance",
+      "iam:Pass*",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "notebooks" {
+  name   = "notebook-users"
+  policy = data.aws_iam_policy_document.notebooks.json
+}

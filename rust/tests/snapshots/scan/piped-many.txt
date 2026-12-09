@@ -1,0 +1,14 @@
+Vorda check: vulnerable, 40 packages checked
+Advisories: local offline database (no network).
+13 findings in 11 packages (2 critical, 3 high, 1 medium, 6 low, 1 unrated, 1 dev-only):
+  [critical] jquery 2.2.4 (/repo/package-lock.json): 3 advisories, 1 known exploited; fixed in 3.0.0, 3.4.0, 3.5.0
+  [critical] ejs 2.7.4 (/repo/package-lock.json): 1 advisory; fixed in 3.1.7
+  [high] ws 8.1.0 (/repo/package-lock.json): 1 advisory; fixed in 8.17.1
+  [medium] tar 6.1.0 (/repo/package-lock.json): 1 advisory; fixed in 6.2.1; dev-only
+  [low] a1 1.0.0 (/repo/package-lock.json): 1 advisory; fixed in 1.0.1
+  [low] a2 1.0.0 (/repo/package-lock.json): 1 advisory; fixed in 1.0.1
+  [low] b0 1.0.0 (/repo/package-lock.json): 1 advisory; fixed in 1.0.1
+  [low] b1 1.0.0 (/repo/package-lock.json): 1 advisory; fixed in 1.0.1
+  ... and 3 more packages
+Findings saved locally: vorda dashboard (browser) or vorda mail list --reader NAME (JSON for scripts/AI agents; any label like claude, tracks what each read).
+Full result: vorda check --json

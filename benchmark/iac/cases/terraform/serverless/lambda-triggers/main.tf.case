@@ -1,0 +1,63 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_s3_bucket" "uploads" {
+  bucket = "example-uploads-111122223333"
+}
+
+resource "aws_sns_topic" "orders" {
+  name              = "orders"
+  kms_master_key_id = "alias/aws/sns"
+}
+
+resource "aws_lambda_function" "thumbnailer" {
+  function_name = "thumbnailer"
+  role          = "arn:aws:iam::111122223333:role/thumbnailer"
+  runtime       = "python3.12"
+  handler       = "thumb.handler"
+  filename      = "build/thumbnailer.zip"
+}
+
+resource "aws_lambda_function" "order_events" {
+  function_name = "order-events"
+  role          = "arn:aws:iam::111122223333:role/order-events"
+  runtime       = "python3.12"
+  handler       = "orders.handler"
+  filename      = "build/order-events.zip"
+}
+
+# S3 trigger, pinned to our bucket and account.
+resource "aws_lambda_permission" "from_uploads" {
+  statement_id   = "AllowS3Uploads"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.thumbnailer.function_name
+  principal      = "s3.amazonaws.com"
+  source_arn     = aws_s3_bucket.uploads.arn
+  source_account = "111122223333"
+}
+
+resource "aws_s3_bucket_notification" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  lambda_function {
+    lambda_function_arn = aws_lambda_function.thumbnailer.arn
+    events              = ["s3:ObjectCreated:*"]
+  }
+
+  depends_on = [aws_lambda_permission.from_uploads]
+}
+
+# SNS subscription; TODO: tie the permission to the topic.
+resource "aws_lambda_permission" "from_orders" {
+  statement_id  = "AllowSNSOrders"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.order_events.function_name
+  principal     = "sns.amazonaws.com"
+}
+
+resource "aws_sns_topic_subscription" "orders" {
+  topic_arn = aws_sns_topic.orders.arn
+  protocol  = "lambda"
+  endpoint  = aws_lambda_function.order_events.arn
+}

@@ -1,0 +1,38 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0e9d8c7b6a5f4e3d2"
+}
+
+resource "aws_security_group" "pg" {
+  name        = "analytics-postgres"
+  description = "Postgres for the analytics team"
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_security_group_rule" "pg_v6" {
+  type              = "ingress"
+  description       = "Postgres over IPv6"
+  from_port         = 5432
+  to_port           = 5432
+  protocol          = "tcp"
+  ipv6_cidr_blocks  = ["::/0"]
+  security_group_id = aws_security_group.pg.id
+}
+
+resource "aws_security_group" "search" {
+  name        = "analytics-search"
+  description = "OpenSearch nodes"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description = "REST and transport"
+    from_port   = 9200
+    to_port     = 9300
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}

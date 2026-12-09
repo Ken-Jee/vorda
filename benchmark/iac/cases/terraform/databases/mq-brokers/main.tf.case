@@ -1,0 +1,48 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "random_password" "mq" {
+  length  = 20
+  special = false
+}
+
+resource "aws_mq_broker" "orders" {
+  broker_name        = "orders-activemq"
+  engine_type        = "ActiveMQ"
+  engine_version     = "5.18"
+  host_instance_type = "mq.m5.large"
+  deployment_mode    = "ACTIVE_STANDBY_MULTI_AZ"
+  security_groups    = ["sg-0c0c0c0c0c0c0c0c0"]
+  subnet_ids         = ["subnet-0101010101010101a", "subnet-0202020202020202b"]
+
+  publicly_accessible = false
+
+  user {
+    username = "orders"
+    password = random_password.mq.result
+  }
+
+  logs {
+    general = true
+  }
+}
+
+# IoT devices in the field publish straight to this broker.
+resource "aws_mq_broker" "telemetry" {
+  broker_name        = "telemetry-rabbit"
+  engine_type        = "RabbitMQ"
+  engine_version     = "3.13"
+  host_instance_type = "mq.m5.large"
+
+  publicly_accessible = true
+
+  user {
+    username = "devices"
+    password = random_password.mq.result
+  }
+
+  tags = {
+    Team = "iot"
+  }
+}

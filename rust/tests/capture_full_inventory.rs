@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeSet, fs, path::PathBuf, process::Command};
 use vorda::{snapshot::read, store::capture::full_grant};
 
-/// Documented per-capture package cap (docs/native-capture.md).
+/// Per-capture package cap, pinned here so changing `store::capture::PACKAGE_LIMIT` is deliberate.
 const CAP: usize = 1500;
 
 struct Lane {
@@ -236,13 +236,13 @@ fn every_supported_lockfile_kind_matches_the_scan() {
     let kinds: [(&str, &str); 14] = [
         ("npm1/package-lock.json", r#"{"lockfileVersion":1,"dependencies":{"synthetic-a":{"version":"1.0.0","dependencies":{"synthetic-b":{"version":"2.0.0"}}},"synthetic-c":{"version":"3.1.4","dev":true}}}"#),
         ("npm3/package-lock.json", r#"{"lockfileVersion":3,"packages":{"":{"name":"x"},"node_modules/synthetic-d":{"version":"1.0.0"},"node_modules/@synthetic/e":{"version":"0.2.0"}}}"#),
-        ("yarn/yarn.lock", "synthetic-f@^1.0.0:\n  version \"1.2.3\"\n\n\"@synthetic/g@^2.0.0\":\n  version \"2.4.6\"\n"),
+        ("yarn/yarn.lock", "synthetic-f@^1.0.0:\n  version \"1.2.3\"\n  resolved \"https://registry.yarnpkg.com/synthetic-f/-/synthetic-f-1.2.3.tgz\"\n\n\"@synthetic/g@^2.0.0\":\n  version \"2.4.6\"\n  resolved \"https://registry.yarnpkg.com/@synthetic/g/-/g-2.4.6.tgz\"\n"),
         ("pnpm/pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n  synthetic-h@1.0.0:\n    resolution: {integrity: synthetic}\n  '@synthetic/i@2.0.0':\n    resolution: {integrity: synthetic}\n"),
         ("bun/bun.lock", r#"{"lockfileVersion":1,"packages": {"synthetic-j": ["synthetic-j@1.1.1", "", {}, "synthetic"], "synthetic-k": ["synthetic-k@2.2.2", "", {}, "synthetic"]}}"#),
         ("poetry/poetry.lock", "[metadata]\nlock-version = \"2.0\"\n[[package]]\nname = \"synthetic-l\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"synthetic-m\"\nversion = \"2.0.0\"\n"),
-        ("uv/uv.lock", "version = 1\n[[package]]\nname = \"synthetic-n\"\nversion = \"3.0.0\"\n\n[[package]]\nname = \"synthetic-o\"\nversion = \"4.0.0\"\n"),
+        ("uv/uv.lock", "version = 1\n[[package]]\nname = \"synthetic-n\"\nversion = \"3.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n\n[[package]]\nname = \"synthetic-o\"\nversion = \"4.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n"),
         ("pipenv/Pipfile.lock", r#"{"_meta":{"pipfile-spec":6},"default":{"synthetic-p":{"version":"==1.0.0"}},"develop":{"synthetic-q":{"version":"==2.0.0"}}}"#),
-        ("cargo/Cargo.lock", "version = 3\n[[package]]\nname = \"synthetic-r\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"synthetic-s\"\nversion = \"0.2.0\"\n"),
+        ("cargo/Cargo.lock", "version = 3\n[[package]]\nname = \"synthetic-r\"\nversion = \"0.1.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"synthetic-s\"\nversion = \"0.2.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"),
         ("go/go.sum", "example.invalid/synthetic/t v1.0.0 h1:aaa=\nexample.invalid/synthetic/t v1.0.0/go.mod h1:bbb=\nexample.invalid/synthetic/u v2.0.0 h1:ccc=\n"),
         ("ruby/Gemfile.lock", "GEM\n  remote: https://rubygems.example.invalid/\n  specs:\n    synthetic-v (1.0.0)\n    synthetic-w (2.0.0)\n\nPLATFORMS\n  ruby\n"),
         ("php/composer.lock", r#"{"packages":[{"name":"synthetic/x","version":"1.0.0"},{"name":"synthetic/y","version":"2.0.0"}]}"#),
@@ -581,4 +581,22 @@ fn lockfiles_the_scanner_cannot_read_unambiguously_are_refused() {
         let out = l.run(&l.request("badname", &[bad]));
         assert!(!out.status.success(), "{bad} accepted");
     }
+}
+
+/// A `cargo new app && cargo add serde` lock: the root crate has no `source`. Capture reads the
+/// lock from its text alone, as the hub must, so it lists the root crate by name and version as
+/// main did; the capture commits instead of refusing the input.
+#[test]
+fn a_cargo_new_lock_is_captured_with_its_root_crate_as_before() {
+    let l = Lane::new();
+    l.put("Cargo.toml", "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\nserde = \"1\"\n");
+    l.put("Cargo.lock", "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\n \"serde\",\n]\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"0000000000000000000000000000000000000000000000000000000000000000\"\n");
+    let out = l.cap(&l.request("cargo-new", &["Cargo.lock"]));
+    assert_eq!(out["status"], "committed", "{out}");
+    let v = snapshot(&l.export(&out));
+    let triple = |n: &str, v: &str| ("crates.io".to_string(), n.to_string(), v.to_string());
+    assert_eq!(
+        captured(&v),
+        BTreeSet::from([triple("app", "0.1.0"), triple("serde", "1.0.0")])
+    );
 }

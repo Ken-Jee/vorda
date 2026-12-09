@@ -1,0 +1,49 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_dms_replication_subnet_group" "this" {
+  replication_subnet_group_id          = "migration"
+  replication_subnet_group_description = "DMS migration subnets"
+  subnet_ids                           = ["subnet-0a1a2a3a4a5a6a7a8", "subnet-0b1b2b3b4b5b6b7b8"]
+}
+
+# Pulls from the on-prem Oracle over the internet during cutover.
+resource "aws_dms_replication_instance" "cutover" {
+  replication_instance_id     = "oracle-cutover"
+  replication_instance_class  = "dms.r5.large"
+  allocated_storage           = 100
+  replication_subnet_group_id = aws_dms_replication_subnet_group.this.id
+  publicly_accessible         = true
+  multi_az                    = false
+
+  tags = {
+    Project = "oracle-migration"
+  }
+}
+
+resource "aws_dms_replication_instance" "cdc" {
+  replication_instance_id     = "postgres-cdc"
+  replication_instance_class  = "dms.t3.medium"
+  allocated_storage           = 50
+  replication_subnet_group_id = aws_dms_replication_subnet_group.this.id
+  publicly_accessible         = false
+}
+
+resource "aws_dms_replication_instance" "backfill" {
+  replication_instance_id     = "warehouse-backfill"
+  replication_instance_class  = "dms.t3.medium"
+  replication_subnet_group_id = aws_dms_replication_subnet_group.this.id
+}
+
+resource "aws_dms_replication_instance" "partner" {
+  replication_instance_id     = "partner-feed"
+  replication_instance_class  = "dms.t3.small"
+  replication_subnet_group_id = aws_dms_replication_subnet_group.this.id
+  publicly_accessible         = var.partner_public
+}
+
+variable "partner_public" {
+  type    = bool
+  default = false
+}

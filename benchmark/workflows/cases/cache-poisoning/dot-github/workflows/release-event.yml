@@ -1,0 +1,53 @@
+name: release event
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      cache:
+        type: boolean
+        default: true
+permissions:
+  contents: write
+jobs:
+  assets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/setup-go@v5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          lookup-only: ${{ startsWith(github.ref, 'refs/tags/') }}
+      - uses: actions/setup-go@v5
+        with:
+          cache: ${{ inputs.cache }}
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - uses: Mozilla-Actions/sccache-action@v0.0.9
+      - run: ./release.sh
+  dispatch-only:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v5

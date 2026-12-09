@@ -1,0 +1,47 @@
+name: label pull request
+on:
+  pull_request_target:
+    types: [opened, edited, synchronize]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    env:
+      HEAD_BRANCH: ${{ github.head_ref }}
+      BASE_BRANCH: ${{ github.base_ref }}
+    steps:
+      - name: Save title
+        run: echo "PR_TITLE=${{ github.event.pull_request.title }}" >> $GITHUB_ENV
+      - name: Save branch
+        run: |
+          echo "branch=$HEAD_BRANCH" >> "$GITHUB_ENV"
+          echo "base=$BASE_BRANCH" >> "$GITHUB_ENV"
+      - name: Fixed values
+        run: |
+          echo "CI_MODE=strict" >> $GITHUB_ENV
+          echo "PR_NUMBER=${{ github.event.pull_request.number }}" >> ${GITHUB_ENV}
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          printf 'NODE_ENV=%s\n' production >> "$GITHUB_ENV"
+      - name: Body as a multi-line value
+        run: |
+          {
+            echo "PR_BODY<<EOF"
+            echo "${{ github.event.pull_request.body }}"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+      - name: Show the file
+        run: |
+          cat "$GITHUB_ENV"
+          # echo "OLD=${{ github.event.pull_request.title }}" >> $GITHUB_ENV
+          echo "done" >> "$GITHUB_STEP_SUMMARY"
+          echo "title=${{ github.event.pull_request.title }}" >> "$GITHUB_OUTPUT_COPY"
+      - name: Label from the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          label=$(echo "$TITLE" | cut -d: -f1)
+          echo "LABEL=$label" | tee -a "$GITHUB_ENV"
+      - name: Add a tool folder
+        run: echo "${{ github.event.pull_request.head.repo.name }}/bin" >> $GITHUB_PATH

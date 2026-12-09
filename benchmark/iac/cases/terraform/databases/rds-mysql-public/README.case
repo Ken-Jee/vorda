@@ -1,0 +1,1 @@
+A MySQL reporting instance for an outside BI tool, with a generated password stored in Secrets Manager.

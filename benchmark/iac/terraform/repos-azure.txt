@@ -1,0 +1,15 @@
+# owner/repo commit PATH_REGEX (pinned 2026-12-07 with git ls-remote HEAD, before any tool ran), for the
+# Azure real-Terraform false-positive check (fetch-real.py --terraform repos-azure.txt OUT_DIR). Chosen by
+# a rule fixed before the first run: (1) widely used Azure-owned modules, including the network security
+# group modules and the Azure Verified Module (avm) style, (2) the azurerm provider's own examples for the
+# resource families the Azure checks read, and (3) one insecure-by-design set.
+Azure/terraform-azurerm-aks 58ffc7c71a36871dc955ded13816fd29ac798791 ^((examples|modules)/.*/)?[^/]+\.tf$
+Azure/terraform-azurerm-network-security-group cdda9ad330e8755c4c69dbaa7fe6842995b857d6 ^((examples|modules)/.*/)?[^/]+\.tf$
+Azure/terraform-azurerm-compute 39f8ceb807d33093fd826345faa63aff77be7482 ^((examples|modules)/.*/)?[^/]+\.tf$
+Azure/terraform-azurerm-vnet 042b225e3d7e2e26cea6633eeacc6b022420815e ^((examples|modules)/.*/)?[^/]+\.tf$
+Azure/terraform-azurerm-avm-res-network-networksecuritygroup a41a93d4506a07e7a2a8cabf0a928a7e2b125e41 ^((examples|modules)/.*/)?[^/]+\.tf$
+Azure/terraform-azurerm-avm-res-sql-server a6641db05b058edec3d835e0d6707a95e60905c8 ^((examples|modules)/.*/)?[^/]+\.tf$
+Azure/terraform-azurerm-avm-res-dbforpostgresql-flexibleserver 79ba54fddfdeab1419f8a8c23c0806f6f2337deb ^((examples|modules)/.*/)?[^/]+\.tf$
+hashicorp/terraform-provider-azurerm 460f7e7a33078e03f9afb5d001cfc37b60a5cfa3 ^examples/(network|virtual-machines|sql-azure|mssql|mysql|postgresql|mariadb|storage|app-service|function-app)/.*\.tf$
+# INSECURE BY DESIGN: deliberately vulnerable training set; expect many true findings.
+bridgecrewio/terragoat 729f8da62c6a85ce4af5ad3d123de97776d954c4 ^terraform/azure/.*\.tf$

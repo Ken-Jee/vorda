@@ -1,0 +1,7 @@
+Vorda scan: unknown, 2 packages checked
+Advisories: local offline database (no network).
+Not a clean result (exit 2): no known vulnerabilities in the packages checked, but some files or entries were not fully checked (listed below).
+Fix what is listed, or leave a path out on purpose with --exclude PATH.
+Partly checked (1):
+  app/requirements.txt: offline scans do not resolve transitive Python dependencies; scan a complete Python lockfile to check them
+Full result as JSON: vorda scan 'web app' --json

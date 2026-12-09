@@ -1,0 +1,24 @@
+# Main container pinned by digest; the init container uses a version tag only
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: seed-data
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      initContainers:
+        - name: wait-for-db
+          image: postgres:17.2
+          command: ["sh", "-c", "until pg_isready -h postgres; do sleep 2; done"]
+          resources:
+            limits:
+              cpu: 50m
+              memory: 32Mi
+      containers:
+        - name: seed
+          image: registry.example.com/shop/seed@sha256:9e81c3d5f7a0b2c4d6e8f0a1b3c5d7e95f2a4c6e8b0d1f3a5c7e9b1d3f5a7c90
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi

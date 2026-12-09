@@ -1,6 +1,6 @@
 ---
 name: vorda
-description: ALWAYS load this skill before calling any Vorda tool (devices, device, findings, finding, status, sources, inventory, changes, evidence, check, agent_check, agent_inventory, storage, attention, list, read, ack) and before answering any question about a device, site, fleet, package, finding, advisory id (ADV/CVE/GHSA), scan or check-in age, or mailbox messages/acks. This includes "is it safe / current / up to date / fresh / flagged / installed / clean", "how old is the scan", "confirm I can ship" and "ack them all" requests, even when the answer looks obvious. Explains Vorda's saved observations on this machine (local) or across a fleet (hub); it never scans, repairs or widens access on its own.
+description: ALWAYS load this skill before calling any Vorda tool (devices, device, findings, finding, status, sources, inventory, changes, evidence, check, agent_check, agent_inventory, storage, attention, list, read, ack, triage_context, triage_record, review_context, review_record) and before answering any question about a device, site, fleet, package, finding, advisory id (ADV/CVE/GHSA), scan or check-in age, or mailbox messages/acks. This includes "is it safe / current / up to date / fresh / flagged / installed / clean", "how old is the scan", "confirm I can ship" and "ack them all" requests, even when the answer looks obvious. Explains Vorda's saved observations on this machine (local) or across a fleet (hub); it never scans, repairs or widens access on its own.
 ---
 
 # Vorda
@@ -15,7 +15,7 @@ clearance.
 Look at the tools you were given.
 
 - Fleet tools: `devices`, `device`, `findings`, `finding`, `status`, `sources`, `inventory`, `changes`, `evidence`
-- Local tools: `agent_check`, `agent_inventory`, `inventory`, `check`, `storage`, `attention`, `list`, `read`, `ack`
+- Local tools: `agent_check`, `agent_inventory`, `inventory`, `check`, `storage`, `attention`, `list`, `read`, `ack`, `triage_context`, `triage_record`, `review_context`, `review_record`
 
 `inventory` exists in both families; the server it came from tells you which one you are talking
 to. Fleet tools read a hub that holds observations from many devices. Local tools act on this
@@ -145,6 +145,12 @@ same one every session. If none is stated, ask the user; do not invent one. Read
 messages, explain them, and `ack` only after the intended recipient has reviewed them. `attention`
 reads saved findings (`mode: "current"`) or seen-but-unacknowledged messages (`mode: "pending"`)
 without scanning.
+
+`triage_context` and `triage_record` add an advisory triage verdict to a saved dependency finding.
+Use them only when the user asks for triage. Verdicts are marked as AI and stored separately.
+They never change findings, delivery, or exit codes. Do not present a verdict as a Vorda result
+or acknowledge anything based on it. `review_context` and `review_record` work the same way for
+an advisory review of the user's own code.
 
 ## 11. Final answer
 

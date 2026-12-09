@@ -1,0 +1,10 @@
+FROM golang:1.23 AS build
+RUN useradd -m -d /srv/builder builder
+USER builder
+WORKDIR /srv/builder/src
+COPY . .
+RUN go build -o /srv/builder/app .
+
+FROM debian:12.8
+COPY --from=build /srv/builder/app /usr/local/bin/app
+CMD ["app"]

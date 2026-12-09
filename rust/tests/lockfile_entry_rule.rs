@@ -78,13 +78,13 @@ fn invalid_entries_preserve_healthy_packages_in_every_lockfile_kind() {
         ("package-lock.json", r#"{"lockfileVersion":3,"packages":{"node_modules/good":{"version":"1.2.3"},"node_modules/bad":{"version":"0.0.x"}}}"#),
         ("package-lock.json", r#"{"lockfileVersion":3,"packages":{"node_modules/good":{"version":"1.2.3"},"node_modules/bad":{"name":{},"version":"1.2.3"}}}"#),
         ("pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n  good@1.2.3: {}\n  bad@0.0.x: {}\n"),
-        ("yarn.lock", "# yarn lockfile v1\ngood@1.2.3:\n  version \"1.2.3\"\nbad@0.0.x:\n  version \"0.0.x\"\n"),
+        ("yarn.lock", "# yarn lockfile v1\ngood@1.2.3:\n  version \"1.2.3\"\n  resolved \"https://registry.yarnpkg.com/ngood/-/ngood-1.2.3.tgz\"\nbad@0.0.x:\n  version \"0.0.x\"\n  resolved \"https://registry.yarnpkg.com/bad/-/bad-0.0.x.tgz\"\n"),
         ("bun.lock", r#"{"lockfileVersion":1,"packages":{"good":["good@1.2.3"],"bad":["bad@0.0.x"]}}"#),
-        ("uv.lock", "version = 1\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n[[package]]\nname = \"bad\"\nversion = \"0.0.x\"\n"),
+        ("uv.lock", "version = 1\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = { registry = \"https://pypi.org/simple\" }\n[[package]]\nname = \"bad\"\nversion = \"0.0.x\"\nsource = { registry = \"https://pypi.org/simple\" }\n"),
         ("poetry.lock", "[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n[[package]]\nname = \"bad\"\nversion = \"0.0.x\"\n[metadata]\nlock-version = '2.1'\n"),
         ("Pipfile.lock", r#"{"_meta":{"pipfile-spec":6},"default":{"good":{"version":"==1.2.3"},"bad":{"version":"==0.0.x"}}}"#),
         ("Pipfile.lock", r#"{"_meta":{"pipfile-spec":6},"default":{"good":{"version":"==1.2.3"},"bad":{"version":"1.2.3"}}}"#),
-        ("Cargo.lock", "version = 4\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n[[package]]\nname = \"bad\"\nversion = \"0.0.x\"\n"),
+        ("Cargo.lock", "version = 4\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n[[package]]\nname = \"bad\"\nversion = \"0.0.x\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"),
         ("composer.lock", r#"{"packages":[{"name":"vendor/good","version":"1.2.3"},{"name":"vendor/bad","version":"0.0.x"}]}"#),
         ("packages.lock.json", r#"{"version":1,"dependencies":{"net8.0":{"good":{"type":"Direct","resolved":"1.2.3"},"bad":{"type":"Direct","resolved":"0.0.x"}}}}"#),
         ("Gemfile.lock", "GEM\n  specs:\n    good (1.2.3)\n    bad ()\n\nDEPENDENCIES\n  good\n  bad\n"),
@@ -164,7 +164,7 @@ fn unmarked_cargo_formats_keep_packages_and_explicit_future_versions_refuse() {
         let (code, data) = run(
             "Cargo.lock",
             &format!(
-                "# generated lockfile\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n{suffix}"
+                "# generated lockfile\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n{suffix}"
             ),
             false,
         );
@@ -175,11 +175,11 @@ fn unmarked_cargo_formats_keep_packages_and_explicit_future_versions_refuse() {
     for (name, text) in [
         (
             "Cargo.lock",
-            "version = 999\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n",
+            "version = 999\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         ),
         (
             "uv.lock",
-            "[manifest]\nversion = 1\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n",
+            "[manifest]\nversion = 1\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         ),
         (
             "Pipfile.lock",

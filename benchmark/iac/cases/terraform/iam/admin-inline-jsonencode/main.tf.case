@@ -1,0 +1,65 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+locals {
+  tags = {
+    team    = "platform"
+    managed = "terraform"
+  }
+}
+
+# Break-glass policy for the ops team
+resource "aws_iam_policy" "ops_full" {
+  name        = "ops-full-access"
+  description = "Temporary full access for the ops on-call"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "Everything"
+        Effect   = "Allow"
+        Action   = "*"
+        Resource = "*"
+      }
+    ]
+  })
+  tags = local.tags
+}
+
+resource "aws_iam_role" "reports" {
+  name = "reports-reader"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+  tags = local.tags
+}
+
+resource "aws_iam_role_policy" "reports_read" {
+  name = "reports-read"
+  role = aws_iam_role.reports.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:ListBucket"]
+        Resource = ["arn:aws:s3:::acme-reports", "arn:aws:s3:::acme-reports/*"]
+      }
+    ]
+  })
+}

@@ -1,0 +1,55 @@
+provider "aws" {
+  region = "ap-southeast-2"
+}
+
+variable "account_id" {
+  type    = string
+  default = "111122223333"
+}
+
+resource "aws_lambda_function" "cleanup" {
+  function_name = "nightly-cleanup"
+  role          = "arn:aws:iam::111122223333:role/nightly-cleanup"
+  runtime       = "python3.11"
+  handler       = "cleanup.run"
+  filename      = "build/cleanup.zip"
+  timeout       = 300
+}
+
+resource "aws_cloudwatch_event_rule" "nightly" {
+  name                = "nightly-cleanup"
+  schedule_expression = "cron(0 3 * * ? *)"
+}
+
+resource "aws_cloudwatch_event_target" "nightly" {
+  rule = aws_cloudwatch_event_rule.nightly.name
+  arn  = aws_lambda_function.cleanup.arn
+}
+
+resource "aws_lambda_permission" "events" {
+  statement_id  = "AllowEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.cleanup.function_name
+  principal     = "events.amazonaws.com"
+}
+
+resource "aws_api_gateway_rest_api" "admin" {
+  name = "cleanup-admin"
+}
+
+resource "aws_lambda_permission" "apigw" {
+  statement_id  = "AllowAPIGatewayInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.cleanup.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.admin.execution_arn}/*/POST/run"
+}
+
+# Any principal, but only from our own account.
+resource "aws_lambda_permission" "same_account" {
+  statement_id   = "AllowSameAccount"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.cleanup.function_name
+  principal      = "*"
+  source_account = var.account_id
+}

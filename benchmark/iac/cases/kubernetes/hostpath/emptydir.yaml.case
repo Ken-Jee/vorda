@@ -1,0 +1,32 @@
+# Report Job using only emptyDir, configMap and persistentVolumeClaim volumes
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: monthly-report
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: report
+          image: registry.example.com/finance/report:1.4.0
+          volumeMounts:
+            - name: scratch
+              mountPath: /tmp
+            - name: config
+              mountPath: /etc/report
+            - name: output
+              mountPath: /var/lib/report
+          resources:
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: scratch
+          emptyDir: {}
+        - name: config
+          configMap:
+            name: report-config
+        - name: output
+          persistentVolumeClaim:
+            claimName: report-output

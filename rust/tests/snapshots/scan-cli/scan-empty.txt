@@ -1,0 +1,7 @@
+exit: 0
+--- stdout
+Vorda scan: no-known-findings, 0 packages checked
+Advisories: local offline database (no network).
+Full result: vorda scan --json
+--- stderr
+Nothing to scan: no recognized dependency files found, so the result is no-known-findings (exit 0). Add a supported lockfile or pinned requirements.txt, or run `vorda scan --os-packages` to check installed OS packages.

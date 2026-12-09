@@ -1,0 +1,2 @@
+# The old monitoring agent cannot fetch IMDS tokens yet.
+http_tokens = "optional"

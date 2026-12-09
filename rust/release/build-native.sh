@@ -29,16 +29,27 @@ if [[ -z "${CARGO_ENCODED_RUSTFLAGS+x}" ]]; then
   flags=()
   read -r -a flags <<< "${RUSTFLAGS:-}"
   CARGO_ENCODED_RUSTFLAGS=
-  for flag in "${flags[@]}"; do
+  # macOS bash 3.2 treats an empty array as unset under set -u.
+  for flag in ${flags[@]+"${flags[@]}"}; do
     CARGO_ENCODED_RUSTFLAGS+="${CARGO_ENCODED_RUSTFLAGS:+$'\x1f'}$flag"
   done
 fi
-CARGO_ENCODED_RUSTFLAGS+="${CARGO_ENCODED_RUSTFLAGS:+$'\x1f'}--remap-path-prefix=$repo_dir=."
-if [[ -n "${CARGO_HOME:-}" ]]; then
-  CARGO_ENCODED_RUSTFLAGS+=$'\x1f'"--remap-path-prefix=$CARGO_HOME=cargo"
-fi
+# Remap the source, registry and toolchain folders so no build path is embedded. Under Git Bash
+# on Windows, rustc sees Windows paths, so the prefixes are given in that form.
+native_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
+CARGO_ENCODED_RUSTFLAGS+="${CARGO_ENCODED_RUSTFLAGS:+$'\x1f'}--remap-path-prefix=$(native_path "$repo_dir")=."
+CARGO_ENCODED_RUSTFLAGS+=$'\x1f'"--remap-path-prefix=$(native_path "${CARGO_HOME:-$HOME/.cargo}")=cargo"
+CARGO_ENCODED_RUSTFLAGS+=$'\x1f'"--remap-path-prefix=$(native_path "${RUSTUP_HOME:-$HOME/.rustup}")=rustup"
+# MSVC links write the link time into the executable unless told to be reproducible.
+case "$target" in
+  *-pc-windows-msvc) CARGO_ENCODED_RUSTFLAGS+=$'\x1f''-Clink-arg=/Brepro' ;;
+esac
 export CARGO_ENCODED_RUSTFLAGS
 cd -- "$crate_dir"
 cargo build --locked --release --target "$target" --bin vorda
 artifact="${CARGO_TARGET_DIR:-$crate_dir/target}/$target/release/vorda$suffix"
+# The macOS linker's UUID depends on the build folder; replace it with one taken from the contents.
+case "$target" in
+  *-apple-darwin) python3 -I "$script_dir/macho-uuid.py" "$artifact" ;;
+esac
 bash "$script_dir/package-native.sh" "$artifact" "$version" "$target" "$output"

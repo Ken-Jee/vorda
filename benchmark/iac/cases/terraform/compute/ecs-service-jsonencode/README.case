@@ -1,0 +1,1 @@
+An ECS cluster with an API service and a daemon monitoring agent, task definitions written with jsonencode.

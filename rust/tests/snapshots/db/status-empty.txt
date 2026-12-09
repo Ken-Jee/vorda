@@ -1,0 +1,2 @@
+Advisory database: not downloaded yet (~/.cache/vorda/advisory-db).
+Run vorda db update to download it (about 310 MB), or vorda setup to choose online advisories.

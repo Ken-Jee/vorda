@@ -1,0 +1,3 @@
+error: unexpected argument 'extra'
+usage: vorda mode [{watch,advise,fix}] [options]
+Run 'vorda mode --help' for details.

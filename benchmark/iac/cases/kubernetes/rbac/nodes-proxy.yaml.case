@@ -1,0 +1,15 @@
+# ClusterRole for a metrics scraper reading node stats through the node proxy
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-metrics-scraper
+  labels:
+    app.kubernetes.io/name: node-metrics-scraper
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/metrics"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["nodes/proxy"]
+    verbs: ["get"]

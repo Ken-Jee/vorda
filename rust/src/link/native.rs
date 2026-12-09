@@ -509,6 +509,21 @@ pub(crate) fn db_lock_file(db: &Path) -> std::io::Result<File> {
     }
     o.open(side(db, ".db-lock"))
 }
+
+pub(crate) struct DbLock(File);
+impl DbLock {
+    pub(crate) fn try_exclusive(file: File) -> std::io::Result<Self> {
+        fs2::FileExt::try_lock_exclusive(&file)?;
+        Ok(Self(file))
+    }
+}
+impl Drop for DbLock {
+    fn drop(&mut self) {
+        // A child can still hold an inherited descriptor between fork and exec.
+        let _ = fs2::FileExt::unlock(&self.0);
+    }
+}
+
 fn old_manifest(db: &Connection) -> Result<Value> {
     let mut out = BTreeMap::new();
     for table in [
@@ -559,8 +574,7 @@ pub fn migrate_with_limit(path: &Path, max_bytes: u64) -> Result<()> {
     if fs::metadata(path)?.len() > max_bytes {
         return Err(err(503, "migration_storage_failure"));
     }
-    let migration_lock = db_lock_file(path)?;
-    fs2::FileExt::try_lock_exclusive(&migration_lock)
+    let _migration_lock = DbLock::try_exclusive(db_lock_file(path)?)
         .map_err(|_| err(503, "migration_storage_failure"))?;
     let header = fs::read(path)?;
     if header.len() < 100
@@ -810,8 +824,7 @@ pub fn migrate_change_log_with_limit(path: &Path, max_bytes: u64) -> Result<()> 
     if fs::metadata(path)?.len() > max_bytes {
         return Err(err(503, "migration_storage_failure"));
     }
-    let migration_lock = db_lock_file(path)?;
-    fs2::FileExt::try_lock_exclusive(&migration_lock)
+    let _migration_lock = DbLock::try_exclusive(db_lock_file(path)?)
         .map_err(|_| err(503, "migration_storage_failure"))?;
     let backup = side(path, ".v2-backup");
     let receipt = side(path, ".v3-operation");
@@ -1047,8 +1060,8 @@ impl Admission {
         authenticated: Option<(&str, Instant)>,
     ) -> Result<Vec<u8>> {
         let _guard = self.active.try_lock().map_err(|_| err(503, "busy"))?;
-        let lock_file = db_lock_file(&self.path)?;
-        fs2::FileExt::try_lock_exclusive(&lock_file).map_err(|_| err(503, "busy"))?;
+        let _db_lock =
+            DbLock::try_exclusive(db_lock_file(&self.path)?).map_err(|_| err(503, "busy"))?;
         fault("admission-held");
         let start = authenticated.map_or_else(Instant::now, |(_, start)| start);
         if !decimal(received) {

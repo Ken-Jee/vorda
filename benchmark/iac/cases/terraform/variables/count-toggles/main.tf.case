@@ -1,0 +1,54 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+variable "enable_bastion" {
+  description = "Create the emergency SSH rule"
+  type        = bool
+  default     = false
+}
+
+variable "enable_rdp" {
+  type    = bool
+  default = true
+}
+
+resource "aws_security_group" "admin" {
+  name        = "admin-access"
+  description = "Break-glass admin access"
+  vpc_id      = "vpc-0123456789abcdef0"
+}
+
+resource "aws_security_group_rule" "ssh_anywhere" {
+  count = var.enable_bastion ? 1 : 0
+
+  type              = "ingress"
+  security_group_id = aws_security_group.admin.id
+  from_port         = 22
+  to_port           = 22
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+}
+
+# Disabled while the old jump box is retired.
+resource "aws_security_group_rule" "telnet_legacy" {
+  count = 0
+
+  type              = "ingress"
+  security_group_id = aws_security_group.admin.id
+  from_port         = 23
+  to_port           = 23
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+}
+
+resource "aws_security_group_rule" "rdp_anywhere" {
+  count = var.enable_rdp ? 1 : 0
+
+  type              = "ingress"
+  security_group_id = aws_security_group.admin.id
+  from_port         = 3389
+  to_port           = 3389
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+}

@@ -1,0 +1,1 @@
+A reports bucket with a heredoc bucket policy holding a TLS-only statement and a role grant, and a partial access block.

@@ -1,0 +1,7 @@
+on: discussion
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ github.event.discussion.title }}"

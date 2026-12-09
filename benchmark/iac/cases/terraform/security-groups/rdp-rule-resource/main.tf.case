@@ -1,0 +1,47 @@
+provider "aws" {
+  region = "eu-west-2"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0123456789abcdef0"
+}
+
+resource "aws_security_group" "windows" {
+  name        = "windows-app-servers"
+  description = "Windows application servers"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    OS = "windows"
+  }
+}
+
+resource "aws_security_group_rule" "rdp" {
+  type              = "ingress"
+  description       = "RDP for the vendor support team"
+  from_port         = 3389
+  to_port           = 3389
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.windows.id
+}
+
+resource "aws_security_group_rule" "app" {
+  type              = "ingress"
+  description       = "App port from the load balancer subnet"
+  from_port         = 8443
+  to_port           = 8443
+  protocol          = "tcp"
+  cidr_blocks       = ["10.20.0.0/22"]
+  security_group_id = aws_security_group.windows.id
+}
+
+resource "aws_security_group_rule" "egress_all" {
+  type              = "egress"
+  from_port         = 0
+  to_port           = 0
+  protocol          = "-1"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.windows.id
+}

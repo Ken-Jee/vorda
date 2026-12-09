@@ -1,0 +1,53 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "aws_iam_user" "deployer" {
+  name = "legacy-deployer"
+  tags = {
+    owner = "release-eng"
+  }
+}
+
+# Legacy user policy, copied from the old wiki
+resource "aws_iam_user_policy" "deployer" {
+  name = "deployer-inline"
+  user = aws_iam_user.deployer.name
+
+  policy = <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "*",
+      "Resource": "*"
+    }
+  ]
+}
+EOF
+}
+
+resource "aws_iam_group" "quarantine" {
+  name = "quarantined-users"
+}
+
+# Users moved here lose every permission
+resource "aws_iam_group_policy" "quarantine" {
+  name  = "deny-everything"
+  group = aws_iam_group.quarantine.name
+
+  policy = <<-JSON
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "DenyAll",
+          "Effect": "Deny",
+          "Action": "*",
+          "Resource": "*"
+        }
+      ]
+    }
+  JSON
+}

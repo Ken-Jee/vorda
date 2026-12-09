@@ -1,0 +1,73 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+locals {
+  common_tags = { app = "orders", env = "prod" }
+}
+
+# Orders service: data access
+resource "aws_iam_policy" "orders_data" {
+  name = "orders-data"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "Tables"
+        Effect   = "Allow"
+        Action   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:UpdateItem"]
+        Resource = "arn:aws:dynamodb:us-east-1:111122223333:table/orders*"
+      },
+      {
+        Sid      = "Uploads"
+        Effect   = "Allow"
+        Action   = "s3:*"
+        Resource = "*"
+      }
+    ]
+  })
+  tags = local.common_tags
+}
+
+# Reporting service reads objects and lists buckets
+resource "aws_iam_policy" "orders_reporting" {
+  name = "orders-reporting"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "ReadOnlyS3"
+      Effect   = "Allow"
+      Action   = ["s3:Get*", "s3:List*"]
+      Resource = "*"
+    }]
+  })
+  tags = local.common_tags
+}
+
+data "aws_iam_policy_document" "orders_kms" {
+  statement {
+    sid       = "UseKey"
+    actions   = ["kms:*"]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "orders_kms" {
+  name   = "orders-kms"
+  role   = "orders-service"
+  policy = data.aws_iam_policy_document.orders_kms.json
+}
+
+data "aws_iam_policy_document" "orders_queue" {
+  statement {
+    sid       = "Queue"
+    actions   = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"]
+    resources = ["arn:aws:sqs:us-east-1:111122223333:orders-events"]
+  }
+}
+
+resource "aws_iam_role_policy" "orders_queue" {
+  name   = "orders-queue"
+  role   = "orders-service"
+  policy = data.aws_iam_policy_document.orders_queue.json
+}

@@ -1,0 +1,63 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_launch_template" "workers" {
+  name_prefix   = "queue-workers-"
+  image_id      = "ami-0a1b2c3d4e5f67890"
+  instance_type = "c6i.large"
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
+
+  block_device_mappings {
+    device_name = "/dev/xvda"
+
+    ebs {
+      volume_size           = 30
+      volume_type           = "gp3"
+      encrypted             = true
+      delete_on_termination = true
+    }
+  }
+
+  # Scratch volume for spooled jobs.
+  block_device_mappings {
+    device_name = "/dev/xvdb"
+
+    ebs {
+      volume_size = 100
+      volume_type = "gp3"
+      encrypted   = false
+    }
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+    tags = {
+      Name = "queue-worker"
+    }
+  }
+}
+
+resource "aws_autoscaling_group" "workers" {
+  name                = "queue-workers"
+  min_size            = 2
+  max_size            = 10
+  desired_capacity    = 2
+  vpc_zone_identifier = ["subnet-0aa11bb22cc33dd44", "subnet-0ee55ff66aa77bb88"]
+
+  launch_template {
+    id      = aws_launch_template.workers.id
+    version = "$Latest"
+  }
+
+  tag {
+    key                 = "Team"
+    value               = "jobs"
+    propagate_at_launch = true
+  }
+}

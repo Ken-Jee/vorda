@@ -1,0 +1,14 @@
+# Service with no type set, listing two external IP addresses
+apiVersion: v1
+kind: Service
+metadata:
+  name: legacy-gateway
+  namespace: edge
+spec:
+  selector: {app: gateway}
+  externalIPs:
+    - 203.0.113.10
+    - 203.0.113.11
+  ports:
+    - port: 443
+      targetPort: 8443

@@ -1,0 +1,1 @@
+A nightly cleanup Lambda invoked by EventBridge, API Gateway and callers in the same account.

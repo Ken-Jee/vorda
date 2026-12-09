@@ -53,6 +53,7 @@ fn refusal_error(message: &str) -> Error {
         http_status: None,
         usage: false,
         busy: false,
+        hint: None,
     }
 }
 fn operator(
@@ -83,8 +84,7 @@ fn operator(
         let schema = super::native::schema_version(db).map_err(fail)?;
         return Ok(json!({"migrated":true,"schema":schema}));
     }
-    let file = super::native::db_lock_file(db)?;
-    fs2::FileExt::try_lock_exclusive(&file)
+    let _db_lock = super::native::DbLock::try_exclusive(super::native::db_lock_file(db)?)
         .map_err(|_| refusal_error("hub database is locked by another process"))?;
     // A schema 3 hub goes back to schema 2 by dropping its derived change log; nothing is lost.
     if super::native::schema_version(db).is_ok_and(|v| v == 3) {
@@ -104,11 +104,120 @@ fn operator(
     super::native::restore(db).map_err(fail)?;
     Ok(json!({"restored":true,"schema":1}))
 }
-pub fn run(args: &[String]) -> Result<i32> {
-    if args.is_empty() || args.iter().any(|s| s == "--help" || s == "-h") {
-        println!("Usage: vorda link --db FILE {{invite,serve,enroll,revoke,rotate,snapshot,export,queue,queue-native,send,health,bundle,bind,enroll-local,import,ack,migrate,restore,reader-grant,reader-revoke,capture-allow,capture-deny}} [options]");
-        return Ok(0);
+/// The value options each action accepts and the ones it requires (besides `--db`). The parser and
+/// `vorda link ACTION --help` both read this table, so the help always lists what is accepted.
+fn options(action: &str) -> (&'static [&'static str], &'static [&'static str]) {
+    match action {
+        "invite" => (
+            &["--invite-env", "--org", "--site", "--ttl", "--max-db-mib"],
+            &["--invite-env", "--org", "--site"],
+        ),
+        "serve" => (
+            &["--bind", "--port", "--cert", "--key", "--max-db-mib"],
+            &[],
+        ),
+        "migrate" => (&["--max-db-mib"], &[]),
+        "enroll" => (
+            &["--hub", "--ca-file", "--invite-env", "--credential-env"],
+            &["--hub", "--invite-env", "--credential-env"],
+        ),
+        "revoke" | "snapshot" => (&["--device", "--max-db-mib"], &["--device"]),
+        "rotate" => (
+            &["--device", "--credential-env", "--overlap", "--max-db-mib"],
+            &["--device", "--credential-env"],
+        ),
+        "export" | "queue" => (&["--result", "--deny-package"], &["--result"]),
+        "queue-native" => (&["--capture"], &["--capture"]),
+        "send" => (
+            &["--hub", "--ca-file", "--credential-env"],
+            &["--hub", "--credential-env"],
+        ),
+        "bind" => (&["--identity"], &["--identity"]),
+        "reader-grant" => (
+            &[
+                "--reader-env",
+                "--label",
+                "--org",
+                "--site",
+                "--device",
+                "--source",
+                "--ttl",
+                "--max-db-mib",
+            ],
+            &["--reader-env", "--label", "--org", "--site", "--ttl"],
+        ),
+        "reader-revoke" => (&["--reader", "--max-db-mib"], &["--reader"]),
+        "capture-allow" | "capture-deny" => (&["--device", "--source"], &["--device", "--source"]),
+        "enroll-local" => (
+            &["--invite-env", "--credential-env", "--max-db-mib"],
+            &["--invite-env", "--credential-env"],
+        ),
+        "import" => (
+            &["--batch", "--credential-env", "--max-db-mib"],
+            &["--batch", "--credential-env"],
+        ),
+        "ack" => (
+            &["--receipt", "--credential-env"],
+            &["--receipt", "--credential-env"],
+        ),
+        _ => (&[], &[]),
     }
+}
+/// The bare flags each action accepts and whether the action requires them.
+fn bare_flags(action: &str) -> &'static [(&'static str, bool)] {
+    match action {
+        "export" | "queue" | "queue-native" => &[("--consent", true)],
+        "restore" => &[("--discard-post-upgrade", false)],
+        "migrate" => &[("--change-log", false)],
+        _ => &[],
+    }
+}
+fn placeholder(option: &str) -> &'static str {
+    match option {
+        "--org" => "ORG",
+        "--site" => "SITE",
+        "--ttl" | "--overlap" => "SECONDS",
+        "--bind" => "ADDRESS",
+        "--port" => "PORT",
+        "--hub" => "URL",
+        "--device" | "--reader" => "ID",
+        "--deny-package" | "--source" => "NAME",
+        "--label" => "LABEL",
+        "--max-db-mib" => "MIB",
+        "--invite-env" | "--credential-env" | "--reader-env" => "ENV_NAME",
+        _ => "FILE",
+    }
+}
+/// One action's usage line: required options first, then optional ones in brackets.
+fn action_usage(action: &str) -> String {
+    let (allowed, needs) = options(action);
+    // Options the parser collects every value of, rather than keeping the last.
+    let repeats = |name: &str| {
+        name == "--deny-package"
+            || (action == "reader-grant" && matches!(name, "--site" | "--device" | "--source"))
+    };
+    let mut line = format!("Usage: vorda link --db FILE {action}");
+    for name in needs {
+        let repeat = if repeats(name) { "..." } else { "" };
+        line += &format!(" {name} {}{repeat}", placeholder(name));
+    }
+    for (flag, required) in bare_flags(action) {
+        if *required {
+            line += &format!(" {flag}");
+        }
+    }
+    for name in allowed.iter().filter(|name| !needs.contains(name)) {
+        let repeat = if repeats(name) { "..." } else { "" };
+        line += &format!(" [{name} {}]{repeat}", placeholder(name));
+    }
+    for (flag, required) in bare_flags(action) {
+        if !*required {
+            line += &format!(" [{flag}]");
+        }
+    }
+    line
+}
+pub fn run(args: &[String]) -> Result<i32> {
     let actions = [
         "invite",
         "serve",
@@ -133,6 +242,13 @@ pub fn run(args: &[String]) -> Result<i32> {
         "capture-allow",
         "capture-deny",
     ];
+    if args.is_empty() || args.iter().any(|s| s == "--help" || s == "-h") {
+        match args.iter().find(|arg| actions.contains(&arg.as_str())) {
+            Some(action) => println!("{}", action_usage(action)),
+            None => println!("Usage: vorda link --db FILE {{invite,serve,enroll,revoke,rotate,snapshot,export,queue,queue-native,send,health,bundle,bind,enroll-local,import,ack,migrate,restore,reader-grant,reader-revoke,capture-allow,capture-deny}} [options]\n       vorda link ACTION --help shows that action's options."),
+        }
+        return Ok(0);
+    }
     let mut values: HashMap<String, Vec<String>> = HashMap::new();
     let mut flags = HashSet::new();
     let mut action = None;
@@ -196,61 +312,7 @@ pub fn run(args: &[String]) -> Result<i32> {
             .ok_or_else(|| Error::new("required credential environment variable is unset"))
     };
     let action = action.ok_or_else(|| Error::usage("link action is required"))?;
-    let (allowed, needs): (&[&str], &[&str]) = match action {
-        "invite" => (
-            &["--invite-env", "--org", "--site", "--ttl", "--max-db-mib"],
-            &["--invite-env", "--org", "--site"],
-        ),
-        "serve" => (
-            &["--bind", "--port", "--cert", "--key", "--max-db-mib"],
-            &[],
-        ),
-        "migrate" => (&["--max-db-mib"], &[]),
-        "enroll" => (
-            &["--hub", "--ca-file", "--invite-env", "--credential-env"],
-            &["--hub", "--invite-env", "--credential-env"],
-        ),
-        "revoke" | "snapshot" => (&["--device", "--max-db-mib"], &["--device"]),
-        "rotate" => (
-            &["--device", "--credential-env", "--overlap", "--max-db-mib"],
-            &["--device", "--credential-env"],
-        ),
-        "export" | "queue" => (&["--result", "--deny-package"], &["--result"]),
-        "queue-native" => (&["--capture"], &["--capture"]),
-        "send" => (
-            &["--hub", "--ca-file", "--credential-env"],
-            &["--hub", "--credential-env"],
-        ),
-        "bind" => (&["--identity"], &["--identity"]),
-        "reader-grant" => (
-            &[
-                "--reader-env",
-                "--label",
-                "--org",
-                "--site",
-                "--device",
-                "--source",
-                "--ttl",
-                "--max-db-mib",
-            ],
-            &["--reader-env", "--label", "--org", "--site", "--ttl"],
-        ),
-        "reader-revoke" => (&["--reader", "--max-db-mib"], &["--reader"]),
-        "capture-allow" | "capture-deny" => (&["--device", "--source"], &["--device", "--source"]),
-        "enroll-local" => (
-            &["--invite-env", "--credential-env", "--max-db-mib"],
-            &["--invite-env", "--credential-env"],
-        ),
-        "import" => (
-            &["--batch", "--credential-env", "--max-db-mib"],
-            &["--batch", "--credential-env"],
-        ),
-        "ack" => (
-            &["--receipt", "--credential-env"],
-            &["--receipt", "--credential-env"],
-        ),
-        _ => (&[], &[]),
-    };
+    let (allowed, needs) = options(action);
     for name in values.keys() {
         if name != "--db" && !allowed.contains(&name.as_str()) {
             return Err(Error::usage(format!(
@@ -261,19 +323,15 @@ pub fn run(args: &[String]) -> Result<i32> {
     for name in needs {
         required(name)?;
     }
-    if ["export", "queue", "queue-native"].contains(&action) {
-        if !flags.contains("--consent") {
-            return Err(Error::usage("--consent is required"));
+    for (flag, required) in bare_flags(action) {
+        if *required && !flags.contains(flag) {
+            return Err(Error::usage(format!("{flag} is required")));
         }
-        if flags.iter().any(|f| *f != "--consent") {
-            return Err(Error::usage("flag not allowed for this action"));
-        }
-    } else if flags.iter().any(|f| {
-        !matches!(
-            (*f, action),
-            ("--discard-post-upgrade", "restore") | ("--change-log", "migrate")
-        )
-    }) {
+    }
+    if flags
+        .iter()
+        .any(|f| !bare_flags(action).iter().any(|(name, _)| name == f))
+    {
         return Err(Error::usage("flag not allowed for this action"));
     }
     let path = PathBuf::from(required("--db")?);

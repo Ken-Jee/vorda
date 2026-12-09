@@ -1,0 +1,39 @@
+provider "aws" {
+  region = var.region
+}
+
+variable "region" {
+  type    = string
+  default = "us-west-2"
+}
+
+variable "efs_encrypted" {
+  type    = bool
+  default = false
+}
+
+resource "aws_efs_file_system" "home_dirs" {
+  creation_token = "jupyter-home"
+  encrypted      = var.efs_encrypted
+
+  tags = {
+    Name = "jupyter-home"
+  }
+}
+
+resource "aws_efs_file_system" "datasets" {
+  creation_token = "ml-datasets"
+  encrypted      = false
+
+  tags = {
+    Name = "ml-datasets"
+  }
+}
+
+resource "aws_efs_backup_policy" "home_dirs" {
+  file_system_id = aws_efs_file_system.home_dirs.id
+
+  backup_policy {
+    status = "ENABLED"
+  }
+}

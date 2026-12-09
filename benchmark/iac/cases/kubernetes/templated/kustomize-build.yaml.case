@@ -1,0 +1,45 @@
+apiVersion: v1
+data:
+  LOG_LEVEL: info
+kind: ConfigMap
+metadata:
+  labels:
+    env: prod
+  name: web-config-8m4k2b7h9t
+  namespace: shop-prod
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels:
+    app: web
+    env: prod
+  name: web
+  namespace: shop-prod
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: web
+      env: prod
+  template:
+    metadata:
+      labels:
+        app: web
+        env: prod
+    spec:
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: web-config-8m4k2b7h9t
+        image: registry.example.com/shop/web:2.4.1
+        name: web
+        ports:
+        - containerPort: 8080
+        resources:
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        securityContext:
+          allowPrivilegeEscalation: true
+          runAsUser: 0

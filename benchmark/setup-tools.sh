@@ -10,7 +10,7 @@ mkdir -p "$tools/dl"
 python3 -I -c '
 import json, sys
 d = json.load(open(sys.argv[1]))
-for group in ("tools", "helpers"):
+for group in ("tools", "secret_scanners", "workflow_scanners", "helpers"):
     for name, t in d[group].items():
         print(name, t["url"], t["sha256"], t["kind"], t["bin"])
 ' "$here/tools.json" | while read -r name url sha kind bin; do

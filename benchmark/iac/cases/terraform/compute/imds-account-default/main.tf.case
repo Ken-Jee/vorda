@@ -1,0 +1,41 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+# Account-wide instance metadata defaults for this region.
+resource "aws_ec2_instance_metadata_defaults" "this" {
+  http_tokens                 = "required"
+  http_put_response_hop_limit = 2
+}
+
+resource "aws_instance" "reporting" {
+  ami           = "ami-0123456789abcdef0"
+  instance_type = "r6i.large"
+  subnet_id     = "subnet-0123abcd4567ef890"
+
+  root_block_device {
+    volume_size = 50
+    encrypted   = true
+  }
+
+  tags = {
+    Name = "reporting-1"
+    Team = "analytics"
+  }
+}
+
+resource "aws_instance" "reporting_replica" {
+  ami           = "ami-0123456789abcdef0"
+  instance_type = "r6i.large"
+  subnet_id     = "subnet-0123abcd4567ef891"
+
+  root_block_device {
+    volume_size = 50
+    encrypted   = true
+  }
+
+  tags = {
+    Name = "reporting-2"
+    Team = "analytics"
+  }
+}

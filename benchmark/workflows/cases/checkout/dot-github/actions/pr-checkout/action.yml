@@ -1,0 +1,17 @@
+name: pr checkout
+description: Checks out a pull request's code
+inputs:
+  ref:
+    description: the ref to check out
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+        allow-unsafe-pr-checkout: true
+    - uses: actions/checkout@v7
+      with:
+        path: tools
+        allow-unsafe-pr-checkout: "false"

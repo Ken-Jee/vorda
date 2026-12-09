@@ -1,0 +1,2 @@
+error: unrecognized db argument: --dleta
+Run 'vorda db --help' for usage.

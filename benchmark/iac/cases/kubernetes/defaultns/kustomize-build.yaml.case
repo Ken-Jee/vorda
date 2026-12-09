@@ -1,0 +1,60 @@
+# kustomize build output: ServiceAccount, Role, RoleBinding, Service and Deployment in the default namespace
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  labels: {app.kubernetes.io/part-of: guestbook}
+  name: guestbook
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  labels: {app.kubernetes.io/part-of: guestbook}
+  name: guestbook-leader-election
+  namespace: default
+rules:
+- apiGroups: ["coordination.k8s.io"]
+  resources: ["leases"]
+  verbs: ["get", "create", "update"]
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  labels: {app.kubernetes.io/part-of: guestbook}
+  name: guestbook-leader-election
+  namespace: default
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: guestbook-leader-election}
+subjects:
+- {kind: ServiceAccount, name: guestbook, namespace: default}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  labels: {app.kubernetes.io/part-of: guestbook}
+  name: guestbook
+  namespace: default
+spec:
+  ports:
+  - {port: 80, targetPort: 8080}
+  selector: {app: guestbook}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  labels: {app.kubernetes.io/part-of: guestbook}
+  name: guestbook
+  namespace: default
+spec:
+  selector:
+    matchLabels: {app: guestbook}
+  template:
+    metadata:
+      labels: {app: guestbook}
+    spec:
+      serviceAccountName: guestbook
+      containers:
+      - image: registry.example.com/demo/guestbook:0.7.0
+        name: guestbook

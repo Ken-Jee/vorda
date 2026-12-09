@@ -1,0 +1,70 @@
+provider "aws" {
+  region = "eu-west-1"
+
+  default_tags {
+    tags = local.base_tags
+  }
+}
+
+locals {
+  base_tags = {
+    CostCenter = "1234"
+    ManagedBy  = "terraform"
+  }
+
+  bucket_name = "example-press-kit-111122223333"
+  reader      = "*"
+
+  read_statement = {
+    Sid       = "PublicRead"
+    Effect    = "Allow"
+    Principal = local.reader
+    Action    = "s3:GetObject"
+    Resource  = "arn:aws:s3:::${local.bucket_name}/*"
+  }
+
+  tls_statement = {
+    Sid       = "DenyInsecureTransport"
+    Effect    = "Deny"
+    Principal = "*"
+    Action    = "s3:*"
+    Resource = [
+      "arn:aws:s3:::${local.bucket_name}",
+      "arn:aws:s3:::${local.bucket_name}/*",
+    ]
+    Condition = { Bool = { "aws:SecureTransport" = "false" } }
+  }
+
+  topic_arn = "arn:aws:sns:eu-west-1:111122223333:press-uploads"
+}
+
+resource "aws_s3_bucket" "press" {
+  bucket = local.bucket_name
+  tags   = merge(local.base_tags, { Name = "press-kit" }, { Public = "yes" })
+}
+
+resource "aws_s3_bucket_policy" "press" {
+  bucket = aws_s3_bucket.press.id
+  policy = jsonencode({
+    Version   = "2012-10-17"
+    Statement = [local.read_statement, local.tls_statement]
+  })
+}
+
+resource "aws_sqs_queue" "press_uploads" {
+  name = "press-uploads"
+}
+
+resource "aws_sqs_queue_policy" "press_uploads" {
+  queue_url = aws_sqs_queue.press_uploads.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = local.reader
+      Action    = "sqs:SendMessage"
+      Resource  = aws_sqs_queue.press_uploads.arn
+      Condition = { ArnEquals = { "aws:SourceArn" = local.topic_arn } }
+    }]
+  })
+}

@@ -1,0 +1,24 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+# Quick dev box from the getting-started guide.
+resource "aws_instance" "dev" {
+  ami           = "ami-0fedcba9876543210"
+  instance_type = "t3.micro"
+  key_name      = "dev-team"
+
+  tags = {
+    Name  = "dev-sandbox"
+    Owner = "platform"
+  }
+}
+
+resource "aws_eip" "dev" {
+  instance = aws_instance.dev.id
+  domain   = "vpc"
+}
+
+output "dev_public_ip" {
+  value = aws_eip.dev.public_ip
+}

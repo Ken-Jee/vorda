@@ -1,0 +1,1 @@
+A Windows server security group whose rules are separate aws_security_group_rule resources.

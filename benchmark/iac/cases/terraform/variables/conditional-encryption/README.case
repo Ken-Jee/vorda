@@ -1,0 +1,1 @@
+An Aurora cluster, EFS file system and EBS volume whose encryption is set by conditional expressions on the environment.

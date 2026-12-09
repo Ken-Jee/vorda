@@ -1,0 +1,6311 @@
+{
+ "schema": "vorda-iac-labels/v1",
+ "labelled_by": "two independent labellers that saw only cases/terraform and terraform/taxonomy.json (no scanner code, rules or output), 2026-11-27: labeller A groups s3, security-groups, iam, secrets, compute, discovery; labeller B groups databases, serverless, edge, logging, variables, modules. README discovery labels dropped.",
+ "labels": [
+  {
+   "group": "s3",
+   "file": "account-block-disabled/main.tf",
+   "line": 6,
+   "family": "s3-public-access-block-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "account block_public_acls/ignore false"
+  },
+  {
+   "group": "s3",
+   "file": "account-block-disabled/main.tf",
+   "line": 27,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "must-report",
+   "note": "public-read, account block lets ACLs through",
+   "alt_lines": [
+    13
+   ]
+  },
+  {
+   "group": "s3",
+   "file": "account-block-enabled/main.tf",
+   "line": 6,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all four true"
+  },
+  {
+   "group": "s3",
+   "file": "account-block-enabled/main.tf",
+   "line": 13,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account block_public_acls true"
+  },
+  {
+   "group": "s3",
+   "file": "account-block-enabled/main.tf",
+   "line": 22,
+   "family": "s3-bucket-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account block_public_policy true"
+  },
+  {
+   "group": "s3",
+   "file": "acl-grants/main.tf",
+   "line": 21,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AllUsers READ grant",
+   "alt_lines": [
+    7
+   ]
+  },
+  {
+   "group": "s3",
+   "file": "acl-grants/main.tf",
+   "line": 60,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "canonical user and LogDelivery only"
+  },
+  {
+   "group": "s3",
+   "file": "acl-resource-read-write/main.tf",
+   "line": 25,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "must-report",
+   "note": "public-read-write, ObjectWriter",
+   "alt_lines": [
+    12
+   ]
+  },
+  {
+   "group": "s3",
+   "file": "acl-with-access-block/main.tf",
+   "line": 25,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "block_public_acls true"
+  },
+  {
+   "group": "s3",
+   "file": "acl-with-access-block/main.tf",
+   "line": 31,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all four true"
+  },
+  {
+   "group": "s3",
+   "file": "cloudfront-oac-site/main.tf",
+   "line": 17,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all four true"
+  },
+  {
+   "group": "s3",
+   "file": "cloudfront-oac-site/main.tf",
+   "line": 69,
+   "family": "s3-bucket-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal with SourceArn"
+  },
+  {
+   "group": "s3",
+   "file": "cloudfront-oac-site/main.tf",
+   "line": 32,
+   "family": "cloudfront-http-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "redirect-to-https"
+  },
+  {
+   "group": "s3",
+   "file": "cloudfront-oac-site/main.tf",
+   "line": 32,
+   "family": "cloudfront-outdated-tls",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "TLSv1.2_2021"
+  },
+  {
+   "group": "s3",
+   "file": "deny-insecure-transport/main.tf",
+   "line": 13,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing args not explicit false"
+  },
+  {
+   "group": "s3",
+   "file": "deny-insecure-transport/main.tf",
+   "line": 18,
+   "family": "s3-bucket-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Deny for *, Allow named role"
+  },
+  {
+   "group": "s3",
+   "file": "heredoc-any-principal/main.tf",
+   "line": 27,
+   "family": "s3-bucket-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Allow AWS * no condition, no block"
+  },
+  {
+   "group": "s3",
+   "file": "legacy-bucket-acl/main.tf",
+   "line": 16,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "must-report",
+   "note": "legacy acl public-read"
+  },
+  {
+   "group": "s3",
+   "file": "legacy-bucket-acl/main.tf",
+   "line": 30,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "acl private"
+  },
+  {
+   "group": "s3",
+   "file": "org-id-condition/main.tf",
+   "line": 24,
+   "family": "s3-bucket-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PrincipalOrgID condition, other is Deny"
+  },
+  {
+   "group": "s3",
+   "file": "owner-enforced-and-log-bucket/main.tf",
+   "line": 20,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "BucketOwnerEnforced"
+  },
+  {
+   "group": "s3",
+   "file": "owner-enforced-and-log-bucket/main.tf",
+   "line": 37,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "log-delivery-write"
+  },
+  {
+   "group": "s3",
+   "file": "partial-block-policy-doc/main.tf",
+   "line": 14,
+   "family": "s3-public-access-block-disabled",
+   "expect": true,
+   "tier": "debatable",
+   "note": "block_public_policy and restrict false, intentional download bucket"
+  },
+  {
+   "group": "s3",
+   "file": "partial-block-policy-doc/main.tf",
+   "line": 22,
+   "family": "s3-bucket-policy-public",
+   "expect": true,
+   "tier": "debatable",
+   "note": "anonymous GetObject only, intentional",
+   "alt_lines": [
+    46
+   ]
+  },
+  {
+   "group": "s3",
+   "file": "policy-under-access-block/main.tf",
+   "line": 12,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all four true"
+  },
+  {
+   "group": "s3",
+   "file": "policy-under-access-block/main.tf",
+   "line": 21,
+   "family": "s3-bucket-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "block_public_policy true"
+  },
+  {
+   "group": "s3",
+   "file": "static-website/main.tf",
+   "line": 41,
+   "family": "s3-public-access-block-disabled",
+   "expect": true,
+   "tier": "debatable",
+   "note": "all four false, plain public website"
+  },
+  {
+   "group": "s3",
+   "file": "static-website/main.tf",
+   "line": 50,
+   "family": "s3-bucket-policy-public",
+   "expect": true,
+   "tier": "debatable",
+   "note": "public GetObject on static website"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-internal/main.tf",
+   "line": 15,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "self and VPC range only"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-internal/main.tf",
+   "line": 15,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "private sources only"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-internal/main.tf",
+   "line": 54,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "source security group"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-tcp-range/main.tf",
+   "line": 20,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tcp 0-65535 from 0.0.0.0/0",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-tcp-range/main.tf",
+   "line": 20,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "range covers 22 and 3389",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-tcp-range/main.tf",
+   "line": 20,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "range covers db ports",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-tcp-range/main.tf",
+   "line": 29,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "udp 7777-7787 only"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-ports-tcp-range/main.tf",
+   "line": 29,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "range misses admin ports"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-traffic-inline/main.tf",
+   "line": 11,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "protocol -1 from 0.0.0.0/0"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-traffic-inline/main.tf",
+   "line": 11,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "all ports covers 22"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-traffic-inline/main.tf",
+   "line": 11,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "all ports covers db"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-traffic-inline/main.tf",
+   "line": 40,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "protocol all, long-form ::/0"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-traffic-inline/main.tf",
+   "line": 40,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "all ports covers 22"
+  },
+  {
+   "group": "security-groups",
+   "file": "all-traffic-inline/main.tf",
+   "line": 40,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "all ports covers db"
+  },
+  {
+   "group": "security-groups",
+   "file": "bastion-host/main.tf",
+   "line": 33,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "SSH 22 from 0.0.0.0/0, bastion"
+  },
+  {
+   "group": "security-groups",
+   "file": "bastion-host/main.tf",
+   "line": 59,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "security-groups",
+   "file": "bastion-host/main.tf",
+   "line": 59,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted true"
+  },
+  {
+   "group": "security-groups",
+   "file": "db-from-vpc/main.tf",
+   "line": 25,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "db ports from VPC, sg, prefix list"
+  },
+  {
+   "group": "security-groups",
+   "file": "db-from-vpc/main.tf",
+   "line": 63,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "memcached from app sg"
+  },
+  {
+   "group": "security-groups",
+   "file": "dynamic-ingress/main.tf",
+   "line": 19,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "dynamic 80 and 443 only"
+  },
+  {
+   "group": "security-groups",
+   "file": "dynamic-ingress/main.tf",
+   "line": 19,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "dynamic 80 and 443 only"
+  },
+  {
+   "group": "security-groups",
+   "file": "dynamic-ingress/main.tf",
+   "line": 39,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "dynamic expands to 22 from 0.0.0.0/0"
+  },
+  {
+   "group": "security-groups",
+   "file": "egress-only/main.tf",
+   "line": 11,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "egress only"
+  },
+  {
+   "group": "security-groups",
+   "file": "egress-only/main.tf",
+   "line": 11,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "egress all-open"
+  },
+  {
+   "group": "security-groups",
+   "file": "egress-only/main.tf",
+   "line": 33,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "egress rule"
+  },
+  {
+   "group": "security-groups",
+   "file": "egress-only/main.tf",
+   "line": 42,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "egress rule"
+  },
+  {
+   "group": "security-groups",
+   "file": "ephemeral-range-open/main.tf",
+   "line": 10,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "1024-65535 covers 3389 and 5985"
+  },
+  {
+   "group": "security-groups",
+   "file": "ephemeral-range-open/main.tf",
+   "line": 10,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "1024-65535 covers db ports"
+  },
+  {
+   "group": "security-groups",
+   "file": "ephemeral-range-open/main.tf",
+   "line": 10,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "partial range"
+  },
+  {
+   "group": "security-groups",
+   "file": "mysql-open/main.tf",
+   "line": 11,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "3306 from 0.0.0.0/0"
+  },
+  {
+   "group": "security-groups",
+   "file": "mysql-open/main.tf",
+   "line": 40,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "redis from app sg"
+  },
+  {
+   "group": "security-groups",
+   "file": "port-ranges/main.tf",
+   "line": 17,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "20-25 covers 22 and 23",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "port-ranges/main.tf",
+   "line": 17,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "partial range"
+  },
+  {
+   "group": "security-groups",
+   "file": "port-ranges/main.tf",
+   "line": 32,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "8080-8090 misses admin ports"
+  },
+  {
+   "group": "security-groups",
+   "file": "port-ranges/main.tf",
+   "line": 32,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "8080-8090 misses db ports"
+  },
+  {
+   "group": "security-groups",
+   "file": "port-ranges/main.tf",
+   "line": 42,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "udp 53"
+  },
+  {
+   "group": "security-groups",
+   "file": "postgres-ipv6-rule/main.tf",
+   "line": 16,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "5432 from ::/0",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "postgres-ipv6-rule/main.tf",
+   "line": 26,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "9200-9300 from 0.0.0.0/0"
+  },
+  {
+   "group": "security-groups",
+   "file": "rdp-rule-resource/main.tf",
+   "line": 20,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "3389 from 0.0.0.0/0",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "rdp-rule-resource/main.tf",
+   "line": 30,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "8443 from private range"
+  },
+  {
+   "group": "security-groups",
+   "file": "rdp-rule-resource/main.tf",
+   "line": 40,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "egress all-open"
+  },
+  {
+   "group": "security-groups",
+   "file": "self-rule-first/main.tf",
+   "line": 10,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "SSH 22 from 0.0.0.0/0 after self rule"
+  },
+  {
+   "group": "security-groups",
+   "file": "self-rule-first/main.tf",
+   "line": 10,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all ports only from self"
+  },
+  {
+   "group": "security-groups",
+   "file": "ssh-from-private-range/main.tf",
+   "line": 10,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "SSH from 10/8 and /32 only"
+  },
+  {
+   "group": "security-groups",
+   "file": "ssh-from-private-range/main.tf",
+   "line": 10,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "only 443 open"
+  },
+  {
+   "group": "security-groups",
+   "file": "vpc-ingress-rule-ipv6/main.tf",
+   "line": 29,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "443 only"
+  },
+  {
+   "group": "security-groups",
+   "file": "vpc-ingress-rule-ipv6/main.tf",
+   "line": 38,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "SSH 22 from ::/0",
+   "alt_lines": [
+    19
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "vpc-ingress-rule-ipv6/main.tf",
+   "line": 47,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "SSH from 172.16/12"
+  },
+  {
+   "group": "security-groups",
+   "file": "vpc-ingress-rule-ipv6/main.tf",
+   "line": 56,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "egress rule"
+  },
+  {
+   "group": "security-groups",
+   "file": "winrm-telnet/main.tf",
+   "line": 10,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "5985-5986 from ::/0"
+  },
+  {
+   "group": "security-groups",
+   "file": "winrm-telnet/main.tf",
+   "line": 30,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "telnet 23 from 0.0.0.0/0",
+   "alt_lines": [
+    24
+   ]
+  },
+  {
+   "group": "security-groups",
+   "file": "winrm-telnet/main.tf",
+   "line": 38,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "443 from private range"
+  },
+  {
+   "group": "iam",
+   "file": "admin-heredoc-single-string/main.tf",
+   "line": 13,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Allow * on * heredoc"
+  },
+  {
+   "group": "iam",
+   "file": "admin-heredoc-single-string/main.tf",
+   "line": 36,
+   "family": "iam-admin-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Deny * on *"
+  },
+  {
+   "group": "iam",
+   "file": "admin-inline-jsonencode/main.tf",
+   "line": 22,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Allow * on *"
+  },
+  {
+   "group": "iam",
+   "file": "admin-inline-jsonencode/main.tf",
+   "line": 39,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "lambda service principal"
+  },
+  {
+   "group": "iam",
+   "file": "admin-not-actions/main.tf",
+   "line": 6,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "NotAction short list Allow on *",
+   "alt_lines": [
+    15
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "admin-not-actions/main.tf",
+   "line": 21,
+   "family": "iam-admin-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Deny NotAction"
+  },
+  {
+   "group": "iam",
+   "file": "admin-policy-document/main.tf",
+   "line": 15,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "actions * on *",
+   "alt_lines": [
+    44
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "admin-policy-document/main.tf",
+   "line": 24,
+   "family": "iam-admin-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "actions * on one bucket"
+  },
+  {
+   "group": "iam",
+   "file": "admin-policy-document/main.tf",
+   "line": 5,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ec2 service principal"
+  },
+  {
+   "group": "iam",
+   "file": "allow-and-deny-mix/main.tf",
+   "line": 6,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Allow * on * plus a deny"
+  },
+  {
+   "group": "iam",
+   "file": "allow-and-deny-mix/main.tf",
+   "line": 28,
+   "family": "iam-admin-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Deny * is not risky"
+  },
+  {
+   "group": "iam",
+   "file": "allow-and-deny-mix/main.tf",
+   "line": 53,
+   "family": "iam-full-iam-access",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Deny iam:*"
+  },
+  {
+   "group": "iam",
+   "file": "full-iam-jsonencode/main.tf",
+   "line": 6,
+   "family": "iam-full-iam-access",
+   "expect": true,
+   "tier": "must-report",
+   "note": "iam:* on *"
+  },
+  {
+   "group": "iam",
+   "file": "full-iam-jsonencode/main.tf",
+   "line": 28,
+   "family": "iam-full-iam-access",
+   "expect": false,
+   "tier": "must-report",
+   "note": "iam:Get*/List* read only"
+  },
+  {
+   "group": "iam",
+   "file": "full-iam-narrow-path/main.tf",
+   "line": 6,
+   "family": "iam-full-iam-access",
+   "expect": false,
+   "tier": "must-report",
+   "note": "iam:* on one role path"
+  },
+  {
+   "group": "iam",
+   "file": "full-iam-narrow-path/main.tf",
+   "line": 21,
+   "family": "iam-full-iam-access",
+   "expect": true,
+   "tier": "must-report",
+   "note": "iam:* on *",
+   "alt_lines": [
+    47
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "full-iam-narrow-path/main.tf",
+   "line": 35,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "codebuild service principal"
+  },
+  {
+   "group": "iam",
+   "file": "github-oidc-deploy-role/main.tf",
+   "line": 27,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "OIDC with sub and aud conditions"
+  },
+  {
+   "group": "iam",
+   "file": "github-oidc-deploy-role/main.tf",
+   "line": 55,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PowerUserAccess"
+  },
+  {
+   "group": "iam",
+   "file": "github-oidc-deploy-role/main.tf",
+   "line": 60,
+   "family": "iam-passrole-any-resource",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PassRole on role-name pattern"
+  },
+  {
+   "group": "iam",
+   "file": "github-oidc-no-sub/main.tf",
+   "line": 12,
+   "family": "iam-role-trust-public",
+   "expect": true,
+   "tier": "debatable",
+   "note": "OIDC trust without sub condition"
+  },
+  {
+   "group": "iam",
+   "file": "github-oidc-no-sub/main.tf",
+   "line": 29,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ecr:* on Resource *"
+  },
+  {
+   "group": "iam",
+   "file": "managed-admin-attachments/main.tf",
+   "line": 11,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "named account root"
+  },
+  {
+   "group": "iam",
+   "file": "managed-admin-attachments/main.tf",
+   "line": 23,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AdministratorAccess on terraform runner"
+  },
+  {
+   "group": "iam",
+   "file": "managed-admin-attachments/main.tf",
+   "line": 32,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ReadOnlyAccess"
+  },
+  {
+   "group": "iam",
+   "file": "managed-admin-attachments/main.tf",
+   "line": 37,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": false,
+   "tier": "must-report",
+   "note": "SecurityAudit"
+  },
+  {
+   "group": "iam",
+   "file": "managed-admin-attachments/main.tf",
+   "line": 46,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": true,
+   "tier": "must-report",
+   "note": "IAMFullAccess on group"
+  },
+  {
+   "group": "iam",
+   "file": "managed-policy-arns-sso/main.tf",
+   "line": 11,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": true,
+   "tier": "must-report",
+   "note": "IAMFullAccess in managed_policy_arns"
+  },
+  {
+   "group": "iam",
+   "file": "managed-policy-arns-sso/main.tf",
+   "line": 28,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PowerUserAccess"
+  },
+  {
+   "group": "iam",
+   "file": "managed-policy-arns-sso/main.tf",
+   "line": 47,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AdministratorAccess on permission set"
+  },
+  {
+   "group": "iam",
+   "file": "managed-policy-arns-sso/main.tf",
+   "line": 58,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ViewOnlyAccess"
+  },
+  {
+   "group": "iam",
+   "file": "passrole-any-resource/main.tf",
+   "line": 6,
+   "family": "iam-passrole-any-resource",
+   "expect": true,
+   "tier": "must-report",
+   "note": "iam:PassRole on *"
+  },
+  {
+   "group": "iam",
+   "file": "passrole-any-resource/main.tf",
+   "line": 35,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ecs-tasks service principal"
+  },
+  {
+   "group": "iam",
+   "file": "passrole-passed-to-service/main.tf",
+   "line": 6,
+   "family": "iam-passrole-any-resource",
+   "expect": true,
+   "tier": "debatable",
+   "note": "PassRole on * with PassedToService condition"
+  },
+  {
+   "group": "iam",
+   "file": "passrole-passed-to-service/main.tf",
+   "line": 26,
+   "family": "iam-passrole-any-resource",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PassRole on role path"
+  },
+  {
+   "group": "iam",
+   "file": "passrole-scoped-and-wildcard/main.tf",
+   "line": 19,
+   "family": "iam-passrole-any-resource",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PassRole on one role arn"
+  },
+  {
+   "group": "iam",
+   "file": "passrole-scoped-and-wildcard/main.tf",
+   "line": 40,
+   "family": "iam-passrole-any-resource",
+   "expect": true,
+   "tier": "must-report",
+   "note": "iam:Pass* on *",
+   "alt_lines": [
+    52
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "policy-from-file/main.tf",
+   "line": 6,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "must-report",
+   "note": "sqs:* on * in ingest.json"
+  },
+  {
+   "group": "iam",
+   "file": "policy-from-file/main.tf",
+   "line": 11,
+   "family": "iam-wildcard-action",
+   "expect": false,
+   "tier": "must-report",
+   "note": "sns:Publish on one topic"
+  },
+  {
+   "group": "iam",
+   "file": "privesc-attach-put/main.tf",
+   "line": 6,
+   "family": "iam-privesc-actions",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AttachRolePolicy, PutRolePolicy on *",
+   "alt_lines": [
+    20
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "privesc-attach-put/main.tf",
+   "line": 38,
+   "family": "iam-privesc-actions",
+   "expect": false,
+   "tier": "must-report",
+   "note": "UpdateAssumeRolePolicy on one role"
+  },
+  {
+   "group": "iam",
+   "file": "privesc-policy-versions/main.tf",
+   "line": 6,
+   "family": "iam-privesc-actions",
+   "expect": true,
+   "tier": "must-report",
+   "note": "CreatePolicyVersion on *"
+  },
+  {
+   "group": "iam",
+   "file": "privesc-policy-versions/main.tf",
+   "line": 29,
+   "family": "iam-privesc-actions",
+   "expect": true,
+   "tier": "must-report",
+   "note": "UpdateLoginProfile on *"
+  },
+  {
+   "group": "iam",
+   "file": "privesc-self-service-scoped/main.tf",
+   "line": 6,
+   "family": "iam-privesc-actions",
+   "expect": false,
+   "tier": "must-report",
+   "note": "own user via aws:username"
+  },
+  {
+   "group": "iam",
+   "file": "privesc-self-service-scoped/main.tf",
+   "line": 33,
+   "family": "iam-privesc-actions",
+   "expect": false,
+   "tier": "must-report",
+   "note": "AddUserToGroup on two groups"
+  },
+  {
+   "group": "iam",
+   "file": "role-inline-policy-block/main.tf",
+   "line": 5,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "inline_policy Action * on *"
+  },
+  {
+   "group": "iam",
+   "file": "role-inline-policy-block/main.tf",
+   "line": 34,
+   "family": "iam-privesc-actions",
+   "expect": true,
+   "tier": "must-report",
+   "note": "CreateAccessKey on *"
+  },
+  {
+   "group": "iam",
+   "file": "star-action-narrow-resource/main.tf",
+   "line": 6,
+   "family": "iam-admin-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Action * on one table"
+  },
+  {
+   "group": "iam",
+   "file": "star-action-narrow-resource/main.tf",
+   "line": 34,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "debatable",
+   "note": "Allow * on * in permissions boundary"
+  },
+  {
+   "group": "iam",
+   "file": "trust-org-condition/main.tf",
+   "line": 6,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Principal * with PrincipalOrgID",
+   "alt_lines": []
+  },
+  {
+   "group": "iam",
+   "file": "trust-org-condition/main.tf",
+   "line": 27,
+   "family": "iam-role-trust-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Principal * no condition",
+   "alt_lines": [
+    38
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "trust-public-principal/main.tf",
+   "line": 6,
+   "family": "iam-role-trust-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Principal AWS * no condition"
+  },
+  {
+   "group": "iam",
+   "file": "trust-public-principal/main.tf",
+   "line": 34,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ec2 service principal"
+  },
+  {
+   "group": "iam",
+   "file": "trust-public-principal/main.tf",
+   "line": 50,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "named account with ExternalId"
+  },
+  {
+   "group": "iam",
+   "file": "wildcard-service-actions/main.tf",
+   "line": 10,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "must-report",
+   "note": "s3:* on *"
+  },
+  {
+   "group": "iam",
+   "file": "wildcard-service-actions/main.tf",
+   "line": 33,
+   "family": "iam-wildcard-action",
+   "expect": false,
+   "tier": "must-report",
+   "note": "s3:Get*/List* partial"
+  },
+  {
+   "group": "iam",
+   "file": "wildcard-service-actions/main.tf",
+   "line": 47,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "must-report",
+   "note": "kms:* on *",
+   "alt_lines": [
+    55
+   ]
+  },
+  {
+   "group": "iam",
+   "file": "wildcard-service-actions/main.tf",
+   "line": 61,
+   "family": "iam-wildcard-action",
+   "expect": false,
+   "tier": "must-report",
+   "note": "named sqs actions, one queue"
+  },
+  {
+   "group": "secrets",
+   "file": "db-password-in-tfvars/main.tf",
+   "line": 5,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars sets literal db_password"
+  },
+  {
+   "group": "secrets",
+   "file": "db-password-in-tfvars/main.tf",
+   "line": 5,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "storage_encrypted true"
+  },
+  {
+   "group": "secrets",
+   "file": "db-password-in-tfvars/main.tf",
+   "line": 14,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "neptune encrypted"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 16,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "literal password"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 16,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "storage_encrypted true"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 16,
+   "family": "rds-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing, default false"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 29,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "auth_token from variable default literal"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 29,
+   "family": "elasticache-at-rest-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "at rest true"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 29,
+   "family": "elasticache-transit-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "transit true"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 40,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "mq user password literal"
+  },
+  {
+   "group": "secrets",
+   "file": "db-passwords-literal/main.tf",
+   "line": 40,
+   "family": "mq-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing, default false"
+  },
+  {
+   "group": "secrets",
+   "file": "ecs-environment-vs-secrets/main.tf",
+   "line": 10,
+   "family": "plaintext-secret-in-environment",
+   "expect": false,
+   "tier": "must-report",
+   "note": "secrets via valueFrom, env non-secret"
+  },
+  {
+   "group": "secrets",
+   "file": "ecs-environment-vs-secrets/main.tf",
+   "line": 37,
+   "family": "plaintext-secret-in-environment",
+   "expect": true,
+   "tier": "must-report",
+   "note": "SEARCH_API_KEY literal in heredoc"
+  },
+  {
+   "group": "secrets",
+   "file": "ecs-environment-vs-secrets/main.tf",
+   "line": 61,
+   "family": "plaintext-secret-in-environment",
+   "expect": true,
+   "tier": "must-report",
+   "note": "SMTP_PASSWORD literal"
+  },
+  {
+   "group": "secrets",
+   "file": "lambda-environment/main.tf",
+   "line": 26,
+   "family": "plaintext-secret-in-environment",
+   "expect": true,
+   "tier": "must-report",
+   "note": "DB_PASSWORD literal"
+  },
+  {
+   "group": "secrets",
+   "file": "lambda-environment/main.tf",
+   "line": 43,
+   "family": "plaintext-secret-in-environment",
+   "expect": true,
+   "tier": "must-report",
+   "note": "STRIPE_API_KEY from variable default literal"
+  },
+  {
+   "group": "secrets",
+   "file": "lambda-environment/main.tf",
+   "line": 57,
+   "family": "plaintext-secret-in-environment",
+   "expect": false,
+   "tier": "must-report",
+   "note": "DB_SECRET_ARN reference"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-keys-from-tfvars/main.tf",
+   "line": 1,
+   "family": "provider-hardcoded-credentials",
+   "expect": true,
+   "tier": "must-report",
+   "note": "keys literal via terraform.tfvars"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-keys-from-tfvars/main.tf",
+   "line": 8,
+   "family": "provider-hardcoded-credentials",
+   "expect": true,
+   "tier": "must-report",
+   "note": "aliased provider, same literal keys"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-keys-from-tfvars/main.tf",
+   "line": 15,
+   "family": "sns-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms alias/aws/sns"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-keys-from-tfvars/main.tf",
+   "line": 20,
+   "family": "sns-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms alias/aws/sns"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-profile-assume-role/main.tf",
+   "line": 1,
+   "family": "provider-hardcoded-credentials",
+   "expect": false,
+   "tier": "must-report",
+   "note": "profile only"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-profile-assume-role/main.tf",
+   "line": 7,
+   "family": "provider-hardcoded-credentials",
+   "expect": false,
+   "tier": "must-report",
+   "note": "assume_role only"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-static-keys/main.tf",
+   "line": 11,
+   "family": "provider-hardcoded-credentials",
+   "expect": true,
+   "tier": "must-report",
+   "note": "literal access and secret key"
+  },
+  {
+   "group": "secrets",
+   "file": "provider-var-no-default/main.tf",
+   "line": 13,
+   "family": "provider-hardcoded-credentials",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "variables with no default or tfvars"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 31,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "manage_master_user_password"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 31,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "storage_encrypted true"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 31,
+   "family": "rds-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "explicit false"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 59,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "random_password result"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 59,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "storage_encrypted true"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 72,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "read from secret version"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 80,
+   "family": "hardcoded-db-password",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "variable no default or tfvars"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 80,
+   "family": "redshift-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "explicit false"
+  },
+  {
+   "group": "secrets",
+   "file": "rds-with-secrets-manager/main.tf",
+   "line": 80,
+   "family": "redshift-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-embedded-credentials/main.tf",
+   "line": 15,
+   "family": "user-data-secrets",
+   "expect": true,
+   "tier": "must-report",
+   "note": "access key and secret in user_data"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-embedded-credentials/main.tf",
+   "line": 15,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-embedded-credentials/main.tf",
+   "line": 15,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted true"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-embedded-credentials/main.tf",
+   "line": 45,
+   "family": "user-data-secrets",
+   "expect": true,
+   "tier": "must-report",
+   "note": "DB_PASSWORD literal in base64encode"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-embedded-credentials/main.tf",
+   "line": 45,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-fetch-at-boot/main.tf",
+   "line": 20,
+   "family": "user-data-secrets",
+   "expect": false,
+   "tier": "must-report",
+   "note": "fetches secrets at boot"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-fetch-at-boot/main.tf",
+   "line": 20,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-fetch-at-boot/main.tf",
+   "line": 46,
+   "family": "user-data-secrets",
+   "expect": false,
+   "tier": "must-report",
+   "note": "non-secret settings"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-fetch-at-boot/main.tf",
+   "line": 46,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "secrets",
+   "file": "user-data-fetch-at-boot/main.tf",
+   "line": 46,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-default-encryption/main.tf",
+   "line": 14,
+   "family": "ebs-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encryption by default enabled"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-default-encryption/main.tf",
+   "line": 24,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encryption by default enabled"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-default-encryption/main.tf",
+   "line": 24,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-snapshot-and-var/main.tf",
+   "line": 16,
+   "family": "ebs-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default true"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-snapshot-and-var/main.tf",
+   "line": 28,
+   "family": "ebs-volume-unencrypted",
+   "expect": true,
+   "tier": "debatable",
+   "note": "encrypted missing, restored from snapshot"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-volumes-mixed/main.tf",
+   "line": 5,
+   "family": "ebs-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-volumes-mixed/main.tf",
+   "line": 17,
+   "family": "ebs-volume-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "encrypted false"
+  },
+  {
+   "group": "compute",
+   "file": "ebs-volumes-mixed/main.tf",
+   "line": 28,
+   "family": "ebs-volume-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "encrypted missing"
+  },
+  {
+   "group": "compute",
+   "file": "ecs-service-jsonencode/main.tf",
+   "line": 19,
+   "family": "ecs-task-privileged",
+   "expect": false,
+   "tier": "must-report",
+   "note": "privileged false"
+  },
+  {
+   "group": "compute",
+   "file": "ecs-service-jsonencode/main.tf",
+   "line": 51,
+   "family": "ecs-task-privileged",
+   "expect": true,
+   "tier": "must-report",
+   "note": "privileged true"
+  },
+  {
+   "group": "compute",
+   "file": "ecs-task-heredoc/main.tf",
+   "line": 5,
+   "family": "ecs-task-privileged",
+   "expect": true,
+   "tier": "must-report",
+   "note": "heredoc privileged true"
+  },
+  {
+   "group": "compute",
+   "file": "ecs-task-heredoc/main.tf",
+   "line": 32,
+   "family": "ecs-task-privileged",
+   "expect": false,
+   "tier": "must-report",
+   "note": "privileged missing"
+  },
+  {
+   "group": "compute",
+   "file": "ecs-task-heredoc/main.tf",
+   "line": 57,
+   "family": "ecs-task-privileged",
+   "expect": true,
+   "tier": "must-report",
+   "note": "file() JSON has privileged true"
+  },
+  {
+   "group": "compute",
+   "file": "efs-shared-storage/main.tf",
+   "line": 5,
+   "family": "efs-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "efs-shared-storage/main.tf",
+   "line": 27,
+   "family": "efs-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "encrypted missing"
+  },
+  {
+   "group": "compute",
+   "file": "efs-tfvars/main.tf",
+   "line": 15,
+   "family": "efs-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars sets encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "efs-tfvars/main.tf",
+   "line": 24,
+   "family": "efs-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "encrypted false"
+  },
+  {
+   "group": "compute",
+   "file": "imds-account-default/main.tf",
+   "line": 11,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account default requires tokens"
+  },
+  {
+   "group": "compute",
+   "file": "imds-account-default/main.tf",
+   "line": 27,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account default requires tokens"
+  },
+  {
+   "group": "compute",
+   "file": "imds-account-default/main.tf",
+   "line": 11,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "imds-account-default/main.tf",
+   "line": 27,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "imds-missing-block/main.tf",
+   "line": 6,
+   "family": "imdsv1-allowed",
+   "expect": true,
+   "tier": "debatable",
+   "note": "metadata_options missing"
+  },
+  {
+   "group": "compute",
+   "file": "imds-missing-block/main.tf",
+   "line": 6,
+   "family": "instance-volume-unencrypted",
+   "expect": true,
+   "tier": "debatable",
+   "note": "no root_block_device declared"
+  },
+  {
+   "group": "compute",
+   "file": "imds-optional-web/main.tf",
+   "line": 53,
+   "family": "imdsv1-allowed",
+   "expect": true,
+   "tier": "must-report",
+   "note": "http_tokens optional"
+  },
+  {
+   "group": "compute",
+   "file": "imds-optional-web/main.tf",
+   "line": 53,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted true"
+  },
+  {
+   "group": "compute",
+   "file": "imds-optional-web/main.tf",
+   "line": 31,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "443 only"
+  },
+  {
+   "group": "compute",
+   "file": "imds-required-app/main.tf",
+   "line": 12,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "compute",
+   "file": "imds-required-app/main.tf",
+   "line": 40,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_endpoint disabled"
+  },
+  {
+   "group": "compute",
+   "file": "imds-required-app/main.tf",
+   "line": 12,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all volumes encrypted"
+  },
+  {
+   "group": "compute",
+   "file": "imds-required-app/main.tf",
+   "line": 40,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root encrypted"
+  },
+  {
+   "group": "compute",
+   "file": "launch-configuration-legacy/main.tf",
+   "line": 6,
+   "family": "imdsv1-allowed",
+   "expect": true,
+   "tier": "must-report",
+   "note": "http_tokens optional"
+  },
+  {
+   "group": "compute",
+   "file": "launch-configuration-legacy/main.tf",
+   "line": 6,
+   "family": "instance-volume-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ebs device encrypted false, root missing"
+  },
+  {
+   "group": "compute",
+   "file": "launch-template-asg/main.tf",
+   "line": 5,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "http_tokens required"
+  },
+  {
+   "group": "compute",
+   "file": "launch-template-asg/main.tf",
+   "line": 5,
+   "family": "instance-volume-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "second mapping encrypted false"
+  },
+  {
+   "group": "compute",
+   "file": "launch-template-var-encrypted/main.tf",
+   "line": 5,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default required"
+  },
+  {
+   "group": "compute",
+   "file": "launch-template-var-encrypted/main.tf",
+   "line": 5,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default true"
+  },
+  {
+   "group": "discovery",
+   "file": "json-tfvars-inputs/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "HCL configuration"
+  },
+  {
+   "group": "discovery",
+   "file": "json-tfvars-inputs/terraform.tfvars.json",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars input file"
+  },
+  {
+   "group": "discovery",
+   "file": "json-tfvars-inputs/x.auto.tfvars.json",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "auto tfvars input file"
+  },
+  {
+   "group": "discovery",
+   "file": "json-tfvars-inputs/main.tf",
+   "line": 15,
+   "family": "redshift-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "terraform.tfvars.json sets public true"
+  },
+  {
+   "group": "discovery",
+   "file": "json-tfvars-inputs/main.tf",
+   "line": 15,
+   "family": "redshift-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "auto.tfvars.json sets encrypted false"
+  },
+  {
+   "group": "discovery",
+   "file": "mixed-tf-and-json/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "HCL configuration"
+  },
+  {
+   "group": "discovery",
+   "file": "mixed-tf-and-json/iam.tf.json",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": ".tf.json configuration"
+  },
+  {
+   "group": "discovery",
+   "file": "mixed-tf-and-json/iam.tf.json",
+   "line": 4,
+   "family": "iam-admin-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "quoted JSON Allow * on *"
+  },
+  {
+   "group": "discovery",
+   "file": "mixed-tf-and-json/iam.tf.json",
+   "line": 11,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AdministratorAccess attached"
+  },
+  {
+   "group": "discovery",
+   "file": "mixed-tf-and-json/main.tf",
+   "line": 5,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "named account root"
+  },
+  {
+   "group": "discovery",
+   "file": "mixed-tf-and-json/main.tf",
+   "line": 18,
+   "family": "iam-admin-managed-policy-attached",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ReadOnlyAccess"
+  },
+  {
+   "group": "discovery",
+   "file": "not-hcl-files/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "HCL configuration"
+  },
+  {
+   "group": "discovery",
+   "file": "not-hcl-files/main.tf.bak",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "backup, not .tf"
+  },
+  {
+   "group": "discovery",
+   "file": "not-hcl-files/example.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars input file"
+  },
+  {
+   "group": "discovery",
+   "file": "not-hcl-files/notes.md",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "Markdown"
+  },
+  {
+   "group": "discovery",
+   "file": "not-hcl-files/main.tf",
+   "line": 5,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "only 443 open"
+  },
+  {
+   "group": "discovery",
+   "file": "not-hcl-files/main.tf",
+   "line": 5,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "only 443 open"
+  },
+  {
+   "group": "discovery",
+   "file": "terraform-cache-copy/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "HCL configuration"
+  },
+  {
+   "group": "discovery",
+   "file": "terraform-cache-copy/.terraform/modules/modules.json",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "under .terraform"
+  },
+  {
+   "group": "discovery",
+   "file": "terraform-cache-copy/.terraform/modules/web_sg/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "downloaded module cache"
+  },
+  {
+   "group": "discovery",
+   "file": "terraform-cache-copy/main.tf",
+   "line": 17,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all four true"
+  },
+  {
+   "group": "discovery",
+   "file": "tf-json-config/main.tf.json",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": ".tf.json configuration"
+  },
+  {
+   "group": "discovery",
+   "file": "tf-json-config/main.tf.json",
+   "line": 26,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "must-report",
+   "note": "public-read-write, BucketOwnerPreferred",
+   "alt_lines": [
+    10
+   ]
+  },
+  {
+   "group": "discovery",
+   "file": "tf-json-config/main.tf.json",
+   "line": 33,
+   "family": "rds-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "publicly_accessible true"
+  },
+  {
+   "group": "discovery",
+   "file": "tf-json-config/main.tf.json",
+   "line": 33,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "storage_encrypted true"
+  },
+  {
+   "group": "discovery",
+   "file": "tf-json-config/main.tf.json",
+   "line": 33,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "manage_master_user_password"
+  },
+  {
+   "group": "discovery",
+   "file": "tfvars-only/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars input file"
+  },
+  {
+   "group": "databases",
+   "file": "ami-pipeline/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "ami-pipeline/main.tf",
+   "line": 17,
+   "family": "ami-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account ids"
+  },
+  {
+   "group": "databases",
+   "file": "ami-pipeline/main.tf",
+   "line": 23,
+   "family": "ami-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "OU grant"
+  },
+  {
+   "group": "databases",
+   "file": "ami-pipeline/main.tf",
+   "line": 29,
+   "family": "ami-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "group all"
+  },
+  {
+   "group": "databases",
+   "file": "ami-sharing/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "ami-sharing/main.tf",
+   "line": 15,
+   "family": "ami-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account id"
+  },
+  {
+   "group": "databases",
+   "file": "ami-sharing/main.tf",
+   "line": 21,
+   "family": "ami-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "org arn"
+  },
+  {
+   "group": "databases",
+   "file": "ami-sharing/main.tf",
+   "line": 34,
+   "family": "ami-public",
+   "expect": true,
+   "tier": "debatable",
+   "note": "group all, intentional community AMI"
+  },
+  {
+   "group": "databases",
+   "file": "aurora-cluster/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "aurora-cluster/main.tf",
+   "line": 5,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "storage_encrypted true"
+  },
+  {
+   "group": "databases",
+   "file": "aurora-cluster/main.tf",
+   "line": 5,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "managed password"
+  },
+  {
+   "group": "databases",
+   "file": "aurora-cluster/main.tf",
+   "line": 23,
+   "family": "rds-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "databases",
+   "file": "aurora-cluster/main.tf",
+   "line": 31,
+   "family": "rds-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "publicly_accessible true"
+  },
+  {
+   "group": "databases",
+   "file": "aurora-cluster/main.tf",
+   "line": 40,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "restored from snapshot inherits"
+  },
+  {
+   "group": "databases",
+   "file": "dax-clusters/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "dax-clusters/main.tf",
+   "line": 15,
+   "family": "dax-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "sse enabled"
+  },
+  {
+   "group": "databases",
+   "file": "dax-clusters/main.tf",
+   "line": 29,
+   "family": "dax-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "no sse block"
+  },
+  {
+   "group": "databases",
+   "file": "dax-clusters/main.tf",
+   "line": 37,
+   "family": "dax-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "enabled false"
+  },
+  {
+   "group": "databases",
+   "file": "dax-clusters/main.tf",
+   "line": 48,
+   "family": "dax-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default true"
+  },
+  {
+   "group": "databases",
+   "file": "db-cluster-snapshot-copy/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "db-cluster-snapshot-copy/main.tf",
+   "line": 11,
+   "family": "db-snapshot-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "var default all"
+  },
+  {
+   "group": "databases",
+   "file": "db-cluster-snapshot-copy/main.tf",
+   "line": 21,
+   "family": "db-snapshot-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "named account"
+  },
+  {
+   "group": "databases",
+   "file": "db-snapshot-sharing/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "db-snapshot-sharing/main.tf",
+   "line": 5,
+   "family": "db-snapshot-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "named account"
+  },
+  {
+   "group": "databases",
+   "file": "db-snapshot-sharing/main.tf",
+   "line": 17,
+   "family": "db-snapshot-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "shared all"
+  },
+  {
+   "group": "databases",
+   "file": "db-snapshot-sharing/main.tf",
+   "line": 25,
+   "family": "db-snapshot-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "no sharing"
+  },
+  {
+   "group": "databases",
+   "file": "dms-replication/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "dms-replication/x.auto.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "databases",
+   "file": "dms-replication/main.tf",
+   "line": 12,
+   "family": "dms-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "public true"
+  },
+  {
+   "group": "databases",
+   "file": "dms-replication/main.tf",
+   "line": 25,
+   "family": "dms-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "false"
+  },
+  {
+   "group": "databases",
+   "file": "dms-replication/main.tf",
+   "line": 33,
+   "family": "dms-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "databases",
+   "file": "dms-replication/main.tf",
+   "line": 39,
+   "family": "dms-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "auto.tfvars true overrides default"
+  },
+  {
+   "group": "databases",
+   "file": "docdb-cluster/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "docdb-cluster/main.tf",
+   "line": 14,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "from secrets manager"
+  },
+  {
+   "group": "databases",
+   "file": "docdb-cluster/main.tf",
+   "line": 33,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "literal master_password"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 10,
+   "family": "elasticache-at-rest-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "at rest true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 10,
+   "family": "elasticache-transit-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "transit false"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 21,
+   "family": "elasticache-at-rest-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "at rest false"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 21,
+   "family": "elasticache-transit-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "transit true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 31,
+   "family": "elasticache-at-rest-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "local true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-mixed/main.tf",
+   "line": 31,
+   "family": "elasticache-transit-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "local true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-plain/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-plain/main.tf",
+   "line": 11,
+   "family": "elasticache-at-rest-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-plain/main.tf",
+   "line": 11,
+   "family": "elasticache-transit-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "false"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-secure/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-secure/main.tf",
+   "line": 10,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-secure/main.tf",
+   "line": 15,
+   "family": "elasticache-at-rest-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-secure/main.tf",
+   "line": 15,
+   "family": "elasticache-transit-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "elasticache-redis-secure/main.tf",
+   "line": 15,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "random_password"
+  },
+  {
+   "group": "databases",
+   "file": "mq-brokers/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "mq-brokers/main.tf",
+   "line": 10,
+   "family": "mq-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "false"
+  },
+  {
+   "group": "databases",
+   "file": "mq-brokers/main.tf",
+   "line": 10,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "random_password"
+  },
+  {
+   "group": "databases",
+   "file": "mq-brokers/main.tf",
+   "line": 32,
+   "family": "mq-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "mq-brokers/main.tf",
+   "line": 32,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "random_password"
+  },
+  {
+   "group": "databases",
+   "file": "mq-quickstart/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "mq-quickstart/main.tf",
+   "line": 12,
+   "family": "mq-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "mq-quickstart/main.tf",
+   "line": 12,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "var default literal"
+  },
+  {
+   "group": "databases",
+   "file": "mq-quickstart/main.tf",
+   "line": 26,
+   "family": "mq-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "databases",
+   "file": "mq-quickstart/main.tf",
+   "line": 26,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "var default literal"
+  },
+  {
+   "group": "databases",
+   "file": "msk-cluster-tls/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "msk-cluster-tls/main.tf",
+   "line": 5,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "databases",
+   "file": "msk-cluster-tls/main.tf",
+   "line": 10,
+   "family": "msk-transit-plaintext",
+   "expect": false,
+   "tier": "must-report",
+   "note": "TLS, in_cluster true"
+  },
+  {
+   "group": "databases",
+   "file": "msk-cluster-tls/main.tf",
+   "line": 44,
+   "family": "msk-transit-plaintext",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing block defaults ok"
+  },
+  {
+   "group": "databases",
+   "file": "msk-migration/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "msk-migration/main.tf",
+   "line": 14,
+   "family": "msk-transit-plaintext",
+   "expect": true,
+   "tier": "debatable",
+   "note": "TLS_PLAINTEXT"
+  },
+  {
+   "group": "databases",
+   "file": "msk-migration/main.tf",
+   "line": 32,
+   "family": "msk-transit-plaintext",
+   "expect": true,
+   "tier": "must-report",
+   "note": "PLAINTEXT"
+  },
+  {
+   "group": "databases",
+   "file": "msk-migration/main.tf",
+   "line": 52,
+   "family": "msk-transit-plaintext",
+   "expect": true,
+   "tier": "must-report",
+   "note": "in_cluster false"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 5,
+   "family": "opensearch-at-rest-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "enabled"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 5,
+   "family": "opensearch-transit-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "n2n and https"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 48,
+   "family": "opensearch-at-rest-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "enabled"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 48,
+   "family": "opensearch-transit-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "n2n true, enforce_https default"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 71,
+   "family": "opensearch-at-rest-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-domains/main.tf",
+   "line": 71,
+   "family": "opensearch-transit-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "no n2n"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-logs-domain/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-logs-domain/main.tf",
+   "line": 7,
+   "family": "opensearch-at-rest-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "enabled false"
+  },
+  {
+   "group": "databases",
+   "file": "opensearch-logs-domain/main.tf",
+   "line": 7,
+   "family": "opensearch-transit-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "enforce_https false"
+  },
+  {
+   "group": "databases",
+   "file": "rds-mysql-public/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "rds-mysql-public/main.tf",
+   "line": 11,
+   "family": "rds-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "rds-mysql-public/main.tf",
+   "line": 11,
+   "family": "rds-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "storage_encrypted missing"
+  },
+  {
+   "group": "databases",
+   "file": "rds-mysql-public/main.tf",
+   "line": 11,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "random_password"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 30,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "vpc range"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 46,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 52,
+   "family": "rds-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "false"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 52,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 52,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "managed password"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 81,
+   "family": "rds-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "databases",
+   "file": "rds-postgres-stack/main.tf",
+   "line": 81,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "replica inherits"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-default-private/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-default-private/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-default-private/main.tf",
+   "line": 5,
+   "family": "rds-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default false"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-default-private/main.tf",
+   "line": 5,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default true"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-tfvars-override/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-tfvars-override/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-tfvars-override/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-tfvars-override/main.tf",
+   "line": 5,
+   "family": "rds-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars public true"
+  },
+  {
+   "group": "databases",
+   "file": "rds-var-tfvars-override/main.tf",
+   "line": 5,
+   "family": "rds-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars encrypted false"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-private-encrypted/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-private-encrypted/main.tf",
+   "line": 5,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-private-encrypted/main.tf",
+   "line": 10,
+   "family": "redshift-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "false"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-private-encrypted/main.tf",
+   "line": 10,
+   "family": "redshift-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-private-encrypted/main.tf",
+   "line": 32,
+   "family": "redshift-publicly-accessible",
+   "expect": true,
+   "tier": "debatable",
+   "note": "missing, default varies by version"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-private-encrypted/main.tf",
+   "line": 32,
+   "family": "redshift-unencrypted",
+   "expect": true,
+   "tier": "debatable",
+   "note": "missing, default varies"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/main.tf",
+   "line": 5,
+   "family": "redshift-publicly-accessible",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default false"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/main.tf",
+   "line": 5,
+   "family": "redshift-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars false"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/main.tf",
+   "line": 21,
+   "family": "redshift-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-vars/main.tf",
+   "line": 21,
+   "family": "redshift-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-warehouse-public/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-warehouse-public/main.tf",
+   "line": 11,
+   "family": "redshift-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "databases",
+   "file": "redshift-warehouse-public/main.tf",
+   "line": 11,
+   "family": "redshift-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "encrypted false"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 5,
+   "family": "ecr-mutable-tags",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "IMMUTABLE"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 5,
+   "family": "ecr-scan-on-push-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "scan true"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 18,
+   "family": "ecr-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PrincipalOrgID condition"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 35,
+   "family": "ecr-mutable-tags",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "IMMUTABLE"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 35,
+   "family": "ecr-scan-on-push-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "scan true"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-org-shared/main.tf",
+   "line": 44,
+   "family": "ecr-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-public-images/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-public-images/main.tf",
+   "line": 6,
+   "family": "ecr-mutable-tags",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "default MUTABLE"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-public-images/main.tf",
+   "line": 6,
+   "family": "ecr-scan-on-push-off",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no scanning config"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-public-images/main.tf",
+   "line": 14,
+   "family": "ecr-policy-public",
+   "expect": true,
+   "tier": "debatable",
+   "note": "public pull only, open-source CLI"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-registry-scanning/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-registry-scanning/main.tf",
+   "line": 18,
+   "family": "ecr-mutable-tags",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "MUTABLE"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-registry-scanning/main.tf",
+   "line": 18,
+   "family": "ecr-scan-on-push-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "registry scanning config in root"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-registry-scanning/main.tf",
+   "line": 27,
+   "family": "ecr-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "principal * ecr:* no condition",
+   "alt_lines": [
+    40
+   ]
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-service-repos/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-service-repos/main.tf",
+   "line": 10,
+   "family": "ecr-mutable-tags",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "IMMUTABLE"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-service-repos/main.tf",
+   "line": 10,
+   "family": "ecr-scan-on-push-off",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "scan_on_push false, for_each known"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-service-repos/main.tf",
+   "line": 25,
+   "family": "ecr-mutable-tags",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "missing"
+  },
+  {
+   "group": "serverless",
+   "file": "ecr-service-repos/main.tf",
+   "line": 25,
+   "family": "ecr-scan-on-push-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "scan true"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 5,
+   "family": "kms-rotation-off",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "rotation false"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 10,
+   "family": "kms-key-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "principal AWS * only SecureTransport"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 10,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "debatable",
+   "note": "kms:* root statement in key policy"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 37,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 42,
+   "family": "kms-key-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "PrincipalOrgID"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 42,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "debatable",
+   "note": "kms:* root statement in key policy"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-key-policy-resource/main.tf",
+   "line": 70,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "HMAC key"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-shared-key/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-shared-key/main.tf",
+   "line": 6,
+   "family": "kms-key-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "principal * no condition"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-shared-key/main.tf",
+   "line": 6,
+   "family": "kms-rotation-off",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "missing"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-shared-key/main.tf",
+   "line": 6,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "debatable",
+   "note": "kms:* root statement in key policy"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-via-service/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-via-service/main.tf",
+   "line": 5,
+   "family": "kms-key-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "CallerAccount+ViaService",
+   "alt_lines": [
+    49
+   ]
+  },
+  {
+   "group": "serverless",
+   "file": "kms-via-service/main.tf",
+   "line": 5,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "debatable",
+   "note": "kms:* root statement in key policy",
+   "alt_lines": [
+    49
+   ]
+  },
+  {
+   "group": "serverless",
+   "file": "kms-via-service/main.tf",
+   "line": 49,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "serverless",
+   "file": "kms-via-service/main.tf",
+   "line": 56,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "asymmetric"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-scheduled-jobs/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-scheduled-jobs/main.tf",
+   "line": 29,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-scheduled-jobs/main.tf",
+   "line": 29,
+   "family": "lambda-permission-no-source-arn",
+   "expect": true,
+   "tier": "debatable",
+   "note": "events principal no source_arn"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-scheduled-jobs/main.tf",
+   "line": 40,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-scheduled-jobs/main.tf",
+   "line": 40,
+   "family": "lambda-permission-no-source-arn",
+   "expect": false,
+   "tier": "debatable",
+   "note": "source_arn set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-scheduled-jobs/main.tf",
+   "line": 49,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "source_account var default set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-shared-invoke/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-shared-invoke/main.tf",
+   "line": 18,
+   "family": "lambda-permission-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "principal * unrestricted"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-shared-invoke/main.tf",
+   "line": 26,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-shared-invoke/main.tf",
+   "line": 26,
+   "family": "lambda-permission-no-source-arn",
+   "expect": true,
+   "tier": "debatable",
+   "note": "s3 with source_account only"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-shared-invoke/main.tf",
+   "line": 34,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-shared-invoke/main.tf",
+   "line": 34,
+   "family": "lambda-permission-no-source-arn",
+   "expect": false,
+   "tier": "debatable",
+   "note": "source_arn set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-triggers/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-triggers/main.tf",
+   "line": 9,
+   "family": "sns-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-triggers/main.tf",
+   "line": 31,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-triggers/main.tf",
+   "line": 31,
+   "family": "lambda-permission-no-source-arn",
+   "expect": false,
+   "tier": "must-report",
+   "note": "source_arn set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-triggers/main.tf",
+   "line": 52,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-triggers/main.tf",
+   "line": 52,
+   "family": "lambda-permission-no-source-arn",
+   "expect": true,
+   "tier": "must-report",
+   "note": "sns, neither source_arn nor account"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-iam/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-iam/main.tf",
+   "line": 24,
+   "family": "lambda-url-no-auth",
+   "expect": false,
+   "tier": "must-report",
+   "note": "AWS_IAM"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-iam/main.tf",
+   "line": 29,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "account id"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-iam/main.tf",
+   "line": 29,
+   "family": "lambda-permission-no-source-arn",
+   "expect": false,
+   "tier": "debatable",
+   "note": "account principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-org-api/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-org-api/main.tf",
+   "line": 21,
+   "family": "lambda-url-no-auth",
+   "expect": true,
+   "tier": "must-report",
+   "note": "authorization NONE"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-org-api/main.tf",
+   "line": 28,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "principal_org_id set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-streaming/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-streaming/main.tf",
+   "line": 6,
+   "family": "plaintext-secret-in-environment",
+   "expect": false,
+   "tier": "must-report",
+   "note": "API_KEY_PARAM holds ssm path"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-streaming/main.tf",
+   "line": 23,
+   "family": "lambda-url-no-auth",
+   "expect": false,
+   "tier": "must-report",
+   "note": "AWS_IAM"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-streaming/main.tf",
+   "line": 29,
+   "family": "lambda-permission-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-streaming/main.tf",
+   "line": 29,
+   "family": "lambda-permission-no-source-arn",
+   "expect": false,
+   "tier": "debatable",
+   "note": "source_arn set"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-webhook/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-webhook/main.tf",
+   "line": 15,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-webhook/main.tf",
+   "line": 27,
+   "family": "plaintext-secret-in-environment",
+   "expect": false,
+   "tier": "must-report",
+   "note": "LOG_LEVEL not secret"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-webhook/main.tf",
+   "line": 45,
+   "family": "lambda-url-no-auth",
+   "expect": true,
+   "tier": "debatable",
+   "note": "NONE, plainly a webhook receiver"
+  },
+  {
+   "group": "serverless",
+   "file": "lambda-url-webhook/main.tf",
+   "line": 55,
+   "family": "lambda-permission-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "principal * no restriction"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-alert-topics/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-alert-topics/main.tf",
+   "line": 6,
+   "family": "sns-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AWS * no condition"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-alert-topics/main.tf",
+   "line": 6,
+   "family": "sns-unencrypted",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no kms key"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-alert-topics/main.tf",
+   "line": 25,
+   "family": "sns-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-alert-topics/main.tf",
+   "line": 30,
+   "family": "sns-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-public-topic/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-public-topic/main.tf",
+   "line": 5,
+   "family": "sns-unencrypted",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no kms key"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-public-topic/main.tf",
+   "line": 10,
+   "family": "sns-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Allow principal * no condition; deny stmt ignored",
+   "alt_lines": [
+    48
+   ]
+  },
+  {
+   "group": "serverless",
+   "file": "sns-sqs-fanout/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-sqs-fanout/main.tf",
+   "line": 7,
+   "family": "sns-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-sqs-fanout/main.tf",
+   "line": 13,
+   "family": "sns-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "SourceOwner condition"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-sqs-fanout/main.tf",
+   "line": 36,
+   "family": "sqs-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "default SSE-SQS"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-sqs-fanout/main.tf",
+   "line": 41,
+   "family": "sqs-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "sse true"
+  },
+  {
+   "group": "serverless",
+   "file": "sns-sqs-fanout/main.tf",
+   "line": 46,
+   "family": "sqs-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "SourceArn condition"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-inline-policy/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-inline-policy/main.tf",
+   "line": 5,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-inline-policy/main.tf",
+   "line": 10,
+   "family": "sqs-unencrypted",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "sse false, no kms"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-inline-policy/main.tf",
+   "line": 16,
+   "family": "sqs-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "AWS * with SecureTransport only"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-inline-policy/main.tf",
+   "line": 16,
+   "family": "sqs-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-inline-policy/main.tf",
+   "line": 49,
+   "family": "sqs-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "sse false but kms set"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-public-queue/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-public-queue/main.tf",
+   "line": 5,
+   "family": "sqs-unencrypted",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "sse false, no kms"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-public-queue/main.tf",
+   "line": 17,
+   "family": "sqs-policy-public",
+   "expect": true,
+   "tier": "must-report",
+   "note": "principal * no condition"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-s3-notifications/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-s3-notifications/main.tf",
+   "line": 9,
+   "family": "sqs-unencrypted",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "default SSE-SQS"
+  },
+  {
+   "group": "serverless",
+   "file": "sqs-s3-notifications/main.tf",
+   "line": 14,
+   "family": "sqs-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal with SourceArn",
+   "alt_lines": [
+    34
+   ]
+  },
+  {
+   "group": "edge",
+   "file": "alb-http-forward/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "alb-http-forward/main.tf",
+   "line": 15,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "port 80 only"
+  },
+  {
+   "group": "edge",
+   "file": "alb-http-forward/main.tf",
+   "line": 58,
+   "family": "lb-http-listener-no-redirect",
+   "expect": true,
+   "tier": "must-report",
+   "note": "HTTP forward, internet-facing",
+   "alt_lines": [
+    34
+   ]
+  },
+  {
+   "group": "edge",
+   "file": "alb-legacy-alias/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "alb-legacy-alias/main.tf",
+   "line": 12,
+   "family": "lb-outdated-tls-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "TLS-1-1-2017-01"
+  },
+  {
+   "group": "edge",
+   "file": "alb-legacy-alias/main.tf",
+   "line": 29,
+   "family": "lb-http-listener-no-redirect",
+   "expect": true,
+   "tier": "must-report",
+   "note": "HTTP fixed-response",
+   "alt_lines": [
+    6
+   ]
+  },
+  {
+   "group": "edge",
+   "file": "alb-old-tls-policy/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "alb-old-tls-policy/main.tf",
+   "line": 28,
+   "family": "lb-outdated-tls-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "2016-08"
+  },
+  {
+   "group": "edge",
+   "file": "alb-old-tls-policy/main.tf",
+   "line": 41,
+   "family": "lb-http-listener-no-redirect",
+   "expect": false,
+   "tier": "must-report",
+   "note": "redirect"
+  },
+  {
+   "group": "edge",
+   "file": "alb-redirect-modern-tls/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "alb-redirect-modern-tls/main.tf",
+   "line": 40,
+   "family": "lb-http-listener-no-redirect",
+   "expect": false,
+   "tier": "must-report",
+   "note": "redirect"
+  },
+  {
+   "group": "edge",
+   "file": "alb-redirect-modern-tls/main.tf",
+   "line": 56,
+   "family": "lb-outdated-tls-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "TLS13-1-2"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-allow-all/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-allow-all/main.tf",
+   "line": 6,
+   "family": "cloudfront-http-allowed",
+   "expect": true,
+   "tier": "must-report",
+   "note": "allow-all default behavior"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-allow-all/main.tf",
+   "line": 6,
+   "family": "cloudfront-outdated-tls",
+   "expect": true,
+   "tier": "debatable",
+   "note": "default cloudfront certificate"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-ordered-behavior/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-ordered-behavior/main.tf",
+   "line": 10,
+   "family": "cloudfront-http-allowed",
+   "expect": true,
+   "tier": "must-report",
+   "note": "allow-all in ordered behavior"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-ordered-behavior/main.tf",
+   "line": 10,
+   "family": "cloudfront-outdated-tls",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "TLSv1.2_2021"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 11,
+   "family": "cloudfront-http-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "https-only"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 11,
+   "family": "cloudfront-outdated-tls",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "TLSv1 custom cert"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 47,
+   "family": "cloudfront-http-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "redirect"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 47,
+   "family": "cloudfront-outdated-tls",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "TLSv1.2_2019"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 83,
+   "family": "cloudfront-http-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "redirect"
+  },
+  {
+   "group": "edge",
+   "file": "cloudfront-tls-versions/main.tf",
+   "line": 83,
+   "family": "cloudfront-outdated-tls",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "TLSv1.1_2016 iam cert"
+  },
+  {
+   "group": "edge",
+   "file": "default-sg-with-rules/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "default-sg-with-rules/main.tf",
+   "line": 5,
+   "family": "vpc-no-flow-logs",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no flow log"
+  },
+  {
+   "group": "edge",
+   "file": "default-sg-with-rules/main.tf",
+   "line": 21,
+   "family": "default-sg-allows-traffic",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "self-only ingress plus egress"
+  },
+  {
+   "group": "edge",
+   "file": "eks-default-endpoint/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "eks-default-endpoint/main.tf",
+   "line": 19,
+   "family": "iam-role-trust-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "service principal"
+  },
+  {
+   "group": "edge",
+   "file": "eks-default-endpoint/main.tf",
+   "line": 39,
+   "family": "eks-public-endpoint-open",
+   "expect": true,
+   "tier": "must-report",
+   "note": "public default, no cidrs"
+  },
+  {
+   "group": "edge",
+   "file": "eks-open-cidr/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "eks-open-cidr/main.tf",
+   "line": 10,
+   "family": "eks-public-endpoint-open",
+   "expect": true,
+   "tier": "must-report",
+   "note": "public with 0.0.0.0/0"
+  },
+  {
+   "group": "edge",
+   "file": "eks-restricted-endpoints/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "eks-restricted-endpoints/main.tf",
+   "line": 16,
+   "family": "eks-public-endpoint-open",
+   "expect": false,
+   "tier": "must-report",
+   "note": "public false"
+  },
+  {
+   "group": "edge",
+   "file": "eks-restricted-endpoints/main.tf",
+   "line": 28,
+   "family": "eks-public-endpoint-open",
+   "expect": false,
+   "tier": "must-report",
+   "note": "office cidrs only"
+  },
+  {
+   "group": "edge",
+   "file": "internal-alb-http/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "internal-alb-http/main.tf",
+   "line": 25,
+   "family": "lb-http-listener-no-redirect",
+   "expect": true,
+   "tier": "debatable",
+   "note": "internal ALB HTTP forward",
+   "alt_lines": [
+    11
+   ]
+  },
+  {
+   "group": "edge",
+   "file": "internal-alb-http/main.tf",
+   "line": 36,
+   "family": "lb-outdated-tls-policy",
+   "expect": true,
+   "tier": "must-report",
+   "note": "TLS13-1-1-2021-06"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-inline/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-inline/main.tf",
+   "line": 11,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": true,
+   "tier": "debatable",
+   "note": "inline all-ports ingress open"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-inline/main.tf",
+   "line": 37,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "debatable",
+   "note": "443 open, ssh private"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-inline/main.tf",
+   "line": 80,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": true,
+   "tier": "debatable",
+   "note": "rdp from ::/0",
+   "alt_lines": [
+    72
+   ]
+  },
+  {
+   "group": "edge",
+   "file": "nacl-rule-resources/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-rule-resources/main.tf",
+   "line": 24,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "debatable",
+   "note": "443"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-rule-resources/main.tf",
+   "line": 35,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": true,
+   "tier": "debatable",
+   "note": "ssh from 0.0.0.0/0",
+   "alt_lines": [
+    15
+   ]
+  },
+  {
+   "group": "edge",
+   "file": "nacl-rule-resources/main.tf",
+   "line": 46,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "debatable",
+   "note": "deny rule"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-rule-resources/main.tf",
+   "line": 57,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "debatable",
+   "note": "ephemeral 1024-65535"
+  },
+  {
+   "group": "edge",
+   "file": "nacl-rule-resources/main.tf",
+   "line": 68,
+   "family": "nacl-admin-or-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "debatable",
+   "note": "egress"
+  },
+  {
+   "group": "edge",
+   "file": "nlb-tcp-tls/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "nlb-tcp-tls/main.tf",
+   "line": 26,
+   "family": "lb-http-listener-no-redirect",
+   "expect": false,
+   "tier": "must-report",
+   "note": "NLB TCP"
+  },
+  {
+   "group": "edge",
+   "file": "nlb-tcp-tls/main.tf",
+   "line": 37,
+   "family": "lb-outdated-tls-policy",
+   "expect": false,
+   "tier": "must-report",
+   "note": "TLS-1-2-Ext"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-locked-default-sg/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-locked-default-sg/main.tf",
+   "line": 5,
+   "family": "vpc-no-flow-logs",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "flow log present"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-locked-default-sg/main.tf",
+   "line": 16,
+   "family": "default-sg-allows-traffic",
+   "expect": false,
+   "tier": "must-report",
+   "note": "no rules"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/main.tf",
+   "line": 27,
+   "family": "vpc-no-flow-logs",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "flow log present"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/main.tf",
+   "line": 65,
+   "family": "default-sg-allows-traffic",
+   "expect": false,
+   "tier": "must-report",
+   "note": "no rules"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/main.tf",
+   "line": 86,
+   "family": "vpc-no-flow-logs",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "shared vpc no flow log"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/main.tf",
+   "line": 91,
+   "family": "default-sg-allows-traffic",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ssh from anywhere"
+  },
+  {
+   "group": "edge",
+   "file": "vpc-module-like/main.tf",
+   "line": 91,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "default sg inline ssh 0.0.0.0/0"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 7,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 7,
+   "family": "kms-key-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "root and service principals"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 7,
+   "family": "iam-wildcard-action",
+   "expect": true,
+   "tier": "debatable",
+   "note": "kms:* root statement in key policy"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 40,
+   "family": "s3-public-access-block-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "all true"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 48,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "enabled"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 48,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 48,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi region"
+  },
+  {
+   "group": "logging",
+   "file": "cis-compliant-trail/main.tf",
+   "line": 48,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "minimal-trail-defaults/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "minimal-trail-defaults/main.tf",
+   "line": 11,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "minimal-trail-defaults/main.tf",
+   "line": 11,
+   "family": "cloudtrail-log-validation-off",
+   "expect": true,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "logging",
+   "file": "minimal-trail-defaults/main.tf",
+   "line": 11,
+   "family": "cloudtrail-not-multi-region",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "missing"
+  },
+  {
+   "group": "logging",
+   "file": "minimal-trail-defaults/main.tf",
+   "line": 11,
+   "family": "cloudtrail-no-kms",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "missing"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 5,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 11,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 11,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 11,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 11,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 21,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 21,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 21,
+   "family": "cloudtrail-not-multi-region",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "multi false, deliberate"
+  },
+  {
+   "group": "logging",
+   "file": "org-and-regional-trail/main.tf",
+   "line": 21,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "trail-count-toggle/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "trail-count-toggle/main.tf",
+   "line": 19,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "trail-count-toggle/main.tf",
+   "line": 19,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-count-toggle/main.tf",
+   "line": 19,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-count-toggle/main.tf",
+   "line": 19,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "trail-kms-reference/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "trail-kms-reference/main.tf",
+   "line": 5,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-kms-reference/main.tf",
+   "line": 17,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "trail-kms-reference/main.tf",
+   "line": 17,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-kms-reference/main.tf",
+   "line": 17,
+   "family": "cloudtrail-not-multi-region",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "missing, deliberate regional"
+  },
+  {
+   "group": "logging",
+   "file": "trail-kms-reference/main.tf",
+   "line": 17,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms alias arn"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 11,
+   "family": "cloudtrail-logging-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "enable_logging false"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 11,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 11,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 11,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 21,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "enabled"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 21,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 21,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-disabled/main.tf",
+   "line": 21,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 16,
+   "family": "cloudtrail-logging-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars false"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 16,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 16,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 16,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 25,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 25,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 25,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-logging-from-tfvars/main.tf",
+   "line": 25,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "trail-validation-off/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "trail-validation-off/main.tf",
+   "line": 11,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "trail-validation-off/main.tf",
+   "line": 11,
+   "family": "cloudtrail-log-validation-off",
+   "expect": true,
+   "tier": "must-report",
+   "note": "validation false"
+  },
+  {
+   "group": "logging",
+   "file": "trail-validation-off/main.tf",
+   "line": 11,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "trail-validation-off/main.tf",
+   "line": 11,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms via local"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 5,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 5,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 5,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 5,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "kms set"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 18,
+   "family": "cloudtrail-logging-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "missing means on"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 18,
+   "family": "cloudtrail-log-validation-off",
+   "expect": true,
+   "tier": "must-report",
+   "note": "missing"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 18,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "logging",
+   "file": "two-trails-mixed/main.tf",
+   "line": 18,
+   "family": "cloudtrail-no-kms",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no kms"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 25,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ssh source is a /32"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 25,
+   "family": "sg-database-port-open-to-internet",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "source cidr from data lookup"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 46,
+   "family": "rds-publicly-accessible",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "value from ssm data source"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 46,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 46,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "random_password"
+  },
+  {
+   "group": "variables",
+   "file": "after-apply-unknown/main.tf",
+   "line": 59,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "rotation true"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-risky/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-risky/01-base.auto.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-risky/02-legacy-agent.auto.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-risky/main.tf",
+   "line": 16,
+   "family": "imdsv1-allowed",
+   "expect": true,
+   "tier": "must-report",
+   "note": "02 auto.tfvars optional wins"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-risky/main.tf",
+   "line": 16,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ebs encrypted true"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-safe/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-safe/a-legacy.auto.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-safe/b-cdn.auto.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "auto-tfvars-later-wins-safe/main.tf",
+   "line": 30,
+   "family": "s3-public-acl",
+   "expect": false,
+   "tier": "must-report",
+   "note": "b-cdn private overrides public-read",
+   "alt_lines": [
+    14
+   ]
+  },
+  {
+   "group": "variables",
+   "file": "conditional-encryption/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "conditional-encryption/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "conditional-encryption/main.tf",
+   "line": 19,
+   "family": "rds-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "env dev so is_prod false"
+  },
+  {
+   "group": "variables",
+   "file": "conditional-encryption/main.tf",
+   "line": 29,
+   "family": "efs-unencrypted",
+   "expect": true,
+   "tier": "must-report",
+   "note": "cond resolves false"
+  },
+  {
+   "group": "variables",
+   "file": "conditional-encryption/main.tf",
+   "line": 34,
+   "family": "ebs-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "var default true"
+  },
+  {
+   "group": "variables",
+   "file": "count-from-tfvars/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "count-from-tfvars/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "count-from-tfvars/main.tf",
+   "line": 20,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars count 1, public-read",
+   "alt_lines": [
+    15
+   ]
+  },
+  {
+   "group": "variables",
+   "file": "count-toggles/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "count-toggles/main.tf",
+   "line": 45,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "rdp open, count 1 by default",
+   "alt_lines": [
+    16
+   ]
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-literal-ingress/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-literal-ingress/main.tf",
+   "line": 17,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "80 and 443 only"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-literal-ingress/main.tf",
+   "line": 33,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "dynamic rule ssh 0.0.0.0/0"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/main.tf",
+   "line": 23,
+   "family": "sg-database-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars adds 6379 from 0.0.0.0/0"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/main.tf",
+   "line": 23,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "6379 not admin"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/main.tf",
+   "line": 38,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "var no default no tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/main.tf",
+   "line": 38,
+   "family": "sg-database-port-open-to-internet",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "var no default no tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "dynamic-variable-ingress/main.tf",
+   "line": 38,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "var no default no tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "for-each-buckets/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "for-each-buckets/main.tf",
+   "line": 25,
+   "family": "s3-public-access-block-disabled",
+   "expect": true,
+   "tier": "debatable",
+   "note": "website entry sets false, for_each known"
+  },
+  {
+   "group": "variables",
+   "file": "for-each-buckets/main.tf",
+   "line": 35,
+   "family": "ebs-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "variables",
+   "file": "jsonencode-locals/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "jsonencode-locals/main.tf",
+   "line": 46,
+   "family": "s3-bucket-policy-public",
+   "expect": true,
+   "tier": "debatable",
+   "note": "principal * via local, GetObject on press kit"
+  },
+  {
+   "group": "variables",
+   "file": "jsonencode-locals/main.tf",
+   "line": 58,
+   "family": "sqs-policy-public",
+   "expect": false,
+   "tier": "must-report",
+   "note": "SourceArn condition"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 26,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tier hardened gives required"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 26,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 45,
+   "family": "kms-rotation-off",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "local resolves true"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 50,
+   "family": "cloudtrail-no-kms",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "tfvars key via local"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 50,
+   "family": "cloudtrail-not-multi-region",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "multi true"
+  },
+  {
+   "group": "variables",
+   "file": "lookup-locals-chain/main.tf",
+   "line": 50,
+   "family": "cloudtrail-log-validation-off",
+   "expect": false,
+   "tier": "must-report",
+   "note": "true"
+  },
+  {
+   "group": "variables",
+   "file": "no-default-unknown/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "no-default-unknown/main.tf",
+   "line": 19,
+   "family": "rds-publicly-accessible",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "var no default"
+  },
+  {
+   "group": "variables",
+   "file": "no-default-unknown/main.tf",
+   "line": 19,
+   "family": "hardcoded-db-password",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "var no default"
+  },
+  {
+   "group": "variables",
+   "file": "no-default-unknown/main.tf",
+   "line": 19,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "variables",
+   "file": "no-default-unknown/main.tf",
+   "line": 32,
+   "family": "ebs-volume-unencrypted",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "var no default"
+  },
+  {
+   "group": "variables",
+   "file": "string-templates/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "string-templates/main.tf",
+   "line": 32,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "template builds 0.0.0.0/0 for rdp"
+  },
+  {
+   "group": "variables",
+   "file": "string-templates/main.tf",
+   "line": 53,
+   "family": "iam-passrole-any-resource",
+   "expect": false,
+   "tier": "must-report",
+   "note": "role path resource"
+  },
+  {
+   "group": "variables",
+   "file": "string-templates/main.tf",
+   "line": 65,
+   "family": "iam-passrole-any-resource",
+   "expect": true,
+   "tier": "must-report",
+   "note": "passrole on * via local"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-json-precedence/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-json-precedence/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-json-precedence/terraform.tfvars.json",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars json"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-json-precedence/main.tf",
+   "line": 21,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars.json 0.0.0.0/0 beats tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-json-precedence/main.tf",
+   "line": 21,
+   "family": "sg-all-ports-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "only 22 and 443"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-overrides-default/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-overrides-default/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-overrides-default/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-overrides-default/main.tf",
+   "line": 10,
+   "family": "rds-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tfvars db_public true"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-overrides-default/main.tf",
+   "line": 10,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "default true"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-secrets/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-secrets/terraform.tfvars",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "must-report",
+   "note": "tfvars"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-secrets/main.tf",
+   "line": 14,
+   "family": "provider-hardcoded-credentials",
+   "expect": true,
+   "tier": "must-report",
+   "note": "keys resolve to literals from tfvars (placeholders)"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-secrets/main.tf",
+   "line": 20,
+   "family": "hardcoded-db-password",
+   "expect": true,
+   "tier": "must-report",
+   "note": "var default literal"
+  },
+  {
+   "group": "variables",
+   "file": "tfvars-secrets/main.tf",
+   "line": 20,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted"
+  },
+  {
+   "group": "modules",
+   "file": "db-module-called-twice/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "modules",
+   "file": "db-module-called-twice/modules/postgres/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "db-module-called-twice/modules/postgres/main.tf",
+   "line": 15,
+   "family": "rds-publicly-accessible",
+   "expect": true,
+   "tier": "must-report",
+   "note": "vendor call passes public true",
+   "alt": [
+    {
+     "file": "db-module-called-twice/main.tf",
+     "line": 12
+    }
+   ]
+  },
+  {
+   "group": "modules",
+   "file": "db-module-called-twice/modules/postgres/main.tf",
+   "line": 15,
+   "family": "rds-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true in both calls"
+  },
+  {
+   "group": "modules",
+   "file": "db-module-called-twice/modules/postgres/main.tf",
+   "line": 15,
+   "family": "hardcoded-db-password",
+   "expect": false,
+   "tier": "must-report",
+   "note": "managed password"
+  },
+  {
+   "group": "modules",
+   "file": "git-bastion-module/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "modules",
+   "file": "git-bastion-module/main.tf",
+   "line": 5,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "remote module, risky argument"
+  },
+  {
+   "group": "modules",
+   "file": "git-bastion-module/main.tf",
+   "line": 21,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "source sg"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-risky-input/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-risky-input/modules/admin-sg/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-risky-input/modules/admin-sg/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-risky-input/modules/admin-sg/main.tf",
+   "line": 1,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": true,
+   "tier": "must-report",
+   "note": "caller passes 0.0.0.0/0",
+   "alt": [
+    {
+     "file": "local-sg-risky-input/main.tf",
+     "line": 5
+    }
+   ]
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-risky-input/main.tf",
+   "line": 13,
+   "family": "imdsv1-allowed",
+   "expect": false,
+   "tier": "must-report",
+   "note": "required"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-risky-input/main.tf",
+   "line": 13,
+   "family": "instance-volume-unencrypted",
+   "expect": false,
+   "tier": "must-report",
+   "note": "encrypted true"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-safe-input/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-safe-input/modules/admin-sg/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-safe-input/modules/admin-sg/variables.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "local-sg-safe-input/modules/admin-sg/main.tf",
+   "line": 1,
+   "family": "sg-admin-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "private ranges in both calls"
+  },
+  {
+   "group": "modules",
+   "file": "nested-local-modules/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "modules",
+   "file": "nested-local-modules/modules/bucket/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "nested-local-modules/modules/site/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "local module tf"
+  },
+  {
+   "group": "modules",
+   "file": "nested-local-modules/modules/bucket/main.tf",
+   "line": 20,
+   "family": "s3-public-acl",
+   "expect": true,
+   "tier": "debatable",
+   "note": "public-read passed through nested modules, docs site",
+   "alt": [
+    {
+     "file": "nested-local-modules/modules/site/main.tf",
+     "line": 10
+    },
+    {
+     "file": "nested-local-modules/main.tf",
+     "line": 5
+    }
+   ]
+  },
+  {
+   "group": "modules",
+   "file": "registry-rds-module/main.tf",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "tf"
+  },
+  {
+   "group": "modules",
+   "file": "registry-rds-module/main.tf",
+   "line": 5,
+   "family": "rds-publicly-accessible",
+   "expect": "unknown",
+   "tier": "must-report",
+   "note": "registry module, public true passed"
+  },
+  {
+   "group": "modules",
+   "file": "registry-rds-module/main.tf",
+   "line": 32,
+   "family": "sg-database-port-open-to-internet",
+   "expect": false,
+   "tier": "must-report",
+   "note": "vpc range"
+  }
+ ]
+}

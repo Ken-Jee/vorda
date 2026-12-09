@@ -1,0 +1,33 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Account-wide guard rail, applied from the security baseline root.
+resource "aws_s3_account_public_access_block" "baseline" {
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket" "legacy" {
+  bucket = "acme-legacy-exports"
+  acl    = "public-read"
+
+  tags = {
+    Legacy = "true"
+  }
+}
+
+resource "aws_s3_bucket_policy" "legacy" {
+  bucket = aws_s3_bucket.legacy.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = "s3:GetObject"
+      Resource  = "${aws_s3_bucket.legacy.arn}/*"
+    }]
+  })
+}

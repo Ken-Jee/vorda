@@ -1,0 +1,10 @@
+# Opt-in local hook (`pre-commit install`); rust/tests/repo_policy.rs runs the same scan in CI.
+repos:
+  - repo: local
+    hooks:
+      - id: vorda-secrets
+        name: Scan staged files with vorda secrets
+        entry: vorda secrets --staged
+        language: system
+        pass_filenames: false
+        always_run: true

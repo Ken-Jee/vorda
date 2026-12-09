@@ -1,0 +1,38 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Old-style launch configuration kept for the legacy ASG until migration.
+resource "aws_launch_configuration" "legacy" {
+  name_prefix   = "legacy-app-"
+  image_id      = "ami-0b1c2d3e4f5a6b7c8"
+  instance_type = "m5.large"
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "optional"
+  }
+
+  root_block_device {
+    volume_type = "gp2"
+    volume_size = 16
+  }
+
+  ebs_block_device {
+    device_name = "/dev/sdh"
+    volume_size = 64
+    encrypted   = false
+  }
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_autoscaling_group" "legacy" {
+  name                 = "legacy-app"
+  launch_configuration = aws_launch_configuration.legacy.name
+  min_size             = 1
+  max_size             = 3
+  vpc_zone_identifier  = ["subnet-0aaaabbbbccccdddd"]
+}

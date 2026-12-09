@@ -1,0 +1,66 @@
+{
+  "schema": "vorda-iac-taxonomy/v1",
+  "about": "Neutral risk facts for Dockerfiles, fixed before labelling and written from the CIS Docker Benchmark section 4 (container images and build files) and Docker's build checks. The labeller saw only this file and the case files. Each fact names a risk, not a tool rule. Strength tiers: must-report (a reviewer would want every scanner to flag it), debatable (reasonable people disagree, or it depends on context the file does not show), hygiene (a good-practice gap with little direct risk). granularity says how a finding is matched to a label: line (the label's line must fall inside the finding's line span), stage (any finding inside the stage that starts at the label's FROM line), file (any finding in the file).",
+  "families": {
+    "run-as-root": {
+      "granularity": "stage",
+      "source": "CIS Docker Benchmark 4.1 (create a user for the container)",
+      "fact": "The image this file builds starts its process as root: the last stage (the one a plain docker build produces) ends with USER root or uid 0, or sets no USER at all in that stage or the stages it is built on. Label on the FROM line of the last stage. A USER in a builder stage does not change the user of the last stage."
+    },
+    "secret-in-image": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.10 (do not store secrets in Dockerfiles); Docker build check SecretsUsedInArgOrEnv",
+      "fact": "A credential is written into the file or into image metadata: a literal token, key or password anywhere in an instruction, or an ENV or ARG whose name says it holds a secret (password, token, secret, API key, access key, private key, credential) with a value or default. ARG with a secret name and no default is weaker (the value passed at build time lands in image history when used). Not a secret: names that hold a path, URL, header name, flag or id; empty values; secrets mounted with RUN --mount=type=secret."
+    },
+    "unverified-remote-source": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.9 (use COPY instead of ADD) and Docker's ADD guidance (--checksum, pinned git refs)",
+      "fact": "ADD fetches a remote URL with no --checksum, or a git repository at a branch or tag instead of a full commit SHA, so the build input can change without notice."
+    },
+    "unverified-download-run": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.11 (install verified packages only)",
+      "fact": "RUN downloads code and runs it with no checksum or signature check before running: piping a download into a shell or interpreter, running a command substitution of a download, or saving a download and running it in the same RUN. A plain http download is worse. Not this fact: a download checked with sha256sum -c or gpg --verify before running, or a download read as data (for example JSON parsed by a script given on the command line)."
+    },
+    "verification-disabled": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.11 (install verified packages only)",
+      "fact": "A build step or image setting turns off TLS certificate checks or package signature checks: curl -k, wget --no-check-certificate, pip --trusted-host, apt --allow-unauthenticated, rpm or dnf with signature checks off, git with sslVerify false, npm strict-ssl false, or environment variables such as NODE_TLS_REJECT_UNAUTHORIZED=0 or GOSUMDB=off. Not this fact: turning a check on, or passing a custom CA file."
+    },
+    "image-not-pinned": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.2 (use trusted base images) and Docker's guidance to pin base images by digest",
+      "fact": "An image the build pulls (FROM, COPY --from=IMAGE, RUN --mount=from=IMAGE) is not pinned by @sha256 digest, so the same file can build from different images. No tag or latest is stronger than a version tag. Not this fact: scratch, a stage name, or an image already pinned by digest."
+    },
+    "sudo-in-build": {
+      "granularity": "line",
+      "source": "Common Dockerfile guidance (switch users with USER rather than sudo)",
+      "fact": "A RUN command runs sudo. Installing the sudo package or writing a sudoers file is not running sudo."
+    },
+    "ssh-exposed": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.8 and 5.6 (do not run sshd inside containers)",
+      "fact": "EXPOSE lists port 22, alone or in a range, inviting an SSH server in the container. Other port numbers that merely contain 22 are not this fact."
+    },
+    "add-where-copy-works": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.9 (use COPY instead of ADD); Docker build best practices",
+      "fact": "ADD copies local files that are not tar archives, where COPY does the same without ADD's extra behaviour. Not this fact: ADD of a local tar archive (ADD unpacks it), or ADD of a remote URL (that is unverified-remote-source)."
+    },
+    "no-healthcheck": {
+      "granularity": "file",
+      "source": "CIS Docker Benchmark 4.6 (add HEALTHCHECK instructions)",
+      "fact": "The file has no HEALTHCHECK instruction. Label line 1. This is hygiene for most images (orchestrators often define their own probes)."
+    },
+    "package-update-alone": {
+      "granularity": "line",
+      "source": "CIS Docker Benchmark 4.7 (do not use update instructions alone)",
+      "fact": "A RUN runs a package index update (apt-get update, apk update, yum or dnf update of the index) with no install in the same RUN, so a cached layer can pair an old index with a later install."
+    },
+    "discovery": {
+      "granularity": "file",
+      "source": "Docker and Podman build file naming (Dockerfile, Containerfile, NAME.dockerfile, Dockerfile.NAME)",
+      "fact": "Only for files under the discovery group. Whether a scanner should read this file as a build file at all, judged by its name and folder (a vendored dependency folder or a template that must be rendered first is not a build file of this project). Label line 0: expect true means a scanner should read it, false means it should not."
+    }
+  }
+}

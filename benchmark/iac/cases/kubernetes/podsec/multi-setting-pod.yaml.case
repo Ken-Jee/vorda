@@ -1,0 +1,19 @@
+# Pod combining a kernel semaphore sysctl, procMount Unmasked and an Unconfined AppArmor profile on one container
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kernel-lab
+  namespace: research
+spec:
+  hostUsers: false
+  securityContext:
+    sysctls:
+      - name: kernel.sem
+        value: "250 32000 100 128"
+  containers:
+    - name: lab
+      image: registry.example.com/research/lab:0.3.0
+      securityContext:
+        procMount: Unmasked
+        appArmorProfile:
+          type: Unconfined

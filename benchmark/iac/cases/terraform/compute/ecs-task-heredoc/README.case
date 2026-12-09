@@ -1,0 +1,1 @@
+Three ECS task definitions whose container definitions are heredoc JSON or read with file() from a local JSON file.

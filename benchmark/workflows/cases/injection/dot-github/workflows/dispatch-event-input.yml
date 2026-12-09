@@ -1,0 +1,11 @@
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git tag "${{ github.event.inputs.tag }}"

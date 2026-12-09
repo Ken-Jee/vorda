@@ -1,0 +1,10 @@
+# Helm chart metadata for the mychart chart
+apiVersion: v2
+name: mychart
+description: A Helm chart for the shop backend
+type: application
+version: 0.3.1
+appVersion: "2.4.1"
+maintainers:
+  - name: platform
+    email: platform@example.com

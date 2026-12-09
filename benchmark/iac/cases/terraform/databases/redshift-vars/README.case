@@ -1,0 +1,1 @@
+Two Redshift clusters, one driven by variables and a tfvars file, one for a partner data share, plus a TLS parameter group.

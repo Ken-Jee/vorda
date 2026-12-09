@@ -1,0 +1,9 @@
+on: issues
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "${{ format('Title: {0}', github.event.issue.title) }}"
+          echo "${{ join(github.event.issue.labels.*.name, ', ') }}"

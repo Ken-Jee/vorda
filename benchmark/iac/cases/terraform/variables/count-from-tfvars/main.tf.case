@@ -1,0 +1,31 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "create_public_mirror" {
+  type    = bool
+  default = false
+}
+
+variable "create_debug_volume" {
+  type    = bool
+  default = true
+}
+
+resource "aws_s3_bucket" "mirror" {
+  count  = var.create_public_mirror ? 1 : 0
+  bucket = "example-docs-mirror-111122223333"
+}
+
+resource "aws_s3_bucket_acl" "mirror" {
+  count  = var.create_public_mirror ? 1 : 0
+  bucket = aws_s3_bucket.mirror[0].id
+  acl    = "public-read"
+}
+
+resource "aws_ebs_volume" "debug" {
+  count             = var.create_debug_volume ? 1 : 0
+  availability_zone = "us-east-1b"
+  size              = 20
+  encrypted         = false
+}

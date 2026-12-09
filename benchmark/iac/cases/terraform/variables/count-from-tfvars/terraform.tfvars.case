@@ -1,0 +1,2 @@
+create_public_mirror = true
+create_debug_volume  = false

@@ -1,0 +1,30 @@
+# Template for ~/.config/systemd/user/actions-runner-vorda.service; `runner-host.sh install SCRATCH`
+# replaces @SCRATCH@ with the runner host's ext4 scratch disk and installs it.
+[Unit]
+Description=GitHub Actions runner for this repository
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/actions-runner-vorda
+# CI writes git config --global and cargo caches; the runner gets its own home on the scratch disk.
+Environment=HOME=@SCRATCH@/actions-runner-vorda/home
+# runner-host.sh copies this PATH to ~/actions-runner-vorda/.path, which the runner gives each job.
+Environment=PATH=@SCRATCH@/actions-runner-vorda/home/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+# The scratch disk is mounted by the system; wait for it rather than writing to the root disk.
+ExecStartPre=/usr/bin/mountpoint -q @SCRATCH@
+# Checked-out sources must be 0644 like on GitHub-hosted runners; the controller bootstrap checks it.
+UMask=0022
+# Acceptance has a fixed ten-minute command limit; on a busy host, CI gets a larger CPU and IO share.
+CPUWeight=1000
+IOWeight=1000
+# runsvc.sh forwards stop signals to the listener; run.sh left a stale listener on restart.
+ExecStart=%h/actions-runner-vorda/bin/runsvc.sh
+KillMode=process
+KillSignal=SIGTERM
+TimeoutStopSec=5min
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

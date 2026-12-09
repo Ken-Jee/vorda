@@ -1,0 +1,36 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "random_password" "redis_auth" {
+  length  = 32
+  special = false
+}
+
+resource "aws_kms_key" "cache" {
+  description         = "payments cache"
+  enable_key_rotation = true
+}
+
+resource "aws_elasticache_replication_group" "payments" {
+  replication_group_id = "payments-cache"
+  description          = "Payment token cache"
+  engine               = "redis"
+  engine_version       = "7.1"
+  node_type            = "cache.r7g.large"
+  num_node_groups      = 2
+  replicas_per_node_group = 1
+
+  at_rest_encryption_enabled = true
+  kms_key_id                 = aws_kms_key.cache.arn
+  transit_encryption_enabled = true
+  auth_token                 = random_password.redis_auth.result
+
+  automatic_failover_enabled = true
+  multi_az_enabled           = true
+}
+
+resource "aws_elasticache_cluster" "payments_reader" {
+  cluster_id           = "payments-cache-reader"
+  replication_group_id = aws_elasticache_replication_group.payments.id
+}

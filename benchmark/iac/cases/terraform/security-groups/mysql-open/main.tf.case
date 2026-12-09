@@ -1,0 +1,47 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0d1e2f3a4b5c6d7e8"
+}
+
+# Reporting vendor connects directly to the database.
+resource "aws_security_group" "mysql" {
+  name        = "reporting-mysql"
+  description = "MySQL for the BI vendor"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description = "MySQL"
+    from_port   = 3306
+    to_port     = 3306
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Name = "reporting-mysql"
+  }
+}
+
+resource "aws_security_group" "app" {
+  name   = "reporting-app"
+  vpc_id = var.vpc_id
+}
+
+resource "aws_security_group" "cache" {
+  name        = "reporting-cache"
+  description = "Redis for the reporting app"
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_security_group_rule" "redis_from_app" {
+  type                     = "ingress"
+  from_port                = 6379
+  to_port                  = 6379
+  protocol                 = "tcp"
+  source_security_group_id = aws_security_group.app.id
+  security_group_id        = aws_security_group.cache.id
+}

@@ -1,0 +1,91 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "certificate_arn" {
+  type    = string
+  default = "arn:aws:acm:us-east-1:111122223333:certificate/0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b"
+}
+
+resource "aws_s3_bucket" "origin" {
+  bucket = "acme-docs-origin"
+  tags = {
+    Service = "docs"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "origin" {
+  bucket                  = aws_s3_bucket.origin.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_cloudfront_origin_access_control" "docs" {
+  name                              = "docs-oac"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_cloudfront_distribution" "docs" {
+  enabled             = true
+  default_root_object = "index.html"
+  aliases             = ["docs.example.com"]
+
+  origin {
+    domain_name              = aws_s3_bucket.origin.bucket_regional_domain_name
+    origin_id                = "s3-docs"
+    origin_access_control_id = aws_cloudfront_origin_access_control.docs.id
+  }
+
+  default_cache_behavior {
+    target_origin_id       = "s3-docs"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD"]
+    cached_methods         = ["GET", "HEAD"]
+    cache_policy_id        = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    acm_certificate_arn      = var.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
+  }
+
+  tags = {
+    Service = "docs"
+  }
+}
+
+# Only this distribution may read the bucket.
+data "aws_iam_policy_document" "origin" {
+  statement {
+    sid       = "AllowCloudFrontServicePrincipalReadOnly"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.origin.arn}/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "AWS:SourceArn"
+      values   = [aws_cloudfront_distribution.docs.arn]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "origin" {
+  bucket = aws_s3_bucket.origin.id
+  policy = data.aws_iam_policy_document.origin.json
+}

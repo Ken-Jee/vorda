@@ -1,0 +1,2 @@
+error: unrecognized mail argument: --limt
+Run 'vorda mail --help' for usage.

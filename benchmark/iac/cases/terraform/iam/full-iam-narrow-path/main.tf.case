@@ -1,0 +1,51 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Lets the app team manage roles under its own path only
+data "aws_iam_policy_document" "app_roles" {
+  statement {
+    sid       = "ManageOwnRoles"
+    actions   = ["iam:*"]
+    resources = ["arn:aws:iam::111122223333:role/app-team/*"]
+  }
+}
+
+resource "aws_iam_policy" "app_roles" {
+  name   = "app-team-role-admin"
+  path   = "/app-team/"
+  policy = data.aws_iam_policy_document.app_roles.json
+}
+
+# Bootstrap policy for the account vending pipeline
+data "aws_iam_policy_document" "vending" {
+  statement {
+    sid       = "IamBootstrap"
+    actions   = ["iam:*"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid       = "Buckets"
+    actions   = ["s3:CreateBucket", "s3:PutBucketPolicy"]
+    resources = ["arn:aws:s3:::acme-vend-*"]
+  }
+}
+
+resource "aws_iam_role" "vending" {
+  name = "account-vending"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "codebuild.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "vending" {
+  name   = "vending"
+  role   = aws_iam_role.vending.id
+  policy = data.aws_iam_policy_document.vending.json
+}

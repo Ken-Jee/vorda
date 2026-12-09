@@ -1,0 +1,2 @@
+# Assets now go through CloudFront with OAC.
+bucket_acl = "private"

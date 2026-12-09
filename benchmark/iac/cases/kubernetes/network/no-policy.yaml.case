@@ -1,0 +1,47 @@
+# Namespace with a Deployment and a StatefulSet and no NetworkPolicy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search
+  namespace: np-no-policy
+spec:
+  selector:
+    matchLabels: {app: search}
+  template:
+    metadata:
+      labels: {app: search}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: search
+          image: registry.example.com/apps/search@sha256:3f6c1e0b9a7d4c2e8f5b1a0d9c7e6f4b3a2918d7c6b5a4f3e2d1c0b9a8f7e6d5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: {limits: {cpu: 250m, memory: 128Mi}, requests: {cpu: 50m, memory: 64Mi}}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: index
+  namespace: np-no-policy
+spec:
+  serviceName: index
+  selector:
+    matchLabels: {app: index}
+  template:
+    metadata:
+      labels: {app: index}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: index
+          image: registry.example.com/apps/index@sha256:3f6c1e0b9a7d4c2e8f5b1a0d9c7e6f4b3a2918d7c6b5a4f3e2d1c0b9a8f7e6d5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: {limits: {cpu: 250m, memory: 128Mi}, requests: {cpu: 50m, memory: 64Mi}}

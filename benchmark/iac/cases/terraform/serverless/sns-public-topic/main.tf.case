@@ -1,0 +1,51 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_sns_topic" "status" {
+  name         = "public-status-updates"
+  display_name = "Status"
+}
+
+data "aws_iam_policy_document" "status" {
+  statement {
+    sid    = "AnyoneSubscribe"
+    effect = "Allow"
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    actions = [
+      "SNS:Subscribe",
+      "SNS:Receive",
+    ]
+
+    resources = [aws_sns_topic.status.arn]
+  }
+
+  statement {
+    sid    = "DenyInsecure"
+    effect = "Deny"
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    actions   = ["SNS:*"]
+    resources = [aws_sns_topic.status.arn]
+
+    condition {
+      test     = "Bool"
+      variable = "aws:SecureTransport"
+      values   = ["false"]
+    }
+  }
+}
+
+resource "aws_sns_topic_policy" "status" {
+  arn    = aws_sns_topic.status.arn
+  policy = data.aws_iam_policy_document.status.json
+}

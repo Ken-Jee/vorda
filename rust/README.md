@@ -1,16 +1,19 @@
 # Vorda native CLI
 
-Vorda scans selected local workloads and dependencies for known vulnerabilities,
-keeps private findings locally, and provides a local dashboard and MCP interface.
-Optional authenticated result linking connects scanners to a self-hosted Hub.
-The public advisory site is separate from private inventory.
+Vorda scans dependencies, OS packages, tools, browsers and AI agent tooling for
+known vulnerabilities (saving results to a local dashboard and MCP mailbox), and
+checks code offline for leaked secrets, unsafe GitHub Actions workflows, IaC
+misconfigurations (Dockerfiles, Kubernetes, Terraform) and selected Java code
+risks (preview). Optional authenticated result linking connects scanners to a
+self-hosted Hub. The public advisory site is separate from private inventory.
 
-Build with `cargo build --locked --release --bin vorda`. The resulting native
-executable does not require Python. Run `vorda --help` for commands. GitHub
-Releases provides static Linux executables (x86_64 and arm64, musl with OpenSSL
-compiled in) with SHA-256 checksums and minisign signatures. macOS and Windows
-build from source for now. Release executables from v0.2.0 on are signed with
-the Vorda release key (minisign, key ID `57E5204A70E3811B`). Development builds
+Build with `cargo build --locked --release --bin vorda` (Rust 1.90 or newer).
+The resulting native executable does not require Python. Run `vorda --help` for
+commands. GitHub Releases provides signed executables for five targets — static
+Linux (`x86_64` and `arm64`, musl with OpenSSL compiled in), macOS (`arm64` and
+`x86_64`), and Windows (`x86_64`) — with SHA-256 checksums and minisign
+signatures (key ID `57E5204A70E3811B`; macOS and Windows binaries carry minisign
+signatures rather than Apple or Microsoft code signatures). Development builds
 you compile yourself are not signed. See `../docs/install.md` for verifying.
 
 - MCP Registry name: mcp-name: io.github.Ken-Jee/vorda

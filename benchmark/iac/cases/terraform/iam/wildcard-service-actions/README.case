@@ -1,0 +1,1 @@
+Policies for an orders service covering DynamoDB, S3, KMS and SQS access.

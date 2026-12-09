@@ -1,0 +1,26 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "create_legacy_trail" {
+  description = "Keep the pre-migration trail around"
+  type        = bool
+  default     = false
+}
+
+# Pre-migration trail, kept switchable until the new one is proven
+resource "aws_cloudtrail" "legacy" {
+  count          = var.create_legacy_trail ? 1 : 0
+  name           = "legacy-trail"
+  s3_bucket_name = "acme-legacy-trail"
+  enable_logging = false
+}
+
+resource "aws_cloudtrail" "current" {
+  name                          = "current-trail"
+  s3_bucket_name                = "acme-audit-current"
+  include_global_service_events = true
+  is_multi_region_trail         = true
+  enable_log_file_validation    = true
+  kms_key_id                    = "arn:aws:kms:us-east-1:111122223333:key/77777777-8888-9999-aaaa-bbbbbbbbbbbb"
+}

@@ -1,0 +1,12 @@
+name: build and keep
+description: Checks out, builds and uploads the tree
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@v4
+    - shell: bash
+      run: make
+    - uses: actions/upload-artifact@v4.2.0
+      with:
+        name: tree
+        path: ./

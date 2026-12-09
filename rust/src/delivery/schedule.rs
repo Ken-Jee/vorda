@@ -16,15 +16,11 @@ fn systemctl(args: &[&str], checked: bool) -> Result<String> {
         let expected = format!("/run/user/{}", unsafe { libc::geteuid() });
         let runtime_dir = std::env::var("XDG_RUNTIME_DIR").ok();
         let bus_address = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
-        command.extend(
-            user_bus_environment(
-                Path::new(&expected),
-                runtime_dir.as_deref(),
-                bus_address.as_deref(),
-            )
-            .into_iter()
-            .flatten(),
-        );
+        command.extend(user_bus_environment(
+            Path::new(&expected),
+            runtime_dir.as_deref(),
+            bus_address.as_deref(),
+        ));
     }
     command.extend(strings(&["/usr/bin/systemctl", "--user"]));
     command.extend(strings(args));
@@ -36,14 +32,26 @@ fn user_bus_environment(
     expected: &Path,
     runtime_dir: Option<&str>,
     bus_address: Option<&str>,
-) -> Option<[String; 2]> {
-    use std::{ffi::OsStr, path::Component};
+) -> Vec<String> {
+    use std::ffi::OsStr;
 
-    let runtime_dir = runtime_dir?;
-    let bus_address = bus_address?;
-    if expected.as_os_str() != OsStr::new(runtime_dir) {
-        return None;
+    let Some(runtime_dir) = runtime_dir.filter(|dir| expected.as_os_str() == OsStr::new(dir))
+    else {
+        return Vec::new();
+    };
+    // Without a session bus address (a login that did not set one), systemctl still reaches
+    // the user manager through the runtime directory.
+    let mut environment = vec![format!("XDG_RUNTIME_DIR={runtime_dir}")];
+    if let Some(address) = bus_address.filter(|address| bus_inside(expected, address).is_some()) {
+        environment.push(format!("DBUS_SESSION_BUS_ADDRESS={address}"));
     }
+    environment
+}
+
+#[cfg(target_os = "linux")]
+fn bus_inside(expected: &Path, bus_address: &str) -> Option<()> {
+    use std::path::Component;
+
     let path = bus_address.strip_prefix("unix:path=")?;
     if path.contains(['%', ',', ';', '\0']) {
         return None;
@@ -58,13 +66,7 @@ fn user_bus_environment(
         return None;
     }
     let target = path.canonicalize().ok()?;
-    if target == expected || !target.starts_with(expected) {
-        return None;
-    }
-    Some([
-        format!("XDG_RUNTIME_DIR={runtime_dir}"),
-        format!("DBUS_SESSION_BUS_ADDRESS={bus_address}"),
-    ])
+    (target != expected && target.starts_with(expected)).then_some(())
 }
 
 pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value> {
@@ -93,11 +95,17 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
         return Err(Error::usage("--offline-db and --online cannot be combined"));
     }
     let action = args.position(0).unwrap_or("status");
+    // Watches installed before the new-advisory job have only the hourly and daily jobs.
+    let jobs: &[&str] = if previous["advisory_interval"].is_u64() {
+        &["hourly", "daily", "advisories"]
+    } else {
+        &["hourly", "daily"]
+    };
     if action == "status" {
         return match backend {
             "systemd" => {
                 let mut units = json!({});
-                for name in ["vorda-hourly", "vorda-daily"] {
+                for name in jobs.iter().map(|job| format!("vorda-{job}")) {
                     units[name] =
                         json!(systemctl(&["is-enabled", &format!("{name}.timer")], false)?.trim());
                 }
@@ -110,7 +118,7 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
             ),
             "windows" => {
                 let mut tasks = json!({});
-                for name in ["hourly", "daily"] {
+                for &name in jobs {
                     tasks[name] = json!(run(
                         &strings(&["schtasks.exe", "/Query", "/TN", &format!("vorda-{name}")]),
                         None
@@ -124,7 +132,7 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
             _ => {
                 let text = run(&strings(&["launchctl", "list"]), None)?;
                 Ok(
-                    json!({"installed":(["hourly","daily"].iter().all(|s|text.contains(&format!("dev.vorda.{s}")))),"backend":backend}),
+                    json!({"installed":(jobs.iter().all(|s|text.contains(&format!("dev.vorda.{s}")))),"backend":backend}),
                 )
             }
         };
@@ -140,6 +148,13 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
     } else {
         crate::scanner::osvdb::configured_scan(state)?
     };
+    // An online watch gets no new-advisory job: that check reads only the offline database,
+    // so it would re-judge findings the online checks made.
+    let advisory_interval = advisory_interval(
+        install && offline_db,
+        args.option("advisory-interval"),
+        &previous["advisory_interval"],
+    )?;
     let refresh_db = install
         && offline_db
         && matches!(backend, "systemd" | "cron")
@@ -225,28 +240,46 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
     for root in &roots {
         argv.extend(strings(&["--root", root]));
     }
+    // The hourly check's argv, so the saved inventory it matches is the one that check saves.
+    let advisories = advisory_interval.map(|_| {
+        let mut advisories = argv.clone();
+        advisories.push("--new-advisories".into());
+        advisories
+    });
     let mut paths = Vec::new();
     match backend {
         "systemd" => {
             let dir = home().join(".config/systemd/user");
             fs::create_dir_all(&dir)?;
             for (name, cadence) in [
-                ("vorda-hourly", "hourly"),
-                ("vorda-daily", "*-*-* 03:15:00"),
+                ("vorda-hourly", install.then(|| "hourly".to_owned())),
+                ("vorda-daily", install.then(|| "*-*-* 03:15:00".to_owned())),
+                (
+                    "vorda-advisories",
+                    advisory_interval.map(|minutes| format!("*:{}", advisory_list(minutes))),
+                ),
             ] {
                 let service = dir.join(format!("{name}.service"));
                 let timer = dir.join(format!("{name}.timer"));
-                paths.extend([service.clone(), timer.clone()]);
                 if service.exists()
                     && !fs::read_to_string(&service)?.contains(state.to_string_lossy().as_ref())
                 {
                     return Err(Error::new("existing timer belongs to another mailbox"));
                 }
-                if install {
+                if name != "vorda-advisories" || cadence.is_some() {
+                    paths.extend([service.clone(), timer.clone()]);
+                }
+                if let Some(cadence) = cadence {
                     let update = update.as_deref().filter(|_| name == "vorda-daily");
-                    atomic(&service, &systemd_service(&argv, &cwd, &search, update))?;
+                    let command = match &advisories {
+                        Some(advisories) if name == "vorda-advisories" => advisories,
+                        _ => &argv,
+                    };
+                    atomic(&service, &systemd_service(command, &cwd, &search, update))?;
                     let delay = if update.is_some() {
                         "RandomizedDelaySec=30m\n"
+                    } else if name == "vorda-advisories" {
+                        "RandomizedDelaySec=2m\n"
                     } else {
                         ""
                     };
@@ -263,10 +296,11 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
             }
             systemctl(&["daemon-reload"], true)?;
             if install {
-                systemctl(
-                    &["enable", "--now", "vorda-hourly.timer", "vorda-daily.timer"],
-                    true,
-                )?;
+                let mut timers = vec!["enable", "--now", "vorda-hourly.timer", "vorda-daily.timer"];
+                if advisories.is_some() {
+                    timers.push("vorda-advisories.timer");
+                }
+                systemctl(&timers, true)?;
             }
         }
         "cron" => {
@@ -287,7 +321,12 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
                 .map(String::from)
                 .collect();
             if install {
-                lines.extend(cron_entries(&argv, &search, update.as_deref()));
+                lines.extend(cron_entries(
+                    &argv,
+                    &search,
+                    update.as_deref(),
+                    advisories.as_deref().zip(advisory_interval),
+                ));
             }
             execute(
                 &strings(&["crontab", "-"]),
@@ -299,11 +338,35 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
         "launchd" => {
             let dir = home().join("Library/LaunchAgents");
             fs::create_dir_all(&dir)?;
-            for (name, seconds) in [("hourly", 3600), ("daily", 86400)] {
+            let advisory = advisories
+                .as_ref()
+                .zip(advisory_interval)
+                .map(|(command, minutes)| {
+                    let minutes: Vec<Value> = advisory_minutes(minutes)
+                        .map(|minute| json!({ "Minute": minute }))
+                        .collect();
+                    (command, json!({ "StartCalendarInterval": minutes }))
+                });
+            for (name, job) in [
+                (
+                    "hourly",
+                    install.then(|| (&argv, json!({"StartInterval":3600}))),
+                ),
+                (
+                    "daily",
+                    install.then(|| (&argv, json!({"StartInterval":86400}))),
+                ),
+                ("advisories", advisory),
+            ] {
                 let path = dir.join(format!("dev.vorda.{name}.plist"));
-                paths.push(path.clone());
-                if install {
-                    let doc = json!({"Label":format!("dev.vorda.{name}"),"ProgramArguments":argv,"StartInterval":seconds,"WorkingDirectory":std::env::current_dir()?,"EnvironmentVariables":{"PATH":search}});
+                if name != "advisories" || job.is_some() {
+                    paths.push(path.clone());
+                }
+                if let Some((command, mut doc)) = job {
+                    doc["Label"] = json!(format!("dev.vorda.{name}"));
+                    doc["ProgramArguments"] = json!(command);
+                    doc["WorkingDirectory"] = json!(std::env::current_dir()?);
+                    doc["EnvironmentVariables"] = json!({ "PATH": search });
                     let mut buffer = Vec::new();
                     plist::to_writer_xml(&mut buffer, &doc)
                         .map_err(|e| Error::new(e.to_string()))?;
@@ -315,7 +378,7 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
                         &strings(&["launchctl", "load", &path.to_string_lossy()]),
                         None,
                     )?;
-                } else {
+                } else if name != "advisories" || path.exists() {
                     run(
                         &strings(&["launchctl", "unload", &path.to_string_lossy()]),
                         None,
@@ -327,48 +390,57 @@ pub fn watch(state: &Path, args: &super::super::surfaces::Args) -> Result<Value>
             }
         }
         _ => {
-            for (name, cadence) in [("hourly", "HOURLY"), ("daily", "DAILY")] {
-                if install {
-                    let windows = windows_join(&argv);
+            let advisory = advisories
+                .as_ref()
+                .zip(advisory_interval)
+                .map(|(command, minutes)| {
+                    let every = minutes.to_string();
+                    (
+                        command,
+                        strings(&["/SC", "MINUTE", "/MO", &every, "/ST", "00:04"]),
+                    )
+                });
+            for (name, job) in [
+                (
+                    "hourly",
+                    install.then(|| (&argv, strings(&["/SC", "HOURLY"]))),
+                ),
+                (
+                    "daily",
+                    install.then(|| (&argv, strings(&["/SC", "DAILY"]))),
+                ),
+                ("advisories", advisory),
+            ] {
+                let task = format!("vorda-{name}");
+                if let Some((command, schedule)) = job {
+                    let mut create = strings(&["schtasks.exe", "/Create", "/F", "/TN", &task]);
+                    create.extend(schedule);
+                    create.extend(["/TR".into(), windows_join(command)]);
+                    run(&create, None)?;
+                } else if name != "advisories"
+                    || run(&strings(&["schtasks.exe", "/Query", "/TN", &task]), None).is_ok()
+                {
                     run(
-                        &strings(&[
-                            "schtasks.exe",
-                            "/Create",
-                            "/F",
-                            "/TN",
-                            &format!("vorda-{name}"),
-                            "/SC",
-                            cadence,
-                            "/TR",
-                            &windows,
-                        ]),
-                        None,
-                    )?;
-                } else {
-                    run(
-                        &strings(&[
-                            "schtasks.exe",
-                            "/Delete",
-                            "/F",
-                            "/TN",
-                            &format!("vorda-{name}"),
-                        ]),
+                        &strings(&["schtasks.exe", "/Delete", "/F", "/TN", &task]),
                         None,
                     )?;
                 }
             }
         }
     }
-    let warnings = if !install || !offline_db {
+    let mut warnings = if !install || !offline_db {
         vec![]
     } else if refresh_db {
-        vec!["The daily schedule refreshes the local advisory database before scanning. It downloads public advisory data without sending package names. If the refresh fails, the scan still runs."]
+        vec!["The daily schedule refreshes the local advisory database before scanning. It downloads public advisory data without sending package names. If the refresh fails, the scan still runs.".to_owned()]
     } else {
-        vec!["Run `vorda db update` daily to refresh the local advisory database. A missing or stale database records unknown health with no network fallback."]
+        vec!["Run `vorda db update` daily to refresh the local advisory database. A missing or stale database records unknown health with no network fallback.".to_owned()]
     };
+    if let Some(minutes) = advisory_interval {
+        warnings.push(ADVISORY_NOTE.replace("{minutes}", &minutes.to_string()));
+    }
     let result = json!({"installed":install,"backend":backend,"files":paths,"roots":roots,"machine":roots.is_empty(),
         "advisories":if offline_db { "offline-db" } else { "online" },
-        "db_refresh":refresh_db,"warnings":warnings});
+        "db_refresh":refresh_db,"advisory_interval":advisory_interval,"warnings":warnings});
     atomic(&marker, &result.to_string())?;
     Ok(result)
 }
@@ -400,7 +472,12 @@ fn windows_join(args: &[String]) -> String {
         .join(" ")
 }
 
-fn cron_entries(argv: &[String], search: &str, update: Option<&[String]>) -> [String; 2] {
+fn cron_entries(
+    argv: &[String],
+    search: &str,
+    update: Option<&[String]>,
+    advisories: Option<(&[String], u32)>,
+) -> Vec<String> {
     let environment = quote(&format!("PATH={search}"));
     let command = format!("env {environment} {}", join(argv));
     let (minute, daily) = match update {
@@ -410,10 +487,65 @@ fn cron_entries(argv: &[String], search: &str, update: Option<&[String]>) -> [St
         ),
         None => (15, command.clone()),
     };
-    [
-        format!("0 * * * * {} # vorda", command.replace('%', "\\%")),
-        format!("{minute} 3 * * * {} # vorda", daily.replace('%', "\\%")),
-    ]
+    let mut entries = vec![
+        format!("0 * * * * {command}"),
+        format!("{minute} 3 * * * {daily}"),
+    ];
+    if let Some((advisories, minutes)) = advisories {
+        entries.push(format!(
+            "{} * * * * env {environment} {}",
+            advisory_list(minutes),
+            join(advisories)
+        ));
+    }
+    entries
+        .into_iter()
+        .map(|entry| format!("{} # vorda", entry.replace('%', "\\%")))
+        .collect()
+}
+
+/// OSV imports new advisories about every 15 minutes; a check every few minutes finds nothing more.
+const ADVISORY_INTERVAL: u32 = 15;
+const ADVISORY_INTERVAL_VALUES: &str =
+    "--advisory-interval must be 5, 6, 10, 12, 15, 20, 30 or 60 minutes";
+const ADVISORY_NOTE: &str = "Every {minutes} minutes, `vorda check --new-advisories` downloads OSV's latest changes and matches them against the inventory saved by the hourly check. It sends no package names.";
+const ADVISORY_INTERVAL_ONLINE: &str =
+    "--advisory-interval applies only when installing an offline-db watch";
+
+/// Minutes between new-advisory checks, for a watch that has them (`scheduled`): the flag, else
+/// the last install's, else 15. It divides the hour, so every scheduler runs the checks at the
+/// same minutes.
+fn advisory_interval(scheduled: bool, flag: Option<&str>, previous: &Value) -> Result<Option<u32>> {
+    if !scheduled {
+        return match flag {
+            Some(_) => Err(Error::usage(ADVISORY_INTERVAL_ONLINE)),
+            None => Ok(None),
+        };
+    }
+    let minutes = match flag {
+        Some(flag) => flag
+            .parse()
+            .map_err(|_| Error::usage(ADVISORY_INTERVAL_VALUES))?,
+        None => previous
+            .as_u64()
+            .and_then(|m| u32::try_from(m).ok())
+            .unwrap_or(ADVISORY_INTERVAL),
+    };
+    if !(5..=60).contains(&minutes) || 60 % minutes != 0 {
+        return Err(Error::usage(ADVISORY_INTERVAL_VALUES));
+    }
+    Ok(Some(minutes))
+}
+
+/// The minutes past each hour a check runs: four minutes after OSV's quarter-hour imports.
+fn advisory_minutes(interval: u32) -> impl Iterator<Item = u32> {
+    (4..60).step_by(interval as usize)
+}
+
+/// The minutes as a list systemd and cron both read, as in `4,19,34,49`.
+fn advisory_list(interval: u32) -> String {
+    let minutes: Vec<String> = advisory_minutes(interval).map(|m| m.to_string()).collect();
+    minutes.join(",")
 }
 
 fn systemd_command(argv: &[String]) -> String {
@@ -454,16 +586,18 @@ mod tests {
         let runtime = expected.to_str().unwrap();
         let address = format!("unix:path={}", bus.display());
         let environment = |dir, bus| super::user_bus_environment(&expected, dir, bus);
+        let runtime_only = vec![format!("XDG_RUNTIME_DIR={runtime}")];
         assert_eq!(
             environment(Some(runtime), Some(&address)),
-            Some([
+            [
                 format!("XDG_RUNTIME_DIR={runtime}"),
                 format!("DBUS_SESSION_BUS_ADDRESS={address}"),
-            ]),
+            ],
         );
-        assert!(environment(other.to_str(), Some(&address)).is_none());
-        assert!(environment(None, Some(&address)).is_none());
-        assert!(environment(Some(runtime), None).is_none());
+        assert!(environment(other.to_str(), Some(&address)).is_empty());
+        assert!(environment(None, Some(&address)).is_empty());
+        // A login with a runtime directory but no bus address still reaches the user manager.
+        assert_eq!(environment(Some(runtime), None), runtime_only);
         for refused in [
             format!("unix:path={}", other_bus.display()),
             format!("unix:path={runtime}/../10010/bus"),
@@ -473,8 +607,9 @@ mod tests {
             format!("unix:path={runtime}/%62us"),
             "unix:abstract=fixture".into(),
         ] {
-            assert!(
-                super::user_bus_environment(&expected, Some(runtime), Some(&refused)).is_none(),
+            assert_eq!(
+                super::user_bus_environment(&expected, Some(runtime), Some(&refused)),
+                runtime_only,
                 "{refused}"
             );
         }
@@ -524,13 +659,69 @@ mod tests {
             assert!(output.status.success());
             String::from_utf8(output.stdout).unwrap()
         };
-        let [hourly, daily] = super::cron_entries(&scan, "/usr/bin:/bin", Some(&update));
+        let entries = super::cron_entries(&scan, "/usr/bin:/bin", Some(&update), None);
+        let [hourly, daily] = entries.as_slice() else {
+            panic!("{entries:?}")
+        };
         let minute: u8 = daily.split_whitespace().next().unwrap().parse().unwrap();
         assert!((15..45).contains(&minute));
-        assert_eq!(run(&hourly), "scan\n");
-        assert_eq!(run(&daily), "update\nscan\n");
-        let [_, daily] = super::cron_entries(&scan, "/usr/bin:/bin", None);
-        assert_eq!(run(&daily), "scan\n");
+        assert_eq!(run(hourly), "scan\n");
+        assert_eq!(run(daily), "update\nscan\n");
+        let advisories = super::strings(&["/bin/echo", "new"]);
+        let entries = super::cron_entries(&scan, "/usr/bin:/bin", None, Some((&advisories, 15)));
+        assert_eq!(run(&entries[1]), "scan\n");
+        assert!(entries[2].starts_with("4,19,34,49 * * * * "), "{entries:?}");
+        assert_eq!(run(&entries[2]), "new\n");
+    }
+
+    #[test]
+    fn new_advisory_checks_run_at_the_same_minutes_on_every_scheduler() {
+        let none = serde_json::Value::Null;
+        let interval = |flag, previous: &serde_json::Value| {
+            super::advisory_interval(true, flag, previous).map(Option::unwrap)
+        };
+        assert_eq!(interval(None, &none).unwrap(), 15);
+        // A later install keeps the interval it was given.
+        assert_eq!(interval(None, &5.into()).unwrap(), 5);
+        assert_eq!(interval(Some("30"), &5.into()).unwrap(), 30);
+        for bad in ["4", "7", "90", "x"] {
+            assert!(interval(Some(bad), &none).is_err(), "{bad}");
+        }
+        // An online watch, or an uninstall, has no new-advisory job.
+        assert_eq!(
+            super::advisory_interval(false, None, &15.into()).unwrap(),
+            None
+        );
+        assert!(super::advisory_interval(false, Some("15"), &none).is_err());
+        let minutes: Vec<u32> = super::advisory_minutes(15).collect();
+        assert_eq!(minutes, [4, 19, 34, 49]);
+        assert_eq!(super::advisory_minutes(60).collect::<Vec<_>>(), [4]);
+        let analyze = std::path::Path::new("/usr/bin/systemd-analyze");
+        if !analyze.exists() {
+            return;
+        }
+        for interval in [5, 15, 60] {
+            let output = std::process::Command::new(analyze)
+                .args(["calendar", "--iterations", "5"])
+                .arg(format!("*:{}", super::advisory_list(interval)))
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success(), "{text}");
+            // "Next elapse:" and "Iteration #N:" lines hold the local time, as in
+            // "Thu 2026-11-26 15:04:00 EST".
+            let seen: Vec<u32> = text
+                .lines()
+                .filter(|l| l.contains("Iteration #") || l.contains("Next elapse"))
+                .filter_map(|l| l.split_whitespace().find(|w| w.matches(':').count() == 2))
+                .map(|t| t.split(':').nth(1).unwrap().parse().unwrap())
+                .collect();
+            let expected: Vec<u32> = super::advisory_minutes(interval).collect();
+            assert!(
+                !seen.is_empty() && seen.iter().all(|m| expected.contains(m)),
+                "{interval}: {text}"
+            );
+        }
     }
 }
 

@@ -1,0 +1,1 @@
+A status-update SNS topic whose policy comes from an aws_iam_policy_document data source.

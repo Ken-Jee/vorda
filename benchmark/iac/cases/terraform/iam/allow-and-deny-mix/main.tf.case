@@ -1,0 +1,63 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Admin policy with a carve-out for billing
+resource "aws_iam_policy" "admins" {
+  name = "admins-no-billing"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "All"
+        Effect   = "Allow"
+        Action   = "*"
+        Resource = "*"
+      },
+      {
+        Sid      = "NoBilling"
+        Effect   = "Deny"
+        Action   = ["aws-portal:*", "billing:*"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Analysts read the lake; everything else is denied unless MFA was used
+resource "aws_iam_policy" "analysts" {
+  name = "analysts"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadLake"
+        Effect   = "Allow"
+        Action   = ["s3:GetObject", "s3:ListBucket", "athena:StartQueryExecution", "athena:GetQueryResults"]
+        Resource = "*"
+      },
+      {
+        Sid      = "RequireMfa"
+        Effect   = "Deny"
+        Action   = "*"
+        Resource = "*"
+        Condition = {
+          BoolIfExists = { "aws:MultiFactorAuthPresent" = "false" }
+        }
+      }
+    ]
+  })
+}
+
+# Deny-only service control: no IAM user creation
+resource "aws_iam_policy" "no_users" {
+  name = "deny-iam-users"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Deny"
+      Action   = ["iam:CreateUser", "iam:CreateAccessKey", "iam:*"]
+      Resource = "*"
+    }]
+  })
+}

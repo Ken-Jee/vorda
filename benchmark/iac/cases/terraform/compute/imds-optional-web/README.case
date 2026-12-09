@@ -1,0 +1,1 @@
+A web-tier EC2 instance with explicit metadata options and an encrypted root volume behind an HTTPS security group.

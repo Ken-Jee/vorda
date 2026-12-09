@@ -1,0 +1,22 @@
+# Debugging node networking
+
+When a node drops packets, we run a temporary pod on it with host networking.
+Copy the snippet below, set the node name and apply it by hand.
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: netdebug
+spec:
+  nodeName: CHANGE-ME
+  hostNetwork: true
+  containers:
+    - name: netshoot
+      image: nicolaka/netshoot:latest
+      securityContext:
+        privileged: true
+      command: ["sleep", "infinity"]
+```
+
+Delete the pod when you are done: `kubectl delete pod netdebug`.

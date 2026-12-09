@@ -1,0 +1,36 @@
+# App container blocks privilege escalation; the migration init container leaves it unset
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: accounts
+  labels:
+    app: accounts
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: accounts
+  template:
+    metadata:
+      labels:
+        app: accounts
+    spec:
+      initContainers:
+        - name: migrate
+          image: registry.example.com/shop/accounts:2.8.0
+          command: ["/app/accounts", "migrate", "up"]
+          resources:
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      containers:
+        - name: accounts
+          image: registry.example.com/shop/accounts:2.8.0
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi

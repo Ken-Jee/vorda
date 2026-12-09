@@ -1,0 +1,13 @@
+# Pod for a nested container builder with a user namespace and procMount Unmasked
+apiVersion: v1
+kind: Pod
+metadata:
+  name: builder
+  namespace: ci
+spec:
+  hostUsers: false
+  containers:
+    - name: app
+      image: registry.example.com/tools/app:1.8.2
+      securityContext:
+        procMount: Unmasked

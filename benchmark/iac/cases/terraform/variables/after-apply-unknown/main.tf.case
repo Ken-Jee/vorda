@@ -1,0 +1,62 @@
+provider "aws" {
+  region = "eu-north-1"
+}
+
+# Shared-services VPC is looked up at plan time.
+data "aws_vpc" "shared" {
+  tags = {
+    Name = "shared-services"
+  }
+}
+
+data "aws_ssm_parameter" "expose_db" {
+  name = "/platform/rds/expose"
+}
+
+resource "aws_eip" "nat" {
+  domain = "vpc"
+}
+
+resource "random_password" "db" {
+  length  = 32
+  special = false
+}
+
+resource "aws_security_group" "db" {
+  name   = "analytics-db"
+  vpc_id = data.aws_vpc.shared.id
+
+  ingress {
+    description = "Postgres from shared services"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = [data.aws_vpc.shared.cidr_block]
+  }
+
+  ingress {
+    description = "SSH from the NAT address"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["${aws_eip.nat.public_ip}/32"]
+  }
+}
+
+resource "aws_db_instance" "analytics" {
+  identifier             = "analytics"
+  engine                 = "postgres"
+  instance_class         = "db.m6g.large"
+  allocated_storage      = 200
+  username               = "analytics"
+  password               = random_password.db.result
+  vpc_security_group_ids = [aws_security_group.db.id]
+  publicly_accessible    = data.aws_ssm_parameter.expose_db.value == "true"
+  storage_encrypted      = true
+  kms_key_id             = aws_kms_key.db.arn
+}
+
+resource "aws_kms_key" "db" {
+  description         = "analytics db"
+  enable_key_rotation = true
+}

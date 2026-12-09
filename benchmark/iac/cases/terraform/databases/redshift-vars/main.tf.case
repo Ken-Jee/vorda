@@ -1,0 +1,43 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+resource "aws_redshift_cluster" "events" {
+  cluster_identifier     = "events-dw"
+  database_name          = "events"
+  master_username        = "events"
+  manage_master_password = true
+  node_type              = "ra3.xlplus"
+  number_of_nodes        = 2
+  cluster_type           = "multi-node"
+
+  publicly_accessible = var.public
+  encrypted           = var.redshift_encrypted
+
+  skip_final_snapshot = true
+}
+
+# Data share consumer for the partner, reached over the internet with TLS and an IP allow-list.
+resource "aws_redshift_cluster" "partner_share" {
+  cluster_identifier     = "partner-share"
+  database_name          = "share"
+  master_username        = "share"
+  manage_master_password = true
+  node_type              = "ra3.xlplus"
+  cluster_type           = "single-node"
+
+  publicly_accessible = true
+  encrypted           = true
+
+  skip_final_snapshot = true
+}
+
+resource "aws_redshift_parameter_group" "tls" {
+  name   = "require-ssl"
+  family = "redshift-1.0"
+
+  parameter {
+    name  = "require_ssl"
+    value = "true"
+  }
+}

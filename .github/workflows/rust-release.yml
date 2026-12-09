@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type BUILD for unsigned build-only artifacts, or SIGN to also sign them with the release key; neither publishes a release
+        description: Type BUILD for unsigned build-only artifacts, or SIGN to also sign the Linux GNU package with the release key (both main only), or TEST to build and test only the unsigned macOS and Windows executables from any branch; none publishes a release
         required: true
         type: string
 permissions:
@@ -18,7 +18,7 @@ env:
   MINISIGN_SHA256: 9a599b48ba6eb7b1e80f12f36b94ceca7c00b7a5173c95c3efc88d9822957e73
 jobs:
   package:
-    if: (inputs.confirmation == 'BUILD' || inputs.confirmation == 'SIGN') && github.ref == 'refs/heads/main'
+    if: inputs.confirmation == 'BUILD' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -40,25 +40,54 @@ jobs:
           rust/target/release/ci_helper smoke "$RUNNER_TEMP/install/bin/vorda"
           rust/target/release/ci_helper provenance "$RUNNER_TEMP/package"
           (cd "$RUNNER_TEMP/package" && sha256sum --strict --check SHA256SUMS)
-      # SIGN mode only. The secrets hold the minisign secret key file text and its password.
-      # If either is missing, or rust/release/vorda-release.pub is still the placeholder or does
-      # not match the secret key, sign-native.sh fails and nothing signed is uploaded.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-linux-${{ github.sha }}
+          path: ${{ runner.temp }}/package/
+          retention-days: 3
+          if-no-files-found: error
+  # SIGN mode only: isolated in the release-signing deployment environment so unsigned BUILD runs
+  # never touch environment protection rules or signing secrets. If either secret is missing, or
+  # rust/release/vorda-release.pub is still the placeholder or does not match the secret key,
+  # sign-native.sh fails and nothing signed is uploaded.
+  package-sign:
+    if: inputs.confirmation == 'SIGN' && github.ref == 'refs/heads/main'
+    environment: release-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --no-self-update
+      - name: Build and verify native distribution
+        run: |
+          version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' rust/Cargo.toml)
+          bash rust/release/build-native.sh x86_64-unknown-linux-gnu "$version" "$RUNNER_TEMP/package"
+          bash rust/release/compare-native.sh "$RUNNER_TEMP/package" "$RUNNER_TEMP/package"
+          binary="$RUNNER_TEMP/package/vorda-$version-x86_64-unknown-linux-gnu"
+          digest=$(sha256sum "$binary")
+          bash rust/release/install-native.sh "$binary" "${digest%% *}" "$RUNNER_TEMP/install"
+          "$RUNNER_TEMP/install/bin/vorda" --help
+          cargo build --locked --release --manifest-path rust/Cargo.toml --bin ci_helper
+          rust/target/release/ci_helper smoke "$RUNNER_TEMP/install/bin/vorda"
+          rust/target/release/ci_helper provenance "$RUNNER_TEMP/package"
+          (cd "$RUNNER_TEMP/package" && sha256sum --strict --check SHA256SUMS)
       - name: Install pinned minisign
-        if: inputs.confirmation == 'SIGN'
         run: |
           curl --proto '=https' --tlsv1.2 -fsSL -o "$RUNNER_TEMP/minisign.tar.gz" \
             "https://github.com/jedisct1/minisign/releases/download/$MINISIGN_VERSION/minisign-$MINISIGN_VERSION-linux.tar.gz"
           echo "$MINISIGN_SHA256  $RUNNER_TEMP/minisign.tar.gz" | sha256sum --strict --check
           tar -xzf "$RUNNER_TEMP/minisign.tar.gz" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
       - name: Sign executables and checksums
-        if: inputs.confirmation == 'SIGN'
         env:
           VORDA_MINISIGN_SECRET_KEY: ${{ secrets.VORDA_MINISIGN_SECRET_KEY }}
           VORDA_MINISIGN_PASSWORD: ${{ secrets.VORDA_MINISIGN_PASSWORD }}
         run: bash rust/release/sign-native.sh "$RUNNER_TEMP/minisign-linux/x86_64/minisign" "$RUNNER_TEMP/package"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: ${{ inputs.confirmation == 'SIGN' && 'signed' || 'unsigned' }}-linux-${{ github.sha }}
+          name: signed-linux-${{ github.sha }}
           path: ${{ runner.temp }}/package/
           retention-days: 3
           if-no-files-found: error
@@ -98,6 +127,104 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: unsigned-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.temp }}/package/
+          retention-days: 3
+          if-no-files-found: error
+  # macOS and Windows executables for install.sh, install.ps1 and `vorda update`. Unsigned like
+  # the static job: download them, check them against the SHA256SUMS printed in this log, combine
+  # them with the Linux packages and sign locally (never here). TEST runs this job alone from any
+  # branch, so a change can be built and tested on these runners before it is merged.
+  native:
+    if: ((inputs.confirmation == 'BUILD' || inputs.confirmation == 'SIGN') && github.ref == 'refs/heads/main') || inputs.confirmation == 'TEST'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            runner: macos-15
+          - target: x86_64-apple-darwin
+            runner: macos-15-intel
+          - target: x86_64-pc-windows-msvc
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Windows runners convert line endings on checkout; build the committed bytes instead.
+      - run: git config --global core.autocrlf false
+      # Two checkouts at different paths: identical bytes from both show that the build does not
+      # depend on where it ran, so anyone can rebuild a release and compare it with this one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: a
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: second-checkout
+      - name: Install pinned Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --no-self-update --target ${{ matrix.target }}
+      - name: Build twice and compare
+        id: build
+        run: |
+          version=$(sed -n '/^\[package\]/,/^\[/s/^version = "\([^"]*\)"/\1/p' a/rust/Cargo.toml)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          bash a/rust/release/build-native.sh ${{ matrix.target }} "$version" "$RUNNER_TEMP/package"
+          bash second-checkout/rust/release/build-native.sh ${{ matrix.target }} "$version" "$RUNNER_TEMP/rebuild"
+          bash a/rust/release/compare-native.sh "$RUNNER_TEMP/package" "$RUNNER_TEMP/rebuild"
+          (cd "$RUNNER_TEMP/package" && cat SHA256SUMS && if command -v sha256sum > /dev/null; then sha256sum --strict --check SHA256SUMS; else shasum -a 256 --strict --check SHA256SUMS; fi)
+          binary=$(ls "$RUNNER_TEMP"/package/vorda-*)
+          file "$binary" || true
+          # No runner path may be embedded in the executable.
+          for marker in /Users/runner runneradmin 'D:\a\' 'D:/a/' /d/a/; do
+            if grep -a -F -q -- "$marker" "$binary"; then echo "build path embedded: $marker"; exit 1; fi
+          done
+          # Apple silicon runs only validly signed code; macho-uuid.py keeps the linker's ad-hoc signature valid.
+          if [[ "${{ matrix.target }}" == aarch64-apple-darwin ]]; then codesign --verify --strict --verbose=2 "$binary"; fi
+      # A TEST run keeps both builds when they differ, so the difference can be inspected.
+      - if: failure() && steps.build.outcome == 'failure' && inputs.confirmation == 'TEST'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: test-mismatch-${{ matrix.target }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/package/
+            ${{ runner.temp }}/rebuild/
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Install with the release installer and smoke test
+        run: |
+          bash a/rust/release/combine-native.sh "$RUNNER_TEMP/release" "$RUNNER_TEMP/package"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            VORDA_INSTALL_FROM=$(cygpath -w "$RUNNER_TEMP/release") VORDA_INSTALL_DIR=$(cygpath -w "$RUNNER_TEMP/bin") \
+              VORDA_NO_MODIFY_PATH=1 powershell.exe -NoProfile -ExecutionPolicy Bypass -File a/install.ps1
+            vorda=$RUNNER_TEMP/bin/vorda.exe
+          else
+            VORDA_INSTALL_FROM=$RUNNER_TEMP/release VORDA_INSTALL_DIR=$RUNNER_TEMP/bin VORDA_NO_MODIFY_PATH=1 sh a/install.sh
+            vorda=$RUNNER_TEMP/bin/vorda
+          fi
+          cmp "$vorda" "$RUNNER_TEMP"/package/vorda-*
+          test "$("$vorda" --version | tr -d '\r')" = "vorda $VERSION"
+          cargo build --locked --manifest-path a/rust/Cargo.toml --bin ci_helper
+          a/rust/target/debug/ci_helper smoke "$vorda"
+          # The offline advisory database finds a known-vulnerable PyPI pin (exit 3).
+          printf 'requests==2.0.0\n' > "$RUNNER_TEMP/requirements.txt"
+          "$vorda" --state "$RUNNER_TEMP/state" db update
+          set +e
+          "$vorda" --state "$RUNNER_TEMP/state" scan --offline-db --root "$RUNNER_TEMP/requirements.txt"
+          code=$?
+          set -e
+          echo "offline scan of requests 2.0.0 exited $code"
+          test "$code" = 3
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            "$vorda" --state "$RUNNER_TEMP/state" inventory --installed-apps > "$RUNNER_TEMP/apps.json"
+            echo "registered apps read: $(jq '.packages | length' "$RUNNER_TEMP/apps.json")"
+            cargo test --locked --manifest-path a/rust/Cargo.toml --test windows_install
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ${{ inputs.confirmation == 'TEST' && 'test-' || '' }}unsigned-${{ matrix.target }}-${{ github.sha }}
           path: ${{ runner.temp }}/package/
           retention-days: 3
           if-no-files-found: error

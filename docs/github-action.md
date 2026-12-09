@@ -39,7 +39,7 @@ How the action limits its own risk:
 
 Outputs: `status` (`no-known-findings`, `vulnerable` or `unknown`), `findings` (count), `coverage` (`complete` or `partial`), `not-assessed` (count of packages not assessed), `sarif-file`.
 A scan that could not check everything (for example, because of a stale index, one ecosystem's index missing, or an online feed outage) sets `status=unknown` and logs scan errors, unread paths and reasons.
-Packages Vorda found but did not check, such as a Ruby, NuGet or PHP lockfile under `advisories: offline-db`, make the scan `unknown` (outside test or example folders), set `coverage=partial` and count in `not-assessed`; the annotation names their sources, such as `offline-db:RubyGems`. `advisories: online` checks ecosystems the offline database does not cover.
+Packages Vorda found but did not check make the scan `unknown` (outside test or example folders), set `coverage=partial` and count in `not-assessed`; the annotation names their sources, such as `offline-db:<ecosystem>`. Under `advisories: offline-db`, every lockfile ecosystem Vorda reads (npm, PyPI, crates.io, Go, RubyGems, Packagist, NuGet, and Maven) is checked once its index is downloaded. `advisories: online` checks ecosystems the offline database does not cover.
 
 - With `fail-on-findings: 'true'`, an unknown or partial scan never passes: it fails the step (exit 2) and states it is not a pass. The CLI exits 2 for the unknown ones; for nothing to scan, and for packages it only lists under `not_assessed` (such as lockfiles in test or example folders), it exits 0. Findings take precedence and exit 1.
 - With `fail-on-findings: 'false'` (report only), an unknown or partial scan logs a warning and passes; read `status` or `coverage` if a later step must react.
@@ -49,7 +49,6 @@ Packages Vorda found but did not check, such as a Ruby, NuGet or PHP lockfile un
 | Clean | every package checked, none vulnerable | 0 | `no-known-findings` | passes | `complete`, yes |
 | Finding | a vulnerable package | 3 | `vulnerable` | fails (exit 1) | `complete`, yes |
 | Finding with gaps | a vulnerable package, plus a package or file that was not checked | 3 | `vulnerable` | fails (exit 1) | `partial`, no |
-| Not assessed | a `Gemfile.lock` in the project you scan, under the offline database | 2 | `unknown` | fails (exit 2) | `partial`, no |
 | Error | a lockfile Vorda cannot read, or a failed lookup | 2 | `unknown` | fails (exit 2) | `partial`, no |
 | Nothing to scan | no dependency file Vorda recognizes (prints a "Nothing to scan" notice) | 0 | `no-known-findings` | fails (exit 2) | `partial`, no |
 

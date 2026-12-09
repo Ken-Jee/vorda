@@ -1,0 +1,21 @@
+name: tests without a permissions block
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: make test
+  lint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: make lint
+  sealed:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: echo done
+  call-build:
+    uses: ./.github/workflows/reusable.yml

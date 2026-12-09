@@ -4,16 +4,16 @@ resolver = "2"
 
 [package]
 name = "vorda"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2021"
-rust-version = "1.89"
+rust-version = "1.90"
 license = "MIT"
 description = "Local vulnerability mailbox for developers and agents"
 readme = "README.md"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+serde_json = { version = "1.0.157", features = ["arbitrary_precision", "preserve_order", "raw_value"] }
 sha2 = "0.10"
 minisign-verify = "0.3"
 rusqlite = { version = "0.41", features = ["bundled", "hooks", "fallible_uint"] }
@@ -40,7 +40,20 @@ serde_norway = "0.9"
 # serde_norway's own parser, walked first to bound what it buffers.
 unsafe-libyaml-norway = "0.2.15"
 md-5 = "0.10"
+# Terraform HCL parser; pinned because it keeps byte spans and bounds nesting depth.
+hcl-edit = "=0.10.0"
+memchr = "2"
 cvss = "2.2"
+node-semver = "2.2"
+pep440_rs = { version = "0.7.3", features = ["version-ranges"] }
+pep508_rs = "0.9.2"
+pubgrub = "0.3.0"
+tree-sitter = "0.25.10"
+tree-sitter-bash = "=0.25.1"
+tree-sitter-java = "=0.23.5"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 # Static musl release builds compile OpenSSL in instead of linking the system copy.
 [target.'cfg(target_env = "musl")'.dependencies]

@@ -1,0 +1,15 @@
+# ClusterRole for a deployment controller granting all verbs on pods and deployments
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: deploy-controller
+  labels:
+    app.kubernetes.io/name: deploy-controller
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["*"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["*"]

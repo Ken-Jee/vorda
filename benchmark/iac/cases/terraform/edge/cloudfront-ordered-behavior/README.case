@@ -1,0 +1,1 @@
+A CloudFront distribution with a custom certificate and several ordered cache behaviors with different viewer protocol policies.

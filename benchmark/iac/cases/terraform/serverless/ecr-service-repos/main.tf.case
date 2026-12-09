@@ -1,0 +1,31 @@
+provider "aws" {
+  region = "ap-northeast-1"
+}
+
+variable "services" {
+  type    = list(string)
+  default = ["checkout", "catalog"]
+}
+
+resource "aws_ecr_repository" "service" {
+  for_each = toset(var.services)
+
+  name                 = "shop/${each.key}"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = false
+  }
+
+  tags = {
+    Service = each.key
+  }
+}
+
+resource "aws_ecr_repository" "builder" {
+  name = "shop/builder"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}

@@ -1,0 +1,1 @@
+A CloudFront distribution in front of a custom origin, using the default cloudfront.net certificate.

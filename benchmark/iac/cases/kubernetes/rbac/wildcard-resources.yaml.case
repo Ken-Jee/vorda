@@ -1,0 +1,13 @@
+# Namespaced Role reading every resource in the core and apps groups
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: inventory-reader
+  namespace: inventory
+  labels:
+    app.kubernetes.io/name: inventory-reader
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: ["", "apps"]
+    resources: ["*"]
+    verbs: ["get"]

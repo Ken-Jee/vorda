@@ -1,0 +1,2 @@
+error: unrecognized scan argument: --online=true
+Run 'vorda scan --help' for usage.

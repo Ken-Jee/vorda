@@ -1,0 +1,30 @@
+# Memory limit without a CPU limit on the main container; init container has no resources block
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: thumbnailer
+  labels:
+    app: thumbnailer
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: thumbnailer
+  template:
+    metadata:
+      labels:
+        app: thumbnailer
+    spec:
+      initContainers:
+        - name: fetch-models
+          image: registry.example.com/media/model-fetch:1.0.3
+          args: ["--dest", "/models"]
+      containers:
+        - name: thumbnailer
+          image: registry.example.com/media/thumbnailer:2.5.0
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              memory: 512Mi

@@ -1,0 +1,54 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_kms_key" "msk" {
+  description         = "events MSK key"
+  enable_key_rotation = true
+}
+
+resource "aws_msk_cluster" "events" {
+  cluster_name           = "events"
+  kafka_version          = "3.6.0"
+  number_of_broker_nodes = 3
+
+  broker_node_group_info {
+    instance_type   = "kafka.m5.large"
+    client_subnets  = ["subnet-0aa1bb2cc3dd4ee5f", "subnet-0bb2cc3dd4ee5ff60", "subnet-0cc3dd4ee5ff60a71"]
+    security_groups = ["sg-0e1e2e3e4e5e6e7e8"]
+
+    storage_info {
+      ebs_storage_info {
+        volume_size = 500
+      }
+    }
+  }
+
+  encryption_info {
+    encryption_at_rest_kms_key_arn = aws_kms_key.msk.arn
+
+    encryption_in_transit {
+      client_broker = "TLS"
+      in_cluster    = true
+    }
+  }
+
+  client_authentication {
+    sasl {
+      iam = true
+    }
+  }
+}
+
+# Dev cluster uses the provider defaults for encryption.
+resource "aws_msk_cluster" "dev" {
+  cluster_name           = "events-dev"
+  kafka_version          = "3.6.0"
+  number_of_broker_nodes = 2
+
+  broker_node_group_info {
+    instance_type   = "kafka.t3.small"
+    client_subnets  = ["subnet-0aa1bb2cc3dd4ee5f", "subnet-0bb2cc3dd4ee5ff60"]
+    security_groups = ["sg-0e1e2e3e4e5e6e7e8"]
+  }
+}

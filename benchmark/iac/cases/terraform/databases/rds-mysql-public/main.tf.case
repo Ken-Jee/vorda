@@ -1,0 +1,36 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+resource "random_password" "db" {
+  length  = 24
+  special = false
+}
+
+# Reporting DB the BI vendor connects to directly.
+resource "aws_db_instance" "reporting" {
+  identifier        = "reporting-mysql"
+  engine            = "mysql"
+  engine_version    = "8.0"
+  instance_class    = "db.t3.medium"
+  allocated_storage = 50
+
+  username = "report"
+  password = random_password.db.result
+
+  publicly_accessible = true
+  skip_final_snapshot = true
+
+  tags = {
+    Team = "bi"
+  }
+}
+
+resource "aws_secretsmanager_secret" "db" {
+  name = "reporting-mysql-password"
+}
+
+resource "aws_secretsmanager_secret_version" "db" {
+  secret_id     = aws_secretsmanager_secret.db.id
+  secret_string = random_password.db.result
+}

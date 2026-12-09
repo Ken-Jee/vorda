@@ -1,0 +1,2 @@
+error: unrecognized scan argument: --rot=src
+Run 'vorda scan --help' for usage.

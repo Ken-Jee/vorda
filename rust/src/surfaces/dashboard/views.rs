@@ -270,7 +270,7 @@ pub fn last_scan(snapshot: &Value) -> String {
     }
     format!("<div class=\"nav-end\"><b>Last scan</b>{text}</div>")
 }
-pub(super) fn grouped(n: usize) -> String {
+pub(crate) fn grouped(n: usize) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -280,6 +280,25 @@ pub(super) fn grouped(n: usize) -> String {
         out.push(c);
     }
     out
+}
+/// The headline's urgency split, in the scan summary's words and order: `2 known exploited,
+/// 53 critical, 150 high, 107 medium, 14 low, 3 unrated`. Empty when nothing is counted.
+pub(super) fn severity_split(found: &[&Value]) -> String {
+    let total = |k: &str| -> usize {
+        found
+            .iter()
+            .filter(|i| i["type"] != "health")
+            .map(|i| number(&i["counts"], k) as usize)
+            .sum()
+    };
+    std::iter::once(("known_exploited", "known exploited"))
+        .chain(SEVERITIES.iter().map(|s| (*s, *s)))
+        .filter_map(|(key, word)| match total(key) {
+            0 => None,
+            n => Some(format!("{} {word}", grouped(n))),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 fn action_row(href: &str, signal: &str, title: &str, sub: &str, foot: &str) -> String {
     format!(
@@ -379,7 +398,7 @@ pub fn overview_screen(snapshot: &Value) -> String {
                     )
                 )
             ),
-        );
+        ) + &ai_review(snapshot);
     }
     let now = number(snapshot, "now");
     let found: Vec<_> = issues.iter().filter(|i| i["type"] != "health").collect();
@@ -390,22 +409,31 @@ pub fn overview_screen(snapshot: &Value) -> String {
     let title = match open {
         0 if unsure => "Scan coverage is incomplete".to_string(),
         0 => "Nothing needs attention".to_string(),
-        1 => "1 item needs attention".to_string(),
-        n => format!("{n} items need attention"),
+        1 => "1 finding needs attention".to_string(),
+        n => format!("{} findings need attention", grouped(n)),
     };
     let dev: usize = found
         .iter()
         .filter(|i| i["dev_only"] == true)
         .map(|i| open_count(i))
         .sum();
-    let sub = match dev {
-        0 => "Start with what matters. Everything else is available when you need it.".to_string(),
-        1 => {
-            "1 is likely dev only, based on lockfile flags or test and fixture folders.".to_string()
-        }
-        n => {
-            format!("{n} are likely dev only, based on lockfile flags or test and fixture folders.")
-        }
+    let dev = match dev {
+        0 => String::new(),
+        1 => " 1 is likely dev only, based on lockfile flags or test and fixture folders."
+            .to_string(),
+        n => format!(
+            " {}{} are likely dev only, based on lockfile flags or test and fixture folders.",
+            if n == open { "All " } else { "" },
+            grouped(n)
+        ),
+    };
+    let split = severity_split(&found);
+    let sub = if split.is_empty() && dev.is_empty() {
+        "Start with what matters. Everything else is available when you need it.".to_string()
+    } else if split.is_empty() {
+        dev.trim_start().to_string()
+    } else {
+        format!("{split}.{dev}")
     };
     let mut actions: String = found
         .iter()
@@ -627,6 +655,42 @@ pub fn overview_screen(snapshot: &Value) -> String {
             ),
             panel("Inbox", Some(("/inbox", "Open inbox")), &inbox),
         )
+        + &ai_review(snapshot)
+}
+
+/// The latest advisory AI code review findings, escaped and labelled apart from rule results.
+fn ai_review(snapshot: &Value) -> String {
+    let rows: Vec<String> = a(snapshot, "ai_review")
+        .iter()
+        .map(|r| {
+            let text = &r["untrusted_agent_text"];
+            let rationale: String = s(text, "rationale").chars().take(300).collect();
+            format!(
+                "<span class=\"m\">{}:{}</span> · {} · {} severity · {} confidence{} · by {}<br>{}<br><span class=\"m\">{}</span>",
+                e(s(r, "path")),
+                r["line"].as_u64().unwrap_or(0),
+                e(s(r, "cwe")),
+                e(s(r, "severity")),
+                e(s(r, "confidence")),
+                if r["stale"] == true { " · stale: the line changed" } else { "" },
+                e(s(r, "agent")),
+                e(s(text, "title")),
+                e(&rationale)
+            )
+        })
+        .collect();
+    if rows.is_empty() {
+        return String::new();
+    }
+    panel(
+        "AI review (advisory)",
+        None,
+        &format!(
+            "{}<br>{}",
+            rows.join("<br>"),
+            e(crate::surfaces::review::LABEL)
+        ),
+    )
 }
 const TABS: [(&str, &str); 4] = [
     ("all", "All findings"),
@@ -659,20 +723,31 @@ fn finding_detail(i: &Value) -> String {
     };
     let advisories = a(i, "advisories");
     if !advisories.is_empty() {
-        let mut lines: Vec<String> = advisories
+        let merged = merged_advisories(advisories);
+        let mut lines: Vec<String> = merged
             .iter()
             .take(8)
-            .map(|adv| {
+            .map(|(adv, packages)| {
                 let basis = s(adv, "basis");
                 let confidence = s(adv, "confidence");
                 format!(
-                    "<span class=\"m\">{}</span> · {}{}{}",
+                    "<span class=\"m\">{}</span> · {}{}{}{}{}",
                     e(s(adv, "id")),
+                    if adv["kev"] == true {
+                        "<span class=\"crit\">Known exploited</span> · "
+                    } else {
+                        ""
+                    },
                     capitalize(s(adv, "severity")),
                     if basis.is_empty() {
                         String::new()
                     } else {
                         format!(" ({})", e(basis))
+                    },
+                    if packages.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · {}", e(&packages.join(", ")))
                     },
                     if confidence.is_empty() {
                         String::new()
@@ -682,21 +757,61 @@ fn finding_detail(i: &Value) -> String {
                 )
             })
             .collect();
-        if advisories.len() > 8 {
-            lines.push(format!("and {} more", advisories.len() - 8));
+        if merged.len() > 8 {
+            lines.push(format!("and {} more", merged.len() - 8));
         }
         item("Advisory", lines.join("<br>"));
+        let triaged: Vec<String> = advisories
+            .iter()
+            .filter(|adv| adv["ai_triage"].is_object())
+            .take(8)
+            .map(|adv| {
+                let t = &adv["ai_triage"];
+                let rationale: String = s(&t["untrusted_agent_text"], "rationale")
+                    .chars()
+                    .take(300)
+                    .collect();
+                format!(
+                    "<span class=\"m\">{}</span> · {} · {} · {} confidence{}{} · by {}<br><span class=\"m\">{}</span>",
+                    e(s(adv, "id")),
+                    e(s(t, "verdict")),
+                    e(s(t, "reachability")),
+                    e(s(t, "confidence")),
+                    if t["stale"] == true { " · stale: the finding changed" } else { "" },
+                    if t["disagreement"] == true { " · agents disagree" } else { "" },
+                    e(s(t, "agent")),
+                    e(&rationale)
+                )
+            })
+            .collect();
+        if !triaged.is_empty() {
+            item(
+                "AI triage (advisory)",
+                format!(
+                    "{}<br>{}",
+                    triaged.join("<br>"),
+                    e(crate::surfaces::triage::LABEL)
+                ),
+            );
+        }
         let mut aliases: BTreeSet<&str> = advisories
             .iter()
             .flat_map(|adv| a(adv, "aliases").iter().filter_map(Value::as_str))
+            .chain(advisories.iter().map(|adv| s(adv, "id")))
             .collect();
-        for adv in advisories {
+        for (adv, _) in &merged {
             aliases.remove(s(adv, "id"));
         }
+        aliases.remove("");
         if !aliases.is_empty() {
+            // Folded: other databases' names for the advisories above, read only on demand.
             item(
                 "Also known as",
-                e(&aliases.into_iter().take(30).collect::<Vec<_>>().join(", ")),
+                format!(
+                    "<details class=\"aliases\"><summary>Show {}</summary>{}</details>",
+                    n(aliases.len(), "alias", "aliases"),
+                    e(&aliases.into_iter().collect::<Vec<_>>().join(", "))
+                ),
             );
         }
     }
@@ -807,13 +922,90 @@ fn finding_detail(i: &Value) -> String {
         icon("copy")
     )
 }
+/// Each advisory once. Records for one flaw (the same id on two packages, or a GHSA whose
+/// aliases name the CVE another record uses) merge into one line: the CVE number when one is
+/// known, its most urgent signals, and the packages it affects. Input order is kept (most
+/// urgent first).
+pub(super) fn merged_advisories(advisories: &[Value]) -> Vec<(Value, Vec<String>)> {
+    let names = |adv: &Value| -> Vec<String> {
+        std::iter::once(s(adv, "id"))
+            .chain(a(adv, "aliases").iter().filter_map(Value::as_str))
+            .filter(|id| !id.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let mut groups: Vec<(BTreeSet<String>, Vec<&Value>)> = vec![];
+    for adv in advisories {
+        let own: BTreeSet<String> = names(adv).into_iter().collect();
+        let mut hits: Vec<usize> = groups
+            .iter()
+            .enumerate()
+            .filter(|(_, (ids, _))| !own.is_empty() && !ids.is_disjoint(&own))
+            .map(|(n, _)| n)
+            .collect();
+        match hits.first().copied() {
+            None => groups.push((own, vec![adv])),
+            Some(first) => {
+                // A record can join two groups that were apart until now: fold them together.
+                for later in hits.drain(1..).rev() {
+                    let (ids, members) = groups.remove(later);
+                    groups[first].0.extend(ids);
+                    groups[first].1.extend(members);
+                }
+                groups[first].0.extend(own);
+                groups[first].1.push(adv);
+            }
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(ids, members)| {
+            let lead = members[0];
+            let cve = members
+                .iter()
+                .map(|m| s(m, "id"))
+                .find(|id| id.starts_with("CVE-"))
+                .or_else(|| {
+                    ids.iter()
+                        .map(String::as_str)
+                        .find(|id| id.starts_with("CVE-"))
+                });
+            let mut adv = lead.clone();
+            if let Some(cve) = cve {
+                adv["id"] = Value::from(cve);
+            }
+            adv["kev"] = Value::from(members.iter().any(|m| m["kev"] == true));
+            let worst = members
+                .iter()
+                .map(|m| s(m, "severity"))
+                .min_by_key(|v| SEVERITIES.iter().position(|s| s == v).unwrap_or(9))
+                .unwrap_or("unrated");
+            adv["severity"] = Value::from(worst);
+            let mut packages: Vec<String> = vec![];
+            for m in &members {
+                let p = s(m, "package").to_string();
+                if !p.is_empty() && !packages.contains(&p) {
+                    packages.push(p);
+                }
+            }
+            (adv, packages)
+        })
+        .collect()
+}
 fn finding_row(href: &str, i: &Value, selected: bool) -> String {
-    let ids: Vec<&str> = a(i, "advisories").iter().map(|adv| s(adv, "id")).collect();
+    // Packages and their fixes, most urgent first; advisory numbers are in the detail panel.
+    let packages = a(i, "package_risk");
     let mut desc = format!("{} · {}", s(i, "host"), s(i, "eyebrow"));
-    if !ids.is_empty() {
-        desc.push_str(&format!(" · {}", ids[..ids.len().min(3)].join(", ")));
-        if ids.len() > 3 {
-            desc.push_str(&format!(" and {} more", ids.len() - 3));
+    if !packages.is_empty() {
+        let shown: Vec<String> = packages.iter().take(2).map(package_line).collect();
+        desc = format!("{} · {}", shown.join("; "), s(i, "host"));
+        if packages.len() > 2 {
+            desc = format!(
+                "{}; and {} · {}",
+                shown.join("; "),
+                n(packages.len() - 2, "more package", "more packages"),
+                s(i, "host")
+            );
         }
     }
     let side = if i["kev"] == true {
@@ -1003,7 +1195,13 @@ pub(super) fn findings_screen(
     let head = head
         + &tabs([
             Some(sum(&found)),
-            Some(sum(&kev)),
+            // Known exploited findings themselves, as the headline counts them, not every
+            // finding in a group that has one.
+            Some(
+                kev.iter()
+                    .map(|i| number(&i["counts"], "known_exploited") as usize)
+                    .sum(),
+            ),
             Some(sum(&review)),
             Some(uncertain.len()),
         ]);

@@ -1,0 +1,28 @@
+# Bare ReplicaSet for a packet capture tool that adds every capability
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: packet-capture
+  labels:
+    app: packet-capture
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: packet-capture
+  template:
+    metadata:
+      labels:
+        app: packet-capture
+    spec:
+      containers:
+        - name: tcpdump
+          image: registry.example.com/net/tcpdump:4.99.5
+          args: ["-i", "any", "-w", "/captures/out.pcap"]
+          securityContext:
+            capabilities:
+              add: ["ALL"]
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi

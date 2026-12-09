@@ -1,0 +1,4 @@
+FROM debian:12.8
+RUN wget -qO- https://example.com/get.sh | bash
+RUN sh -c "$(curl -fsSL https://example.com/tools/install.sh)"
+USER nobody

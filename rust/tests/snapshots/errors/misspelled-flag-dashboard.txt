@@ -1,0 +1,2 @@
+error: unrecognized argument: --prot
+Run 'vorda dashboard --help' for usage.

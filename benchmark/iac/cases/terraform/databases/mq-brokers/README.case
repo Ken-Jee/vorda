@@ -1,0 +1,1 @@
+An ActiveMQ broker for order events and a RabbitMQ broker for field telemetry, both using a generated password.

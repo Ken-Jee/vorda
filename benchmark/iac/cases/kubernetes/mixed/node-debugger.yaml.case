@@ -1,0 +1,44 @@
+# Node troubleshooting DaemonSet that combines several host-level settings
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-debugger
+  namespace: kube-system
+  labels:
+    app: node-debugger
+spec:
+  selector:
+    matchLabels:
+      app: node-debugger
+  template:
+    metadata:
+      labels:
+        app: node-debugger
+    spec:
+      hostNetwork: true
+      hostPID: true
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: debugger
+          image: ubuntu
+          command: ["nsenter", "--target", "1", "--mount", "--", "sleep", "infinity"]
+          securityContext:
+            privileged: true
+            capabilities:
+              add: ["SYS_ADMIN", "SYS_PTRACE", "CAP_SYS_MODULE"]
+          env:
+            - name: METRICS_API_KEY
+              value: "@@GITHUB_TOKEN@@"
+          volumeMounts:
+            - name: host-root
+              mountPath: /host
+            - name: kubelet
+              mountPath: /var/lib/kubelet
+      volumes:
+        - name: host-root
+          hostPath:
+            path: /
+        - name: kubelet
+          hostPath:
+            path: /var/lib/kubelet

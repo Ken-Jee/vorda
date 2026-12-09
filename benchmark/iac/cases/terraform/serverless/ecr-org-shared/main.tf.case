@@ -1,0 +1,59 @@
+provider "aws" {
+  region = "eu-central-1"
+}
+
+resource "aws_ecr_repository" "base_images" {
+  name                 = "platform/base"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "KMS"
+  }
+}
+
+resource "aws_ecr_repository_policy" "base_images" {
+  repository = aws_ecr_repository.base_images.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "OrgPull"
+      Effect    = "Allow"
+      Principal = "*"
+      Action    = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+      Condition = {
+        StringEquals = { "aws:PrincipalOrgID" = "o-a1b2c3d4e5" }
+      }
+    }]
+  })
+}
+
+resource "aws_ecr_repository" "functions" {
+  name                 = "platform/functions"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+}
+
+resource "aws_ecr_repository_policy" "functions" {
+  repository = aws_ecr_repository.functions.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "LambdaPull"
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+      Action    = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"]
+      Condition = {
+        StringLike = { "aws:sourceArn" = "arn:aws:lambda:eu-central-1:111122223333:function:*" }
+      }
+    }]
+  })
+}

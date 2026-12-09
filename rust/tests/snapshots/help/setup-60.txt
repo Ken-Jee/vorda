@@ -1,0 +1,43 @@
+Usage: vorda setup [--offline-db | --online] [--watch |
+--no-watch]
+
+Set Vorda up in one go: choose offline or online advisories
+(saved in config.json), download the offline advisory
+database, optionally schedule scans of this machine, then
+scan it. Run it again anytime to change the saved choice.
+Bare vorda runs it the first time you use Vorda in a
+terminal.
+
+Options:
+  --offline-db    Use the local advisory database (the
+                  default): a 310 MB download that takes 25
+                  to 80 seconds; package names never leave
+                  this machine
+  --online        Send package names and versions to OSV.dev
+                  on each scan (for npm projects without a
+                  lockfile, also to registry.npmjs.org);
+                  also checks OS packages and other sources
+                  that need the network
+  --watch         Install hourly and daily scans of this
+                  machine without asking
+  --no-watch      Skip scheduled scans without asking
+
+In a terminal, setup asks for whatever the flags leave open:
+the mode (Enter picks offline) and scheduled scans (Enter
+skips them). Elsewhere it needs a mode flag and schedules
+scans only with --watch.
+
+Examples:
+  vorda setup              Answer two questions, then scan
+                           this machine
+  vorda setup --offline-db --no-watch
+                           Set up with no questions, such as
+                           in a script
+
+Exit codes: the first scan's (0 no known findings, 3
+vulnerable, 2 unknown); 2 if the database download fails or
+is incomplete (the choice stays saved, no scan runs); 64
+usage error, such as a missing mode flag outside a terminal
+(nothing is saved).
+Details:
+  https://github.com/Ken-Jee/vorda/blob/main/docs/cli.md#vorda-setup

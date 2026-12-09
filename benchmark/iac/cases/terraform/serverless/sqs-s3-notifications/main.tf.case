@@ -1,0 +1,47 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_s3_bucket" "landing" {
+  bucket = "example-landing-zone-111122223333"
+}
+
+resource "aws_sqs_queue" "landing_events" {
+  name                       = "landing-events"
+  visibility_timeout_seconds = 300
+}
+
+data "aws_iam_policy_document" "landing_events" {
+  statement {
+    sid     = "AllowS3Notifications"
+    actions = ["sqs:SendMessage"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["s3.amazonaws.com"]
+    }
+
+    resources = [aws_sqs_queue.landing_events.arn]
+
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = [aws_s3_bucket.landing.arn]
+    }
+  }
+}
+
+resource "aws_sqs_queue_policy" "landing_events" {
+  queue_url = aws_sqs_queue.landing_events.id
+  policy    = data.aws_iam_policy_document.landing_events.json
+}
+
+resource "aws_s3_bucket_notification" "landing" {
+  bucket = aws_s3_bucket.landing.id
+
+  queue {
+    queue_arn     = aws_sqs_queue.landing_events.arn
+    events        = ["s3:ObjectCreated:*"]
+    filter_suffix = ".csv"
+  }
+}

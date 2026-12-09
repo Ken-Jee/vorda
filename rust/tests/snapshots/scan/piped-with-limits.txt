@@ -1,0 +1,6 @@
+Vorda scan: unknown, 2 packages checked
+Advisories: local offline database (no network).
+The scan is incomplete, so this is not a clean result. Read the errors below.
+1 error:
+  inventory: /repo/requirements.txt: Coverage: offline scans do not resolve transitive Python dependencies
+Full result: vorda scan --json

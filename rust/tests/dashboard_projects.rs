@@ -807,7 +807,7 @@ fn scanning_two_projects_then_empty_keeps_all_projects_and_sums_findings() {
         }
         let (_, home, findings) = pages(&state);
         assert!(home.contains("alpha") && home.contains("beta"), "{home}");
-        assert!(home.contains("2 items need attention"), "{home}");
+        assert!(home.contains("2 findings need attention"), "{home}");
         assert!(!home.contains("No scans yet") && !home.contains("Nothing needs attention"));
         assert!(
             findings.contains("ALPHA-ADV") && findings.contains("BETA-ADV"),
@@ -873,7 +873,7 @@ fn urgent_and_unknown_both_stay_in_the_headline() {
     finding(t.path(), &root, &s["scan_scope"], "URGENT-ADV");
     let (_, home, _) = pages(t.path());
     assert!(home.contains("Can&#x27;t confirm"));
-    assert!(home.contains("1 item needs attention"), "{home}");
+    assert!(home.contains("1 finding needs attention"), "{home}");
 }
 
 #[test]
@@ -893,7 +893,7 @@ fn agent_text_observations_count_as_open_on_both_pages() {
         )
         .unwrap();
     let (_, home, findings) = pages(t.path());
-    assert!(home.contains("1 item needs attention"), "{home}");
+    assert!(home.contains("1 finding needs attention"), "{home}");
     assert!(
         findings.contains("All findings<span class=\"n\">1</span>"),
         "{findings}"

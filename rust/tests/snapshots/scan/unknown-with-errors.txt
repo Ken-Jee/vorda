@@ -1,0 +1,6 @@
+Vorda scan: unknown, 2 packages checked
+Advisories: local offline database (no network).
+Not a clean result (exit 2): some files or lookups could not be checked (listed below).
+Errors (1):
+  epss: scores are older than 72 hours; run vorda db update
+Full result as JSON: vorda scan 'web app' --json

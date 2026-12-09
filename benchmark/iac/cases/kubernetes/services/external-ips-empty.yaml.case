@@ -1,0 +1,13 @@
+# ClusterIP Service with an empty externalIPs list
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: edge
+spec:
+  type: ClusterIP
+  selector: {app: api}
+  externalIPs: []
+  ports:
+    - port: 80
+      targetPort: 8080

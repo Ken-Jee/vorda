@@ -1,0 +1,12 @@
+# ClusterRole for an API gateway acting on behalf of users and groups
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: gateway-impersonator
+  labels:
+    app.kubernetes.io/name: gateway-impersonator
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: [""]
+    resources: ["users", "groups", "serviceaccounts"]
+    verbs: ["impersonate"]

@@ -1,0 +1,14 @@
+name: setup
+description: composite setup
+runs:
+  using: composite
+  steps:
+    - if: |
+        ${{ runner.os == 'Linux' }}
+      run: echo linux
+      shell: bash
+    - if: runner.os == 'Windows'
+      run: echo windows
+      shell: bash
+    - run: echo ${{ runner.os == 'macOS' && '' || 'not-mac' }}
+      shell: bash

@@ -1,0 +1,37 @@
+provider "aws" {
+  region = "eu-west-1"
+
+  default_tags {
+    tags = {
+      Project = "partner-uploads"
+      Owner   = "integrations"
+    }
+  }
+}
+
+resource "aws_s3_bucket" "uploads" {
+  bucket = "acme-partner-uploads"
+}
+
+# Partners drop files here without credentials (legacy integration).
+resource "aws_s3_bucket_ownership_controls" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+
+  rule {
+    object_ownership = "ObjectWriter"
+  }
+}
+
+resource "aws_s3_bucket_acl" "uploads" {
+  depends_on = [aws_s3_bucket_ownership_controls.uploads]
+
+  bucket = aws_s3_bucket.uploads.id
+  acl    = "public-read-write"
+}
+
+resource "aws_s3_bucket_versioning" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}

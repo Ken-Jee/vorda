@@ -1,0 +1,5 @@
+name: docker-image-action
+description: a Docker action that runs a published image
+runs:
+  using: docker
+  image: docker://ghcr.io/octo-org/scanner:2

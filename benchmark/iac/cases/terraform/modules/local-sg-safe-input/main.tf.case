@@ -1,0 +1,19 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+module "jump_sg" {
+  source = "./modules/admin-sg"
+
+  name         = "jump"
+  vpc_id       = "vpc-0123456789abcdef0"
+  allowed_cidr = "10.40.0.0/16"
+}
+
+# Defaults only.
+module "ops_sg" {
+  source = "./modules/admin-sg"
+
+  name   = "ops"
+  vpc_id = "vpc-0123456789abcdef0"
+}

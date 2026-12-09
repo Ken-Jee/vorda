@@ -1,0 +1,1 @@
+An Aurora PostgreSQL cluster with a writer and an analytics instance, plus a staging cluster restored from a snapshot.

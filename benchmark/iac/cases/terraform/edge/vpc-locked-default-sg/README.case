@@ -1,0 +1,1 @@
+A VPC with an adopted default security group, a flow log to CloudWatch Logs and its IAM role.

@@ -13,11 +13,25 @@ sandbox_mask_args() {
     if [[ -d $dir ]]; then printf '%s\n' --tmpfs "$dir"; fi
   done
 }
+# Hosting and source-control credentials never reach source jobs.
+sandbox_credential_vars=(GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+  GITLAB_TOKEN SSH_AUTH_SOCK SSH_ASKPASS GIT_ASKPASS)
+# Print the env arguments that unset each credential variable (plus any *_API_KEY variable).
+sandbox_scrub_args() {
+  local var
+  for var in "${sandbox_credential_vars[@]}"; do printf '%s\n' -u "$var"; done
+  while IFS= read -r var; do
+    case "$var" in
+      *_API_KEY) printf '%s\n' -u "$var" ;;
+    esac
+  done < <(compgen -e)
+}
 # Run a command in the sandbox; the arguments are the command to run.
 sandbox_bwrap() {
-  local masks
+  local masks scrub
   mapfile -t masks < <(sandbox_mask_args "${sandbox_masked_dirs[@]}")
-  timeout --kill-after=10 900 setpriv --inh-caps=-all --ambient-caps=-all bwrap --bind / / --dev /dev "${masks[@]}" -- "$@"
+  mapfile -t scrub < <(sandbox_scrub_args)
+  timeout --kill-after=10 900 setpriv --inh-caps=-all --ambient-caps=-all bwrap --bind / / --dev /dev "${masks[@]}" -- env "${scrub[@]}" "$@"
 }
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 : "${VORDA_CI_ROOT:?set a dedicated persistent directory}"

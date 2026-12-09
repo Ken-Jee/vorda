@@ -1,0 +1,28 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_db_snapshot" "golden" {
+  db_instance_identifier = "catalog-db"
+  db_snapshot_identifier = "catalog-golden-2026-11"
+
+  # Shared so the training sandbox account can restore it.
+  shared_accounts = ["444455556666"]
+
+  tags = {
+    Purpose = "golden-copy"
+  }
+}
+
+resource "aws_db_snapshot" "sample_data" {
+  db_instance_identifier = "catalog-db"
+  db_snapshot_identifier = "catalog-sample-data"
+
+  # Sample dataset for the open-source demo.
+  shared_accounts = ["all"]
+}
+
+resource "aws_db_snapshot" "pre_upgrade" {
+  db_instance_identifier = "catalog-db"
+  db_snapshot_identifier = "catalog-pre-upgrade"
+}

@@ -68,7 +68,7 @@ pub trait FeedSource {
     fn cache_root(&self) -> Option<&Path> {
         None
     }
-    /// True for the offline advisory database: EPSS is not looked up.
+    /// True for the offline advisory database.
     fn local_db(&self) -> bool {
         false
     }
@@ -487,7 +487,31 @@ pub fn merge_aliases(records: &[Value]) -> Vec<(BTreeSet<String>, Vec<Value>)> {
     groups
 }
 
+/// True when OSV.dev's version query matched `record` to this package only through a range
+/// GitHub ends below the version (`versions::evaluate`): every entry for the package clears
+/// the version, and one of them by GitHub's end. Anything less keeps OSV's match.
+fn github_cleared(p: &Package, record: &Value) -> bool {
+    let entries: Vec<&Value> = array(&record["affected"])
+        .iter()
+        .filter(|a| {
+            a["package"]["ecosystem"] == p.ecosystem
+                && osv_name(&p.ecosystem, string(&a["package"], "name"))
+                    == osv_name(&p.ecosystem, source_name(p))
+        })
+        .collect();
+    let id = string(record, "id");
+    let version = source_version(p);
+    entries
+        .iter()
+        .any(|a| super::versions::cleared_by_github_end(&p.ecosystem, version, id, a))
+        && entries.iter().all(|a| {
+            super::versions::evaluate(&p.ecosystem, version, id, a)
+                == super::versions::Verdict::NotAffected
+        })
+}
+
 pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> {
+    super::osvdb::forget_package_indexes();
     fetch.select_packages(packages);
     let (mut findings, mut errors, mut sources, mut covered) = (
         Vec::<Value>::new(),
@@ -755,6 +779,7 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         let rs: Vec<_> = vulns
             .iter()
             .filter_map(|v| records.get(string(v, "id")))
+            .filter(|r| !github_cleared(p, r))
             .cloned()
             .collect();
         for (aliases, rs) in merge_aliases(&rs) {
@@ -848,6 +873,11 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
             }
         }
     }
+    super::inventory::npm::node_target::filter_findings(
+        &mut findings,
+        &mut covered,
+        &mut not_assessed,
+    );
     vendor(
         packages,
         fetch,
@@ -973,9 +1003,6 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
     if fetch.local_db() {
         result["advisory_source"] = json!("offline-db");
         result["warnings"] = json!(warnings);
-        result["not_checked"] = json!([
-            "EPSS scores are not looked up with the offline database; each finding's epss is null"
-        ]);
     }
     Ok(record(result))
 }
@@ -986,10 +1013,6 @@ fn epss(
     errors: &mut Vec<Value>,
 ) -> BTreeMap<String, f64> {
     let mut out = BTreeMap::new();
-    // Offline, EPSS is not looked up: every finding's epss stays null (not checked).
-    if fetch.local_db() {
-        return out;
-    }
     let cves: Vec<_> = cves.iter().cloned().collect();
     let urls: Vec<_> = cves
         .chunks(100)

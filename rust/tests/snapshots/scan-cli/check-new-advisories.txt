@@ -1,0 +1,12 @@
+exit: 3
+--- stdout
+New advisories: 1 changed in the offline database, matched against the inventory saved 0 hours ago (5 packages).
+Vorda check: vulnerable, 1 package checked
+The listed findings are real (exit 3), but some files or entries failed or were not checked (listed below); more findings may exist in what was not checked.
+1 finding in 1 package (1 unrated):
+  [unrated] fresh 1.0.0 (O'Brien app/package-lock.json): 1 advisory; fixed in 1.0.1
+1 error:
+  advisory-update:Go: cannot read mirror/Go/modified_id.csv: No such file or directory (os error 2)
+Findings saved locally: vorda dashboard (browser) or vorda mail list --reader NAME (JSON for scripts/AI agents; any label like claude, tracks what each read).
+Full result: vorda check --json
+--- stderr

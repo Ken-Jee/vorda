@@ -1,0 +1,16 @@
+Vorda scan: no-known-findings, 4 of 1,976 packages checked
+Machine scan: OS packages, tools, browsers and projects under /home/user. To
+    scan one project, run vorda scan PATH.
+Advisories: local offline database (no network).
+Not assessed (1,972 packages): Ubuntu:24.04:LTS (1,970), Bitnami (2). --online
+    checks ecosystems the offline database does not cover.
+No known vulnerabilities in the 4 packages checked.
+Not assessed, by design (8):
+  cft and 3 others: needs the network; --online checks it
+  Bitnami and Ubuntu:24.04:LTS: no offline advisory data; --online checks these
+  chromium: no trusted version evidence (1 package)
+  ... and 1 more (--json lists them all)
+Experimental: os-packages on Ubuntu: OSV-decided findings miss Canonical's
+    not-affected or won't-fix status, causing false alarms; kernel-header
+    packages (linux-libc-dev) add many findings.
+Full result as JSON: vorda scan 'web app' --json

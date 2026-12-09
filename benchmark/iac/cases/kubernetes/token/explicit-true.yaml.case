@@ -1,0 +1,28 @@
+# Operator Deployment that needs the API and sets automountServiceAccountToken: true
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backup-operator
+  namespace: backup-system
+  labels:
+    app: backup-operator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: backup-operator
+  template:
+    metadata:
+      labels:
+        app: backup-operator
+    spec:
+      serviceAccountName: backup-operator
+      automountServiceAccountToken: true
+      containers:
+        - name: operator
+          image: registry.example.com/ops/backup-operator:0.15.0
+          args: ["--leader-elect"]
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi

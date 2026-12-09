@@ -1,0 +1,20 @@
+name: label pull requests
+on: pull_request_target
+permissions:
+  contents: read
+cache-mode: write
+jobs:
+  inherits:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "labelling"
+  reads:
+    runs-on: ubuntu-latest
+    cache-mode: read
+    steps:
+      - run: echo "reading"
+  saves:
+    runs-on: ubuntu-latest
+    cache-mode: write-only
+    steps:
+      - run: echo "saving"

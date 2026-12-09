@@ -1,0 +1,1334 @@
+$ vorda ["scna"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: scna\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hoo"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: hoo\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["-v"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: -v\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["--versin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --versin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "scna"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: scna\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "updat"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: updat\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "scan", "db"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"help takes at most one command name\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "extra"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "statue"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"statue\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "update", "--delt"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db argument: --delt\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "status", "--delta"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db argument: --delta\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "update", "--offline"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "lst"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized mail action \\\"lst\\\"; use list, read, ack or snooze\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "read", "--reader", "me", "--limt", "5"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized mail argument: --limt\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "list", "--reader", "me", "--frobnicate", "1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized mail argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "servee"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: servee\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "serve", "--prot", "8080"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --prot\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "serve", "--device", "x"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized serve argument: --device\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--db", "x", "serve", "--consent"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"flag not allowed for this action\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "instal"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized watch action\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "install", "--new-advisories"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --new-advisories\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "install", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "aply"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized repair action\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "agent"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized snippet kind\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "watch", "extra"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "claude-code", "extra"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--token=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"flag takes no value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--rot=src"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --rot=src\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--root=src"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --root=src\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--online=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --online=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--webhook", "ftp://x"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--webhook needs an http:// or https:// URL with a host\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "/vorda-no-such-folder"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"/vorda-no-such-folder: no such folder or file; nothing was scanned or saved\",\"status\":\"unknown\"}\n"
+
+$ vorda ["scan", "/vorda-no-such-\nfolder\u{1b}[2J"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"/vorda-no-such-\\nfolder\\u001b[2J: no such folder or file; nothing was scanned or saved\",\"status\":\"unknown\"}\n"
+
+$ vorda ["inventory", "src"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: src (to scan it, pass --root src)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "--json"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: --json\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "--from"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--from requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "--checksum"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --checksum\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--baselin=ghp_x"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --baselin=ghp_x\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--machine"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --machine\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--online", "--offline-db"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--offline-db cannot be combined with an earlier choice\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--version", "../x"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid --version value: ../x\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized scan argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["scan", "extra1", "extra2", "extra3"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"extra1: no such folder or file; nothing was scanned or saved\",\"status\":\"unknown\"}\n"
+
+$ vorda ["check", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized check argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized check argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized check argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized check argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized check argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["check", "extra1", "extra2", "extra3"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"extra1: no such folder or file; nothing was scanned or saved\",\"status\":\"unknown\"}\n"
+
+$ vorda ["inventory", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["inventory", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized inventory argument: extra1 (to scan it, pass --root extra1)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"--frobnicate\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"--frobnicate=1\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"--jsn\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"--offline=true\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"--onlin\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"--root\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["db", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized db action \\\"extra1\\\"; use update or status (see vorda db --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized agentbom argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized agentbom argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized agentbom argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized agentbom argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized agentbom argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["agentbom", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized agentbom argument: extra1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized secrets argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["secrets", "extra1", "extra2", "extra3"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"extra1: file or folder not found; nothing was scanned\",\"status\":\"unknown\"}\n"
+
+$ vorda ["workflows", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized workflows argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["workflows", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized workflows argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["workflows", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized workflows argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["workflows", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized workflows argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["workflows", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized workflows argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["workflows", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized workflows argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["workflows", "extra1", "extra2", "extra3"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"extra1: file or folder not found; nothing was checked\",\"status\":\"unknown\"}\n"
+
+$ vorda ["iac", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized iac argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["iac", "extra1", "extra2", "extra3"]
+exit Some(2)
+stdout ""
+stderr "{\"error\":\"extra1: file or folder not found; nothing was checked\",\"status\":\"unknown\"}\n"
+
+$ vorda ["mail", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized mail action \\\"extra1\\\"; use list, read, ack or snooze\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["dashboard", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mcp", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["setup", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized setup argument: extra1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["connect", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hook", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--root requires a value\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["fix", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mode", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["link", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized linking argument: extra1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --offline\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["update", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized update argument: extra1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["verify-self", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized verify-self argument: extra1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["licenses", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"licenses takes no arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["version", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: version\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized command: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["help", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"help takes at most one command name\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: --frobnicate\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: --frobnicate=1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: --jsn\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: --offline=true\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: --onlin\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: --root\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["render-manifests", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"unrecognized manifest argument: extra1\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "--frobnicate"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "--frobnicate=1"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "--jsn"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "--offline=true"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "--onlin"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "--root"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["capture-export", "extra1", "extra2", "extra3"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"invalid arguments for capture command (see vorda capture --help)\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["watch"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["can"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snippet"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"missing or extra positional arguments\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["mail"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"mail action is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["repair-mcp"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--config is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["hub-mcp"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"--hub is required\",\"status\":\"usage_error\"}\n"
+
+$ vorda ["snapshot-read"]
+exit Some(64)
+stdout ""
+stderr "{\"error\":\"snapshot-read takes exactly SNAPSHOT.json GRANT.json QUERY.json AS_OF (see vorda snapshot-read --help)\",\"status\":\"usage_error\"}\n"

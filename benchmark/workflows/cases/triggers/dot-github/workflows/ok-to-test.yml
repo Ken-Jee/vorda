@@ -1,0 +1,28 @@
+name: ok to test
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.event.issue.pull_request && contains(github.event.comment.body, '/ok-to-test')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+      - run: make test
+  rerun:
+    runs-on: ubuntu-latest
+    steps:
+      - name: fetch the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gh pr checkout used to run here
+          gh pr checkout ${{ github.event.issue.number }}
+
+          git fetch origin pull/${{ github.event.issue.number }}/head:pr-head
+          git log --oneline -3
+          make test

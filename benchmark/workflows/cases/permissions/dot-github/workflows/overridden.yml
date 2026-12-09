@@ -1,0 +1,15 @@
+name: every job sets its own
+on: push
+permissions: write-all
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: make
+  b:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: make check

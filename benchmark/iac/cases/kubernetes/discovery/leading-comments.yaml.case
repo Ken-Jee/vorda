@@ -1,0 +1,15 @@
+# Managed by the platform team.
+# Changes go through the infra repo review.
+# Owner: platform@example.com
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: debug-shell
+  labels:
+    app: debug-shell
+spec:
+  containers:
+    - name: shell
+      image: busybox:1.37
+      command: ["sleep", "3600"]

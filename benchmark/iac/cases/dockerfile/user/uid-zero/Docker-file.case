@@ -1,0 +1,4 @@
+FROM alpine:3.21
+RUN adduser -D worker
+USER 0:0
+ENTRYPOINT ["/usr/bin/env"]

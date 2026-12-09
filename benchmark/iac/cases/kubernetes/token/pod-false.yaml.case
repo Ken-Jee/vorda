@@ -1,0 +1,21 @@
+# Worker CronJob that turns off service account token mounting in its pod spec
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cleanup
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          containers:
+            - name: cleanup
+              image: registry.example.com/ops/cleanup:1.0.2
+              args: ["--older-than", "72h"]
+              resources:
+                limits:
+                  cpu: 100m
+                  memory: 64Mi

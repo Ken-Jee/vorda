@@ -1,0 +1,34 @@
+# Storage node agent DaemonSet whose driver container runs privileged
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: csi-node
+  namespace: kube-system
+  labels:
+    app: csi-node
+spec:
+  selector:
+    matchLabels:
+      app: csi-node
+  template:
+    metadata:
+      labels:
+        app: csi-node
+    spec:
+      serviceAccountName: csi-node
+      containers:
+        - name: driver
+          image: registry.example.com/storage/csi-driver:1.12.0
+          args: ["--endpoint=unix:///csi/csi.sock"]
+          securityContext:
+            privileged: true
+          resources:
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          volumeMounts:
+            - name: socket-dir
+              mountPath: /csi
+      volumes:
+        - name: socket-dir
+          emptyDir: {}

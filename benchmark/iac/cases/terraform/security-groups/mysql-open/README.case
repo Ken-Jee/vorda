@@ -1,0 +1,1 @@
+Security groups for a reporting stack: a MySQL group with an inline rule and a Redis group with a rule resource.

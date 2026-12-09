@@ -16,7 +16,7 @@ use std::{
 
 const LIMIT: usize = 4 * 1024 * 1024;
 /// Most package records one authority may currently hold across all of its selected lockfiles.
-/// Over it the capture is refused as a whole, never truncated (docs/native-capture.md). The hub
+/// Over it the capture is refused as a whole, never truncated. The hub
 /// admits as many records in one assessment and holds as many current ones per authority.
 pub const PACKAGE_LIMIT: usize = 1500;
 /// Most inputs one capture selects; the hub admits as many in one assessment.
@@ -153,9 +153,10 @@ const JSON_LOCKS: [&str; 4] = [
     "composer.lock",
     "packages.lock.json",
 ];
-/// Whether `name` is a lockfile the scanner reads and capture can take (not the binary `bun.lockb`).
+/// Whether `name` is a lockfile the scanner reads and capture can take: not the binary
+/// `bun.lockb`, and not `pom.xml`, which never lists the transitive dependencies.
 fn lockfile_name(name: &str) -> bool {
-    name != "bun.lockb" && inventory::supported(name)
+    !["bun.lockb", "pom.xml"].contains(&name) && inventory::supported(name)
 }
 /// The distinct packages the scanner's own reader finds in one lockfile, sorted. Repeated keys in a
 /// JSON lockfile are refused first: the scanner would silently keep the last one.

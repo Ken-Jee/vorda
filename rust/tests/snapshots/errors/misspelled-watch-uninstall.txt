@@ -1,0 +1,2 @@
+error: unrecognized watch action
+Run 'vorda watch --help' for usage.

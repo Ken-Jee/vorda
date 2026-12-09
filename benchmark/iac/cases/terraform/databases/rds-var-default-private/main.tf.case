@@ -1,0 +1,20 @@
+provider "aws" {
+  region = var.region
+}
+
+resource "aws_db_instance" "this" {
+  identifier        = var.identifier
+  engine            = "postgres"
+  engine_version    = "15.7"
+  instance_class    = var.instance_class
+  allocated_storage = 20
+
+  username                    = "app"
+  manage_master_user_password = true
+
+  publicly_accessible = var.public
+  storage_encrypted   = var.encrypted
+
+  skip_final_snapshot = true
+  tags                = var.tags
+}

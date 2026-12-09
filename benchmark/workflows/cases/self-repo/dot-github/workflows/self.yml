@@ -1,0 +1,14 @@
+name: self-repository references
+on: push
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: $/.github/actions/setup
+      - uses: ./.github/actions/setup
+      - uses: some-org/setup@v2
+  shared:
+    uses: $/.github/workflows/shared.yml

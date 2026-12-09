@@ -1,0 +1,41 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# "Everything except IAM and Organizations" for the sandbox account admins
+data "aws_iam_policy_document" "sandbox_admin" {
+  statement {
+    sid         = "AllButIdentity"
+    effect      = "Allow"
+    not_actions = ["iam:*", "organizations:*", "account:*"]
+    resources   = ["*"]
+  }
+}
+
+resource "aws_iam_policy" "sandbox_admin" {
+  name   = "sandbox-admin"
+  policy = data.aws_iam_policy_document.sandbox_admin.json
+}
+
+# Region guard: deny everything outside two regions, except global services
+data "aws_iam_policy_document" "region_guard" {
+  statement {
+    sid         = "DenyOtherRegions"
+    effect      = "Deny"
+    not_actions = ["iam:*", "sts:*", "cloudfront:*", "route53:*", "support:*"]
+    resources   = ["*"]
+    condition {
+      test     = "StringNotEquals"
+      variable = "aws:RequestedRegion"
+      values   = ["us-east-1", "us-west-2"]
+    }
+  }
+}
+
+resource "aws_iam_policy" "region_guard" {
+  name   = "region-guard"
+  policy = data.aws_iam_policy_document.region_guard.json
+  tags = {
+    control = "guardrail"
+  }
+}

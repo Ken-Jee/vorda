@@ -1,0 +1,16 @@
+name: preview
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save the title through env
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: echo "PREVIEW_TITLE=$TITLE" >> "$GITHUB_ENV"
+      - name: Print the saved title
+        run: echo "Preview for ${{ env.PREVIEW_TITLE }}"
+      - name: Print it safely
+        run: echo "Preview for $PREVIEW_TITLE"

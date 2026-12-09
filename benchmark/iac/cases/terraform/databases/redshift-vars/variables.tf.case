@@ -1,0 +1,10 @@
+variable "public" {
+  description = "Expose the events warehouse publicly"
+  type        = bool
+  default     = false
+}
+
+variable "redshift_encrypted" {
+  type    = bool
+  default = true
+}

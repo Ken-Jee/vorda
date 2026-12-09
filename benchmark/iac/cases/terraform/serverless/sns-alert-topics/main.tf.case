@@ -1,0 +1,49 @@
+provider "aws" {
+  region = "eu-west-2"
+}
+
+# Alarm topic used by CloudWatch alarms in member accounts.
+resource "aws_sns_topic" "alarms" {
+  name = "ops-alarms"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "CrossAccountAlarms"
+      Effect    = "Allow"
+      Principal = { AWS = "*" }
+      Action    = "SNS:Publish"
+      Resource  = "arn:aws:sns:eu-west-2:111122223333:ops-alarms"
+    }]
+  })
+
+  tags = {
+    Team = "sre"
+  }
+}
+
+resource "aws_sns_topic" "deploys" {
+  name              = "deploy-notifications"
+  kms_master_key_id = "arn:aws:kms:eu-west-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"
+}
+
+resource "aws_sns_topic_policy" "deploys" {
+  arn = aws_sns_topic.deploys.arn
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid       = "EventBridgePublish"
+      Effect    = "Allow"
+      Principal = { Service = "events.amazonaws.com" }
+      Action    = "sns:Publish"
+      Resource  = aws_sns_topic.deploys.arn
+    }]
+  })
+}
+
+resource "aws_sns_topic_subscription" "pager" {
+  topic_arn = aws_sns_topic.alarms.arn
+  protocol  = "https"
+  endpoint  = "https://events.pager.example.com/integration/abc123/enqueue"
+}

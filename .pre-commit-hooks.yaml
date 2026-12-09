@@ -1,0 +1,9 @@
+- id: vorda-secrets
+  name: Scan staged files with vorda secrets
+  description: Run vorda secrets --staged to scan staged files for leaked tokens and keys without printing them (needs vorda on PATH).
+  entry: vorda secrets --staged
+  language: system
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit]
+  minimum_pre_commit_version: "3.2.0"

@@ -1,0 +1,153 @@
+exit: 1
+--- stdout
+vorda: vulnerable, 7 findings
+--- stderr
+--- action.sarif
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "vorda",
+          "rules": [
+            {
+              "id": "CVE-2017-0928"
+            },
+            {
+              "id": "CVE-2017-0931"
+            },
+            {
+              "id": "CVE-2025-31135"
+            },
+            {
+              "id": "CVE-2026-115578"
+            },
+            {
+              "id": "GHSA-test-0001"
+            },
+            {
+              "id": "GHSA-test-000a"
+            },
+            {
+              "id": "GHSA-test-000b"
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CVE-2026-115578",
+          "message": {
+            "text": "github.com/phires/go-guerrilla v1.6.0: CVE-2026-115578"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/go.mod"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "GHSA-test-0001",
+          "message": {
+            "text": "example 1.2.3: GHSA-test-0001"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/package-lock.json"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "CVE-2017-0928",
+          "message": {
+            "text": "html-janitor 0.0.1: CVE-2017-0928"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/package-lock.json"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "CVE-2025-31135",
+          "message": {
+            "text": "github.com/phires/go-guerrilla v1.6.0: CVE-2025-31135"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/go.mod"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "GHSA-test-000a",
+          "message": {
+            "text": "listed 1.0.0: GHSA-test-000a"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/package-lock.json"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "GHSA-test-000b",
+          "message": {
+            "text": "listed 1.0.0: GHSA-test-000b"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/package-lock.json"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "ruleId": "CVE-2017-0931",
+          "message": {
+            "text": "html-janitor 0.0.1: CVE-2017-0931"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "file://<TMP>/O'Brien%20app/package-lock.json"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+--- action-output.txt
+status=vulnerable
+findings=7
+coverage=complete
+not-assessed=0

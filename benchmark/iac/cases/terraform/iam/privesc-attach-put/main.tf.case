@@ -1,0 +1,60 @@
+provider "aws" {
+  region = "ca-central-1"
+}
+
+# Permissions for the "role factory" Lambda that wires up roles for new services
+data "aws_iam_policy_document" "role_factory" {
+  statement {
+    sid = "WireRoles"
+    actions = [
+      "iam:CreateRole",
+      "iam:AttachRolePolicy",
+      "iam:PutRolePolicy",
+      "iam:UpdateAssumeRolePolicy",
+      "iam:TagRole",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role" "role_factory" {
+  name = "role-factory"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  inline_policy {
+    name   = "role-factory"
+    policy = data.aws_iam_policy_document.role_factory.json
+  }
+}
+
+# Rotation job updates the trust policy of one role
+resource "aws_iam_role" "rotator" {
+  name = "trust-rotator"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  inline_policy {
+    name = "rotate-one-trust"
+    policy = jsonencode({
+      Version = "2012-10-17"
+      Statement = [{
+        Effect   = "Allow"
+        Action   = ["iam:UpdateAssumeRolePolicy", "iam:GetRole"]
+        Resource = "arn:aws:iam::111122223333:role/partner-integration"
+      }]
+    })
+  }
+}

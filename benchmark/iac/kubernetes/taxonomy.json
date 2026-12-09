@@ -1,0 +1,153 @@
+{
+  "schema": "vorda-iac-taxonomy/v1",
+  "format": "kubernetes",
+  "set": "kube",
+  "about": "Neutral risk facts for Kubernetes manifests, fixed before labelling and written from the Kubernetes Pod Security Standards (baseline and restricted profiles) and the CIS Kubernetes Benchmark section 5 (policies). The labeller saw only this file and the case files. Each fact names a risk, not a tool rule. A workload is a Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet, ReplicationController, Job, CronJob or PodTemplate (also as an item of a List); its containers are containers, initContainers and ephemeralContainers. Container securityContext settings override the pod's securityContext for the same field. Strength tiers: must-report (a reviewer would want every scanner to flag it), debatable (reasonable people disagree, or it depends on context the file does not show), hygiene (a good-practice gap with little direct risk). granularity says how a finding is matched to a label: object (any finding whose line span meets the YAML document, between --- lines, that holds the label's line; label on the line of the object's kind:), file (any finding in the file). One label per object and family: an object with two containers that both run as root gets one run-as-root label. K2 (2026-11-27) added the families from rbac-wildcard on, written the same way from the CIS Kubernetes Benchmark section 5.1 and 5.3, the Kubernetes RBAC good practices page, the Pod Security Standards baseline and the named CVEs, before any K2 case was labelled.",
+  "families": {
+    "discovery": {
+      "granularity": "file",
+      "source": "kubectl apply -f DIR reads .yaml, .yml and .json files",
+      "fact": "The file is a Kubernetes manifest a scanner should read: a .yaml, .yml or .json file whose first object has apiVersion and kind. Label line 0. Not manifests: kustomization.yaml, Helm chart templates holding {{ }} under a chart's templates/ folder (they must be rendered first), and YAML files with no apiVersion and kind. Rendered Helm or Kustomize output is a plain manifest."
+    },
+    "privileged-container": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: privileged containers; CIS 5.2.2",
+      "fact": "A container sets securityContext.privileged: true, giving it nearly all host access."
+    },
+    "host-namespaces": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: host namespaces; CIS 5.2.3-5.2.5",
+      "fact": "The pod sets hostNetwork, hostPID or hostIPC to true and shares that host namespace."
+    },
+    "host-path-volume": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: hostPath volumes; CIS 5.2.12",
+      "fact": "The pod mounts a hostPath volume. Paths such as /, /etc, /proc, /root, /var/run, /var/run/docker.sock, containerd or CRI sockets and /var/lib/kubelet give host or cluster control; other paths still expose host files."
+    },
+    "privilege-escalation": {
+      "granularity": "object",
+      "source": "Pod Security Standards restricted: privilege escalation; CIS 5.2.6",
+      "fact": "A container does not set securityContext.allowPrivilegeEscalation: false (unset counts), so a setuid binary can gain more privileges than its parent process."
+    },
+    "dangerous-capabilities": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: capabilities; CIS 5.2.8-5.2.9",
+      "fact": "A container adds a powerful Linux capability with securityContext.capabilities.add: SYS_ADMIN, NET_ADMIN, SYS_PTRACE, SYS_MODULE, NET_RAW, ALL or another outside the baseline's default set (names may have a CAP_ prefix and any case)."
+    },
+    "capabilities-not-dropped": {
+      "granularity": "object",
+      "source": "Pod Security Standards restricted: capabilities must drop ALL; CIS 5.2.9",
+      "fact": "A container does not drop all capabilities (capabilities.drop does not hold ALL), so it keeps the runtime's default set."
+    },
+    "runs-as-root": {
+      "granularity": "object",
+      "source": "Pod Security Standards restricted: running as non-root, non-root user; CIS 5.2.7",
+      "fact": "A container may run as root: its effective runAsUser is 0, or neither runAsNonRoot: true nor a non-zero runAsUser is set for it at container or pod level (the image's own USER is not visible in the manifest)."
+    },
+    "image-not-pinned": {
+      "granularity": "object",
+      "source": "CIS 5.5.1 (image provenance) and Kubernetes image best practices",
+      "fact": "A container image is not pinned by @sha256: digest: no tag or the latest tag pulls the newest push, and a tag alone can be pushed again."
+    },
+    "no-resource-limits": {
+      "granularity": "object",
+      "source": "CIS 5.7 and Kubernetes resource management guidance",
+      "fact": "A container in containers or initContainers sets no memory limit or no CPU limit, so it can starve its node."
+    },
+    "writable-root-filesystem": {
+      "granularity": "object",
+      "source": "Kubernetes security context guidance (readOnlyRootFilesystem)",
+      "fact": "A container does not set securityContext.readOnlyRootFilesystem: true, so an attacker can write to its root filesystem."
+    },
+    "seccomp": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline (Unconfined forbidden) and restricted (profile required); CIS 5.7.2",
+      "fact": "A container's effective seccomp profile (container securityContext.seccompProfile, else the pod's) is Unconfined, or no profile is set at either level (nor by the older seccomp annotations)."
+    },
+    "host-port": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: host ports",
+      "fact": "A container port sets a non-zero hostPort, binding a port on the node."
+    },
+    "service-account-token": {
+      "granularity": "object",
+      "source": "CIS 5.1.6 (mount service account tokens only where necessary)",
+      "fact": "A workload's pod spec does not set automountServiceAccountToken: false, so its containers get an API token."
+    },
+    "secret-in-manifest": {
+      "granularity": "object",
+      "source": "CIS 5.4.1 (prefer secrets as files over environment variables) and secret hygiene",
+      "fact": "A literal secret value is written in a workload's env value or a ConfigMap's data: a credential token, or a secret-like name (PASSWORD, TOKEN, SECRET, API_KEY and similar) with a real-looking literal value. valueFrom references, Secret objects and empty or placeholder values are not."
+    },
+    "rbac-wildcard": {
+      "granularity": "object",
+      "source": "CIS 5.1.3 (minimize wildcard use in Roles and ClusterRoles); Kubernetes RBAC good practices",
+      "fact": "A Role or ClusterRole rule uses * in verbs or in resources, so it grants every verb or every resource (including ones added later). A * only in apiGroups, with named resources and verbs, is a narrower grant."
+    },
+    "rbac-secrets-read": {
+      "granularity": "object",
+      "source": "CIS 5.1.2 (minimize access to secrets); RBAC good practices (list and watch return secret contents)",
+      "fact": "A Role or ClusterRole grants get, list or watch (or *) on secrets in the core API group (or any group via *). list and watch return the secret values, not only names. A ClusterRole used through a ClusterRoleBinding reads secrets in every namespace."
+    },
+    "rbac-escalation": {
+      "granularity": "object",
+      "source": "Kubernetes RBAC good practices, privilege escalation risks; CIS 5.1.8 (bind, impersonate, escalate)",
+      "fact": "A Role or ClusterRole grants a verb that lets its holder gain more rights than it was given: escalate or bind on roles or clusterroles, impersonate on users, groups, serviceaccounts or uids, create on serviceaccounts/token, update or patch on certificatesigningrequests/approval with approve on signers, or create, update, patch or delete on mutatingwebhookconfigurations or validatingwebhookconfigurations."
+    },
+    "rbac-pod-exec": {
+      "granularity": "object",
+      "source": "Kubernetes RBAC good practices (pods/exec, pods/attach, nodes/proxy); CIS 5.1 general",
+      "fact": "A Role or ClusterRole grants create or get on pods/exec or pods/attach (a shell in running containers, with their secrets and service account tokens), or any verb on nodes/proxy (direct kubelet API access, including exec in every pod on the node)."
+    },
+    "rbac-workload-create": {
+      "granularity": "object",
+      "source": "CIS 5.1.4 (minimize access to create pods); RBAC good practices (workload creation)",
+      "fact": "A Role or ClusterRole grants create (or *) on pods or on a controller that makes pods (deployments, daemonsets, statefulsets, replicasets, replicationcontrollers, jobs, cronjobs). Whoever can create a pod can run it as any service account in the namespace and mount its secrets. Controllers and operators often need this, so it depends on who holds the role."
+    },
+    "privileged-binding": {
+      "granularity": "object",
+      "source": "CIS 5.1.1 (cluster-admin only where required); CIS 5.1.7 (avoid system:masters); anonymous and unauthenticated access",
+      "fact": "A RoleBinding or ClusterRoleBinding grants the cluster-admin ClusterRole, or binds any role to a broad built-in group or user: system:anonymous, system:unauthenticated, system:authenticated (every signed-in identity) or system:masters."
+    },
+    "service-external-ip": {
+      "granularity": "object",
+      "source": "CVE-2020-8554 (Service externalIPs can intercept traffic for any IP)",
+      "fact": "A Service sets spec.externalIPs. Anyone who can create such a Service can capture traffic sent to those addresses from inside the cluster; most clusters should block the field."
+    },
+    "service-node-port": {
+      "granularity": "object",
+      "source": "Kubernetes Service docs (NodePort opens the port on every node); network exposure hygiene",
+      "fact": "A Service has type NodePort, which opens the port on every node's address, bypassing an ingress or load balancer. Often intended for test or bare-metal setups."
+    },
+    "default-namespace": {
+      "granularity": "object",
+      "source": "CIS 5.7.4 (the default namespace should not be used)",
+      "fact": "An object sets metadata.namespace: default. An object with no namespace goes wherever kubectl -n or the current context points, which the file does not show."
+    },
+    "network-policy-missing": {
+      "granularity": "object",
+      "source": "CIS 5.3.2 (all namespaces should have network policies defined)",
+      "fact": "A workload's pods are not selected by any NetworkPolicy in the same namespace among the files scanned together (the whole case set is scanned together; a missing namespace is the same unnamed namespace for every object without one). With no NetworkPolicy, pods accept traffic from anywhere in the cluster. When the scanned set holds no NetworkPolicy for that namespace at all, policies may be managed elsewhere, which the files do not show."
+    },
+    "unsafe-sysctl": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: sysctls",
+      "fact": "A pod's securityContext.sysctls sets a sysctl outside the safe set (kernel.shm_rmid_forced, net.ipv4.ip_local_port_range, net.ipv4.ip_unprivileged_port_start, net.ipv4.tcp_syncookies, net.ipv4.ping_group_range, net.ipv4.ip_local_reserved_ports, net.ipv4.tcp_keepalive_time, net.ipv4.tcp_fin_timeout, net.ipv4.tcp_keepalive_intvl, net.ipv4.tcp_keepalive_probes, net.ipv4.tcp_rmem, net.ipv4.tcp_wmem; the Kubernetes 1.32 set). Others can affect the whole node."
+    },
+    "proc-mount": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: /proc mount type",
+      "fact": "A container sets securityContext.procMount: Unmasked, which removes the masking of sensitive /proc paths."
+    },
+    "apparmor-unconfined": {
+      "granularity": "object",
+      "source": "Pod Security Standards baseline: AppArmor",
+      "fact": "AppArmor is turned off for a container: appArmorProfile.type: Unconfined (pod or container securityContext) or the annotation container.apparmor.security.beta.kubernetes.io/NAME: unconfined. Leaving AppArmor unset uses the runtime default and is not this risk. A localhost/ profile is a custom profile, not this risk."
+    },
+    "ingress-snippet": {
+      "granularity": "object",
+      "source": "CVE-2021-25742 and CVE-2025-1974 (ingress-nginx snippet annotations)",
+      "fact": "An Ingress sets an ingress-nginx snippet annotation (nginx.ingress.kubernetes.io/configuration-snippet, server-snippet, auth-snippet or stream-snippet), which injects raw nginx configuration and has let users read the controller's secrets."
+    }
+  }
+}

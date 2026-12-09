@@ -1,0 +1,38 @@
+Usage: vorda iac [PATH ...] [options]
+
+Find unsafe settings in Dockerfiles, Containerfiles,
+Kubernetes manifests and Terraform files: running as root,
+leaked secrets, host access, public access, broad
+permissions and unpinned inputs. Read-only and offline. PATH
+defaults to the current folder.
+
+Options:
+  --format FORMAT          Print text (default), json (the
+                           full result) or sarif (a SARIF
+                           2.1.0 log for code scanning)
+  --json, --sarif          Same as --format json and
+                           --format sarif
+  --baseline FILE          Accept the reviewed findings
+                           listed in FILE: they still show,
+                           marked accepted, and do not count
+                           toward the exit code
+  --write-baseline FILE    Write current findings to FILE,
+                           keeping entries that have a
+                           reason; add a reason to an entry
+                           to accept it
+
+Examples:
+  vorda iac                      Check the current folder
+  vorda iac deploy/ Dockerfile   Check one folder and one
+                                 file
+  vorda iac --sarif > iac.sarif  Write a log for GitHub code
+                                 scanning
+  vorda iac --json               Full result with unchecked
+                                 Terraform settings
+
+Exit codes: 0 no findings in what was checked (or all
+accepted), 3 findings, 2 not a clean result (a file could
+not be checked, no supported file found, or a baseline
+problem), 64 usage error.
+Rules and details:
+  https://github.com/Ken-Jee/vorda/blob/main/docs/cli.md#vorda-iac

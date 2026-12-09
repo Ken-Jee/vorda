@@ -1,0 +1,75 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "account_id" {
+  type    = string
+  default = "111122223333"
+}
+
+variable "office_ip" {
+  type    = string
+  default = "203.0.113.24"
+}
+
+variable "allow_prefix" {
+  type    = string
+  default = "0.0.0.0"
+}
+
+variable "allow_bits" {
+  type    = number
+  default = 0
+}
+
+locals {
+  office_cidr  = "${var.office_ip}/32"
+  support_cidr = "${var.allow_prefix}/${var.allow_bits}"
+  app_roles    = "arn:aws:iam::${var.account_id}:role/app/*"
+  everything   = "*"
+}
+
+resource "aws_security_group" "windows" {
+  name   = "windows-build"
+  vpc_id = "vpc-0123456789abcdef0"
+
+  ingress {
+    description = "RDP from office"
+    from_port   = 3389
+    to_port     = 3389
+    protocol    = "tcp"
+    cidr_blocks = [local.office_cidr]
+  }
+
+  ingress {
+    description = "RDP for remote support"
+    from_port   = 3389
+    to_port     = 3389
+    protocol    = "tcp"
+    cidr_blocks = [local.support_cidr]
+  }
+}
+
+resource "aws_iam_policy" "deployer_pass_app" {
+  name = "deployer-pass-app-roles"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "iam:PassRole"
+      Resource = local.app_roles
+    }]
+  })
+}
+
+resource "aws_iam_policy" "deployer_pass_any" {
+  name = "deployer-pass-any-role"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["iam:PassRole", "ecs:RunTask"]
+      Resource = local.everything
+    }]
+  })
+}

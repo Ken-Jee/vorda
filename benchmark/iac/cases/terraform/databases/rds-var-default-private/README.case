@@ -1,0 +1,1 @@
+An RDS Postgres instance whose public access and storage encryption come from variables with defaults and no tfvars.

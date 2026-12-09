@@ -1,0 +1,42 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_efs_file_system" "wordpress" {
+  creation_token   = "wordpress-content"
+  performance_mode = "generalPurpose"
+  throughput_mode  = "elastic"
+  encrypted        = true
+
+  lifecycle_policy {
+    transition_to_ia = "AFTER_30_DAYS"
+  }
+
+  tags = {
+    Name = "wordpress-content"
+  }
+}
+
+resource "aws_efs_mount_target" "wordpress_a" {
+  file_system_id  = aws_efs_file_system.wordpress.id
+  subnet_id       = "subnet-0a0a0a0a0a0a0a0a0"
+  security_groups = ["sg-0123456789abcdef0"]
+}
+
+# Shared build cache for CI runners.
+resource "aws_efs_file_system" "build_cache" {
+  creation_token = "ci-build-cache"
+
+  tags = {
+    Name = "ci-build-cache"
+  }
+}
+
+resource "aws_efs_access_point" "build_cache" {
+  file_system_id = aws_efs_file_system.build_cache.id
+
+  posix_user {
+    uid = 1000
+    gid = 1000
+  }
+}

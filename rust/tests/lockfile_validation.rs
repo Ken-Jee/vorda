@@ -40,12 +40,12 @@ fn accepted() -> Vec<(&'static str, String)> {
     }
     cases.push((
         "yarn.lock",
-        "# yarn lockfile v1\nlodash@4.17.20:\n  version \"4.17.20\"\n".into(),
+        "# yarn lockfile v1\nlodash@4.17.20:\n  version \"4.17.20\"\n  resolved \"https://registry.yarnpkg.com/lodash/-/lodash-4.17.20.tgz\"\n".into(),
     ));
     for v in [8, 10] {
         cases.push((
             "yarn.lock",
-            format!("__metadata:\n  version: {v}\n\"lodash@npm:4.17.20\":\n  version: 4.17.20\n"),
+            format!("__metadata:\n  version: {v}\n\"lodash@npm:4.17.20\":\n  version: 4.17.20\n  resolution: \"lodash@npm:4.17.20\"\n"),
         ));
     }
     for v in [0, 1, 2] {
@@ -53,7 +53,7 @@ fn accepted() -> Vec<(&'static str, String)> {
     }
     cases.push((
         "uv.lock",
-        "version = 1\n[[package]]\nname = \"django\"\nversion = \"2.2.0\"\n".into(),
+        "version = 1\n[[package]]\nname = \"django\"\nversion = \"2.2.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n".into(),
     ));
     for v in ["1.0", "1.1", "2.0", "2.1"] {
         cases.push(("poetry.lock", format!("[[package]]\nname = \"django\"\nversion = \"2.2.0\"\n[metadata]\nlock-version = \"{v}\"\n")));
@@ -65,7 +65,7 @@ fn accepted() -> Vec<(&'static str, String)> {
     for v in [1, 2, 3, 4] {
         cases.push((
             "Cargo.lock",
-            format!("version = {v}\n[[package]]\nname = \"time\"\nversion = \"0.1.44\"\n"),
+            format!("version = {v}\n[[package]]\nname = \"time\"\nversion = \"0.1.44\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"),
         ));
     }
     for v in [1, 2] {
@@ -326,7 +326,7 @@ fn future_bun_config_version_is_unknown() {
 #[test]
 fn supported_secondary_markers_preserve_packages() {
     for revision in [1, 2, 3, 4, 5] {
-        let (code, d) = inventory("uv.lock", &format!("version = 1\nrevision = {revision}\n[[package]]\nname = \"example\"\nversion = \"1.0.0\"\n"));
+        let (code, d) = inventory("uv.lock", &format!("version = 1\nrevision = {revision}\n[[package]]\nname = \"example\"\nversion = \"1.0.0\"\nsource = {{ registry = \"https://pypi.org/simple\" }}\n"));
         assert_eq!(code, 0, "{d}");
         assert_eq!(d["packages"][0]["name"], "example");
         assert_eq!(d["packages"][0]["version"], "1.0.0");
@@ -353,7 +353,7 @@ fn bun_does_not_drop_an_empty_name_beside_a_valid_package() {
 fn yarn_does_not_drop_an_empty_name_beside_a_valid_package() {
     let (code, d) = inventory(
         "yarn.lock",
-        "# yarn lockfile v1\ngood@1.0.0:\n  version \"1.0.0\"\n@1.0.0:\n  version \"1.0.0\"\n",
+        "# yarn lockfile v1\ngood@1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/good/-/good-1.0.0.tgz\"\n@1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/x/-/x-1.0.0.tgz\"\n",
     );
     assert_uncheckable(code, &d, "yarn.lock", "good");
 }

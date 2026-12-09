@@ -1,0 +1,12 @@
+# ClusterRole with every API group but named resources and read verbs
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ingress-reader
+  labels:
+    app.kubernetes.io/name: ingress-reader
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: ["*"]
+    resources: ["ingresses", "ingressclasses"]
+    verbs: ["get", "list", "watch"]

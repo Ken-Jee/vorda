@@ -1,0 +1,15 @@
+on: pull_request_target
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    env:
+      TITLE: ${{ github.event.pull_request.title }}
+      KIND: release
+    steps:
+      - env:
+          SHOWN: ${{ env.TITLE }}
+          LABEL: ${{ env.KIND }}
+        run: |
+          echo "${{ env.SHOWN }}"
+          echo "${{ env.LABEL }}"

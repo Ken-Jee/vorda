@@ -44,8 +44,8 @@ pub fn render(dist: &Path, repository: &str, version: &str, output: &Path) -> Re
     for (token, target) in [
         ("@SHA256_MAC_ARM64@", "aarch64-apple-darwin"),
         ("@SHA256_MAC_X64@", "x86_64-apple-darwin"),
-        ("@SHA256_LINUX_ARM64@", "aarch64-unknown-linux-gnu"),
-        ("@SHA256_LINUX_X64@", "x86_64-unknown-linux-gnu"),
+        ("@SHA256_LINUX_ARM64@", "aarch64-unknown-linux-musl"),
+        ("@SHA256_LINUX_X64@", "x86_64-unknown-linux-musl"),
         ("@SHA256_EXE_UPPER@", "x86_64-pc-windows-msvc.exe"),
     ] {
         let name = format!("vorda-{version}-{target}");

@@ -1,0 +1,41 @@
+provider "aws" {
+  region = "eu-north-1"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0123abcd4567ef890"
+}
+
+resource "aws_security_group" "workers" {
+  name        = "ci-workers"
+  description = "CI runners"
+  vpc_id      = var.vpc_id
+
+  # Runners cache artifacts from each other.
+  ingress {
+    from_port = 0
+    to_port   = 0
+    protocol  = "-1"
+    self      = true
+  }
+
+  ingress {
+    description = "SSH for debugging stuck jobs"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  tags = {
+    Team = "devex"
+  }
+}

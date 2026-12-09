@@ -1,0 +1,13 @@
+Advisory database: not ready (~/.cache/vorda/advisory-db)
+  ✓ npm                   2 advisories    updated under a minute ago
+  ✗ PyPI            not downloaded
+  ✗ crates.io       not downloaded
+  ✗ Go              not downloaded
+  ✗ RubyGems        not downloaded
+  ✗ Packagist       not downloaded
+  ✗ NuGet           not downloaded
+  ✗ Maven           not downloaded
+  ✗ GitHub Actions  not downloaded
+  ✓ KEV             known-exploited list  updated under a minute ago
+  ✓ EPSS                  1 score         updated under a minute ago
+Scans report the sources marked ✗ as unknown. Run vorda db update to fix them.

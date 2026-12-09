@@ -1,0 +1,54 @@
+provider "aws" {
+  region = "eu-west-3"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0aa0aa0aa0aa0aa00"
+}
+
+locals {
+  public_ports = [80, 443]
+
+  admin_rules = [
+    { port = 22, cidr = "0.0.0.0/0", note = "ssh" },
+    { port = 9090, cidr = "10.0.0.0/8", note = "prometheus" },
+  ]
+}
+
+resource "aws_security_group" "edge" {
+  name        = "edge-proxy"
+  description = "Edge proxies"
+  vpc_id      = var.vpc_id
+
+  dynamic "ingress" {
+    for_each = local.public_ports
+    content {
+      from_port   = ingress.value
+      to_port     = ingress.value
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
+  }
+
+  tags = {
+    Name = "edge-proxy"
+  }
+}
+
+resource "aws_security_group" "ops" {
+  name        = "edge-ops"
+  description = "Operator access to edge proxies"
+  vpc_id      = var.vpc_id
+
+  dynamic "ingress" {
+    for_each = local.admin_rules
+    content {
+      description = ingress.value.note
+      from_port   = ingress.value.port
+      to_port     = ingress.value.port
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value.cidr]
+    }
+  }
+}

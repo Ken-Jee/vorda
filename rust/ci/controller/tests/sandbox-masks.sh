@@ -16,5 +16,5 @@ chmod +x "$work/bin/bwrap"
 sandbox_masked_dirs=("$work/present" "$work/absent")
 PATH="$work/bin:$PATH" sandbox_bwrap true
 got=$(paste -sd ' ' "$work/args")
-want="--bind / / --dev /dev --tmpfs $work/present -- true"
+want="--bind / / --dev /dev --tmpfs $work/present -- env $(sandbox_scrub_args | paste -sd ' ') true"
 [[ $got == "$want" ]] || { echo "unexpected bwrap args: $got" >&2; exit 1; }

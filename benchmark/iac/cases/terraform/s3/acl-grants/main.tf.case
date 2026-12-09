@@ -1,0 +1,85 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+data "aws_canonical_user_id" "current" {}
+
+resource "aws_s3_bucket" "datasets" {
+  bucket = "acme-open-datasets"
+  tags = {
+    Purpose = "research-sharing"
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "datasets" {
+  bucket = aws_s3_bucket.datasets.id
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+resource "aws_s3_bucket_acl" "datasets" {
+  depends_on = [aws_s3_bucket_ownership_controls.datasets]
+  bucket     = aws_s3_bucket.datasets.id
+
+  access_control_policy {
+    grant {
+      grantee {
+        id   = data.aws_canonical_user_id.current.id
+        type = "CanonicalUser"
+      }
+      permission = "FULL_CONTROL"
+    }
+
+    grant {
+      grantee {
+        type = "Group"
+        uri  = "http://acs.amazonaws.com/groups/global/AllUsers"
+      }
+      permission = "READ"
+    }
+
+    owner {
+      id = data.aws_canonical_user_id.current.id
+    }
+  }
+}
+
+# A second bucket shared with a named partner account only.
+resource "aws_s3_bucket" "partner" {
+  bucket = "acme-partner-exchange"
+}
+
+resource "aws_s3_bucket_ownership_controls" "partner" {
+  bucket = aws_s3_bucket.partner.id
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+resource "aws_s3_bucket_acl" "partner" {
+  depends_on = [aws_s3_bucket_ownership_controls.partner]
+  bucket     = aws_s3_bucket.partner.id
+
+  access_control_policy {
+    grant {
+      grantee {
+        id   = "79a59df900b949e55d96a1e698fbacedfd6e09d98eacf8f8d5218e7cd47ef2be"
+        type = "CanonicalUser"
+      }
+      permission = "READ"
+    }
+
+    grant {
+      grantee {
+        type = "Group"
+        uri  = "http://acs.amazonaws.com/groups/s3/LogDelivery"
+      }
+      permission = "WRITE"
+    }
+
+    owner {
+      id = data.aws_canonical_user_id.current.id
+    }
+  }
+}

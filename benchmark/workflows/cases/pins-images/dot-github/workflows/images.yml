@@ -1,0 +1,59 @@
+name: pins-images
+on: push
+permissions: {}
+jobs:
+  string-container:
+    runs-on: ubuntu-latest
+    container: node:20-bookworm
+    steps:
+      - run: node --version
+  map-container:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/octo-org/builder:latest
+      options: --cpus 1
+    steps:
+      - run: make
+  untagged-container:
+    runs-on: ubuntu-latest
+    container:
+      image: ubuntu
+    steps:
+      - run: make
+  digest-container:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+    steps:
+      - run: true
+  tag-and-digest-container:
+    runs-on: ubuntu-latest
+    container: alpine:3.20@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+    steps:
+      - run: true
+  services:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: example
+      redis:
+        image: redis@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      registry-port:
+        image: localhost:5000/octo/cache
+      mirror:
+        image: registry.example.com:5000/octo/cache:1.2
+    steps:
+      - run: true
+  docker-steps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker://alpine:3.20
+      - uses: docker://alpine
+      - uses: docker://ghcr.io/octo-org/tool:latest
+      - uses: docker://alpine@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+      - name: an image input to another action is not a container
+        uses: some/scan-action@0123456789abcdef0123456789abcdef01234567
+        with:
+          image: alpine:3.20

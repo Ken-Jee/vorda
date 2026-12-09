@@ -1,0 +1,2 @@
+error: unrecognized db argument: --helpful
+Run 'vorda db --help' for usage.

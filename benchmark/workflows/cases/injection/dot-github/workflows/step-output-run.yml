@@ -1,0 +1,14 @@
+on: issues
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "count=3" >> "$GITHUB_OUTPUT"
+      - run: echo "${{ steps.meta.outputs.title }}"
+      - run: echo "${{ steps.meta.outputs.count }}"

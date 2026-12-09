@@ -1,0 +1,41 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Values are passed by the pipeline with -var flags; nothing is committed.
+variable "public_endpoint" {
+  type = bool
+}
+
+variable "encrypt_volumes" {
+  type = bool
+}
+
+variable "db_password" {
+  type      = string
+  sensitive = true
+}
+
+resource "aws_db_instance" "reporting" {
+  identifier          = "reporting"
+  engine              = "mysql"
+  engine_version      = "8.0"
+  instance_class      = "db.r6g.large"
+  allocated_storage   = 100
+  username            = "reporter"
+  password            = var.db_password
+  publicly_accessible = var.public_endpoint
+  storage_encrypted   = true
+  skip_final_snapshot = false
+}
+
+resource "aws_ebs_volume" "scratch" {
+  availability_zone = "us-east-1a"
+  size              = 200
+  type              = "gp3"
+  encrypted         = var.encrypt_volumes
+
+  tags = {
+    Name = "reporting-scratch"
+  }
+}

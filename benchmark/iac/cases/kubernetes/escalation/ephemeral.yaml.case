@@ -1,0 +1,36 @@
+# Pod exported after kubectl debug attached an ephemeral container with a privileged debug image
+apiVersion: v1
+kind: Pod
+metadata:
+  name: checkout-7f9c6d8b5-x2lqp
+  labels:
+    app: checkout
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 2000
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: checkout
+      image: registry.example.com/shop/checkout:4.0.1
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        limits:
+          cpu: 250m
+          memory: 256Mi
+  ephemeralContainers:
+    - name: debugger-k8w2p
+      image: busybox:1.37
+      targetContainerName: checkout
+      stdin: true
+      tty: true
+      securityContext:
+        allowPrivilegeEscalation: true
+        capabilities:
+          add: ["SYS_PTRACE"]

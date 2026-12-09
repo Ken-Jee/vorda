@@ -1,0 +1,6 @@
+FROM debian:12.8
+RUN apt-get update && apt-get install -y openssh-server
+EXPOSE 22
+EXPOSE 2222 8022
+EXPOSE 20-25/tcp
+USER nobody

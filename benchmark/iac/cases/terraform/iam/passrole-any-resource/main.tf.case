@@ -1,0 +1,50 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+# Batch scheduler launches EC2 workers with an instance profile
+resource "aws_iam_policy" "scheduler" {
+  name = "batch-scheduler"
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "RunWorkers"
+        Effect = "Allow"
+        Action = [
+          "ec2:RunInstances",
+          "ec2:TerminateInstances",
+          "ec2:CreateTags",
+          "ec2:Describe*",
+        ]
+        Resource = "*"
+      },
+      {
+        Sid      = "HandWorkersARole"
+        Effect   = "Allow"
+        Action   = "iam:PassRole"
+        Resource = "*"
+      }
+    ]
+  })
+  tags = {
+    service = "batch"
+  }
+}
+
+resource "aws_iam_role" "scheduler" {
+  name = "batch-scheduler"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "ecs-tasks.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "scheduler" {
+  role       = aws_iam_role.scheduler.name
+  policy_arn = aws_iam_policy.scheduler.arn
+}

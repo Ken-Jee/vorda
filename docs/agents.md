@@ -1,6 +1,6 @@
 # Vorda for AI agents
 
-Follow the [quick start](../README.md) to install, or browse [every command and flag](cli.md).
+Follow the [install steps](install.md) to install, or browse [every command and flag](cli.md).
 Run `vorda --help`, `vorda COMMAND --help`, or subcommand help for live usage.
 Put `--state DIR` before the command; `VORDA_HOME` sets the default state folder.
 
@@ -27,7 +27,7 @@ MCP `check` follows the same default and precedence, while MCP `agent_check` is 
 If no local advisory indexes exist, a scan run in a terminal without `--json` or `--scheduled` prompts to download the database (`vorda db update`), scan online once, or cancel; noninteractive shells, CI, and the GitHub Action exit 2 without prompting (even when `fail-on-findings` is `false`).
 A stale database or missing ecosystem skips setup and reports unknown.
 `--offline` is inventory-only and always returns unknown (2).
-Bare `vorda` prints help and exits 0. Never treat unknown or omitted inputs as a security clearance.
+Bare `vorda` prints help and exits 0, except the first time in an interactive terminal, when it starts `vorda setup`. Never treat unknown or omitted inputs as a security clearance.
 
 ## Mailbox and agents
 
@@ -51,8 +51,12 @@ vorda snippet claude-hook
 vorda hook --reader claude
 ```
 
-The stdio JSON-RPC MCP server exposes nine tools: check, inventory, list, read, ack,
-attention, storage, agent_inventory and agent_check (`tools/list` describes each).
+The stdio JSON-RPC MCP server exposes thirteen tools: check, inventory, list, read, ack,
+attention, storage, agent_inventory, agent_check, triage_context, triage_record, review_context, and
+review_record (`tools/list` describes each). The triage tools let your own agent record a labelled
+advisory verdict on a finding. The review tools
+let it record labelled advisory findings in your own code. Verdicts and AI
+findings never change rule findings or exit codes.
 MCP check runs no executable probes by default and accepts only locally configured roots.
 MCP `check` uses the local offline database by default, while `agent_check` sends agent npm and PyPI package names to advisory feeds unless `offline` is `true` or `offline-db` is configured.
 CLI reads need no daemon. Snippets are opt-in and never edit client config.

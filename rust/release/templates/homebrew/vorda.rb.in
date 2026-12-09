@@ -16,11 +16,11 @@ class Vorda < Formula
   end
   on_linux do
     on_arm do
-      url "@REPO_URL@/releases/download/v@VERSION@/vorda-@VERSION@-aarch64-unknown-linux-gnu"
+      url "@REPO_URL@/releases/download/v@VERSION@/vorda-@VERSION@-aarch64-unknown-linux-musl"
       sha256 "@SHA256_LINUX_ARM64@"
     end
     on_intel do
-      url "@REPO_URL@/releases/download/v@VERSION@/vorda-@VERSION@-x86_64-unknown-linux-gnu"
+      url "@REPO_URL@/releases/download/v@VERSION@/vorda-@VERSION@-x86_64-unknown-linux-musl"
       sha256 "@SHA256_LINUX_X64@"
     end
   end

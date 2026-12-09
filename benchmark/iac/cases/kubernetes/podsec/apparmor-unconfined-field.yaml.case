@@ -1,0 +1,13 @@
+# Pod with AppArmor profile type Unconfined at pod level
+apiVersion: v1
+kind: Pod
+metadata:
+  name: tracer
+  namespace: observability
+spec:
+  securityContext:
+    appArmorProfile:
+      type: Unconfined
+  containers:
+    - name: app
+      image: registry.example.com/tools/app:1.8.2

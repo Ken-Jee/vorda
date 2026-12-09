@@ -1,0 +1,5 @@
+Loading advisories from mirror into ~/.cache/vorda/advisory-db
+  ✓ npm                   2 advisories      0.0 s
+  ✓ KEV             known-exploited list    0.0 s
+  ✓ EPSS                  1 score           0.0 s
+Advisory database ready: 2 advisories for npm (0.0 s).

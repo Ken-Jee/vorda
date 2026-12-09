@@ -1,0 +1,37 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+variable "mq_password" {
+  type      = string
+  sensitive = true
+  default   = "Sup3rS3cret-example"
+}
+
+# Copied from the getting-started tutorial.
+resource "aws_mq_broker" "tutorial" {
+  broker_name         = "tutorial-broker"
+  engine_type         = "ActiveMQ"
+  engine_version      = "5.18"
+  host_instance_type  = "mq.t3.micro"
+  publicly_accessible = true
+
+  user {
+    username       = "admin"
+    password       = var.mq_password
+    console_access = true
+  }
+}
+
+resource "aws_mq_broker" "internal" {
+  broker_name        = "internal-broker"
+  engine_type        = "ActiveMQ"
+  engine_version     = "5.18"
+  host_instance_type = "mq.t3.micro"
+  subnet_ids         = ["subnet-0303030303030303c"]
+
+  user {
+    username = "svc"
+    password = var.mq_password
+  }
+}

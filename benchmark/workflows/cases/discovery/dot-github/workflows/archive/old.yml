@@ -1,0 +1,7 @@
+name: in-a-subfolder
+on: push
+jobs:
+  old:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: some/old-action@v1

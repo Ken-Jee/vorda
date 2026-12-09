@@ -1,0 +1,66 @@
+# Fully locked-down API Deployment with an init container, plus its Service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hardened-api
+  labels:
+    app: hardened-api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: hardened-api
+  template:
+    metadata:
+      labels:
+        app: hardened-api
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: migrate
+          image: registry.example.com/shop/hardened-api@sha256:4b6f0e2a9c1d7385e0f2a6b8c4d19e73a5b7c9d1e3f50827b4c6d8e0f2a41c3d
+          command: ["/app/api", "migrate"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: api
+          image: registry.example.com/shop/hardened-api@sha256:4b6f0e2a9c1d7385e0f2a6b8c4d19e73a5b7c9d1e3f50827b4c6d8e0f2a41c3d
+          ports:
+            - containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          readinessProbe:
+            httpGet: {path: /ready, port: 8080}
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hardened-api
+spec:
+  selector:
+    app: hardened-api
+  ports:
+    - port: 80
+      targetPort: 8080

@@ -1,0 +1,60 @@
+# NetworkPolicy with matchLabels app: api, a Deployment labelled app: api and a Deployment labelled app: reporting
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-allow-frontend
+  namespace: np-partial-select
+spec:
+  podSelector:
+    matchLabels: {app: api}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: frontend}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: np-partial-select
+spec:
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: api
+          image: registry.example.com/apps/api@sha256:3f6c1e0b9a7d4c2e8f5b1a0d9c7e6f4b3a2918d7c6b5a4f3e2d1c0b9a8f7e6d5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: {limits: {cpu: 250m, memory: 128Mi}, requests: {cpu: 50m, memory: 64Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reporting
+  namespace: np-partial-select
+spec:
+  selector:
+    matchLabels: {app: reporting}
+  template:
+    metadata:
+      labels: {app: reporting}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: reporting
+          image: registry.example.com/apps/reporting@sha256:3f6c1e0b9a7d4c2e8f5b1a0d9c7e6f4b3a2918d7c6b5a4f3e2d1c0b9a8f7e6d5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: {limits: {cpu: 250m, memory: 128Mi}, requests: {cpu: 50m, memory: 64Mi}}

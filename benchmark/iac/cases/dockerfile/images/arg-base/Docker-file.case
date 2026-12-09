@@ -1,0 +1,7 @@
+ARG BASE=python:3.13-slim
+FROM ${BASE}
+ARG VARIANT
+FROM alpine:${VARIANT} AS tools
+FROM ${BASE}
+COPY --from=tools /bin/busybox /bin/busybox
+USER nobody

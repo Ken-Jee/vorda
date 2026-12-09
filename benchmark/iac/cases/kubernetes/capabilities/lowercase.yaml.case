@@ -1,0 +1,21 @@
+# VPN pod that adds the network admin capability written in lower case
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vpn-client
+  labels:
+    app: vpn-client
+spec:
+  containers:
+    - name: wireguard
+      image: registry.example.com/net/wireguard:1.0.20250521
+      securityContext:
+        capabilities:
+          add:
+            - net_admin
+          drop:
+            - all
+      resources:
+        limits:
+          cpu: 100m
+          memory: 64Mi

@@ -1,0 +1,52 @@
+name: conditions
+on: push
+permissions:
+  contents: read
+jobs:
+  block:
+    if: |
+      ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo always runs
+  folded:
+    if: >
+      ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo always runs too
+  stripped:
+    if: |-
+      ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo fine
+  bare-block:
+    if: |
+      github.repository == 'astral-sh/ruff' &&
+      github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo fine too
+  fenced-block:
+    if: |
+      ${{ github.repository == 'astral-sh/ruff'
+      && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo always
+  steps:
+    runs-on: ubuntu-latest
+    steps:
+      - if: ${{ github.ref == 'refs/heads/main' }} && ${{ github.event_name == 'push' }}
+        run: echo two fences
+      - if: true && ${{ false }}
+        run: echo text then fence
+      - if: "${{ false }} "
+        run: echo trailing space
+      - if: ${{ github.ref == 'refs/heads/main' }}
+        run: echo one fence
+      - if: github.ref == 'refs/heads/main'
+        run: echo no fence
+      - if: "${{ needs.detection.result == 'success' && needs.detection.outputs.ok == 'true' }}"
+        run: echo quoted single fence

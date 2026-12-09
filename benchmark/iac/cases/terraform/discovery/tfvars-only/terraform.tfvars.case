@@ -1,0 +1,8 @@
+# Shared inputs for the networking stack; the configuration lives in another repository.
+region              = "us-east-1"
+ssh_allowed_cidr    = "0.0.0.0/0"
+db_public           = true
+db_password         = "Sup3rS3cret-example"
+bucket_acl          = "public-read"
+enable_flow_logs    = false
+imds_http_tokens    = "optional"

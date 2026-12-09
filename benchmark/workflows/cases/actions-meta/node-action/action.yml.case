@@ -1,0 +1,5 @@
+name: node-action
+description: a JavaScript action; nothing to pin
+runs:
+  using: node20
+  main: dist/index.js

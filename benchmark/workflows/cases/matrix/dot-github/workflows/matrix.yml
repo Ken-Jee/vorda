@@ -1,0 +1,30 @@
+name: matrix
+on: push
+permissions: {}
+jobs:
+  literal:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image:
+          - node:20
+          - node@sha256:4bcff63911fcb4448bd4fdacec207030997caf25e9bea4045fa6c8c44de311d1
+        include:
+          - image: python:3.13
+    container: ${{ matrix.image }}
+    steps:
+      - run: true
+  computed:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        image: ${{ fromJSON(vars.IMAGES) }}
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - run: true
+  input:
+    runs-on: ubuntu-latest
+    container: ${{ inputs.image }}
+    steps:
+      - run: true

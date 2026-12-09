@@ -1,0 +1,25 @@
+# Queue worker Deployment saved with a .yml extension
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: queue-worker
+  labels:
+    app: queue-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: queue-worker
+  template:
+    metadata:
+      labels:
+        app: queue-worker
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/shop/worker:3.1.0
+          args: ["--queue", "orders"]
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi

@@ -1,0 +1,33 @@
+# FUSE mount sidecar that adds the admin capability spelled with a CAP_ prefix
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: media-gateway
+  labels:
+    app: media-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: media-gateway
+  template:
+    metadata:
+      labels:
+        app: media-gateway
+    spec:
+      containers:
+        - name: gateway
+          image: registry.example.com/media/gateway:1.6.0
+          resources:
+            limits:
+              cpu: 300m
+              memory: 256Mi
+        - name: bucket-mount
+          image: registry.example.com/media/bucket-fuse:0.8.2
+          securityContext:
+            capabilities:
+              add: ["CAP_SYS_ADMIN"]
+          resources:
+            limits:
+              cpu: 100m
+              memory: 128Mi

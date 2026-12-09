@@ -1,0 +1,16 @@
+# Role for a CI runner that mints service account tokens
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: token-minter
+  namespace: ci
+  labels:
+    app.kubernetes.io/name: token-minter
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: [""]
+    resources: ["serviceaccounts"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["serviceaccounts/token"]
+    verbs: ["create"]

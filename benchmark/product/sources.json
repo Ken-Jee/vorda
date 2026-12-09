@@ -1,0 +1,55 @@
+{
+  "comment": "Public projects with their own published list of what is wrong, each pinned by commit. fetch.sh clones each one at this commit into $BENCH_HOME/product/src/NAME. Nothing in them is installed, built or run. GitHub Actions Goat, TerraGoat and Kubernetes Goat were considered and left out: they publish no per-line answer key.",
+  "sources": {
+    "juice-shop": {
+      "repo": "juice-shop/juice-shop",
+      "commit": "c9f99228d9d56afb5f5ca7925376292f7fa44b13",
+      "truth": "vuln-code-snippet markers in the source (the coding challenges' own answer key)"
+    },
+    "benchmark-java": {
+      "repo": "OWASP-Benchmark/BenchmarkJava",
+      "commit": "10dfcc54ad02dcfcb358b0ba4a0fef8c919a6d17",
+      "truth": "expectedresults-1.2.csv: 2,740 test cases, each marked real or not with its CWE"
+    },
+    "wrongsecrets": {
+      "repo": "OWASP/wrongsecrets",
+      "commit": "692b4750f139ede6cf5b870eb5cb81d2b0a7547d",
+      "truth": "wrongsecrets.json: per challenge, the file and line the app reads its secret from (from the challenge's own class)"
+    },
+    "kics": {
+      "repo": "Checkmarx/kics",
+      "commit": "b0b3fb8fc2dd6061afc793c4fc29bb263911b5f8",
+      "truth": "each query's positive test files and positive_expected_result.json (file and line of every expected finding)"
+    },
+    "zizmor": {
+      "repo": "zizmorcore/zizmor",
+      "commit": "7f94ecb946b9f28d6fa49f59f79a0ea4a01ca8c3",
+      "truth": "integration test workflows and their expected-output snapshots"
+    },
+    "nodegoat": {
+      "repo": "OWASP/NodeGoat",
+      "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+      "truth": "OSV.dev records for the locked package versions"
+    },
+    "nodejs-goof": {
+      "repo": "snyk-labs/nodejs-goof",
+      "commit": "add14ba59e98240d9e00a235dd7d42cd61ae9912",
+      "truth": "OSV.dev records for the locked package versions"
+    },
+    "pygoat": {
+      "repo": "adeyosemanputra/pygoat",
+      "commit": "2aa4cc14f251e4a780e94e200aed6b36a5b15c21",
+      "truth": "OSV.dev records for the pinned package versions"
+    },
+    "railsgoat": {
+      "repo": "OWASP/railsgoat",
+      "commit": "f5951f13089d85c979de09e7da3c8c0fb982f94a",
+      "truth": "OSV.dev records for the locked gem versions"
+    },
+    "webgoat": {
+      "repo": "WebGoat/WebGoat",
+      "commit": "4e98f1cbbf896fdd06edcc9930515ebe0ade7c69",
+      "truth": "OSV.dev records for the declared Maven versions"
+    }
+  }
+}

@@ -1,0 +1,43 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+# Enhanced scanning for every repository in the registry.
+resource "aws_ecr_registry_scanning_configuration" "this" {
+  scan_type = "ENHANCED"
+
+  rule {
+    scan_frequency = "CONTINUOUS_SCAN"
+    repository_filter {
+      filter      = "*"
+      filter_type = "WILDCARD"
+    }
+  }
+}
+
+resource "aws_ecr_repository" "api" {
+  name                 = "services/api"
+  image_tag_mutability = "MUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = false
+  }
+}
+
+data "aws_iam_policy_document" "api_repo" {
+  statement {
+    sid     = "CrossAccountCI"
+    effect  = "Allow"
+    actions = ["ecr:*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+  }
+}
+
+resource "aws_ecr_repository_policy" "api" {
+  repository = aws_ecr_repository.api.name
+  policy     = data.aws_iam_policy_document.api_repo.json
+}

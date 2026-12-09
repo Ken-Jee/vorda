@@ -1,0 +1,42 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "http_tokens" {
+  description = "IMDS token mode"
+  type        = string
+  default     = "required"
+}
+
+variable "ami_id" {
+  type    = string
+  default = "ami-0abcdef1234567890"
+}
+
+resource "aws_launch_template" "workers" {
+  name_prefix   = "batch-workers-"
+  image_id      = var.ami_id
+  instance_type = "c6i.large"
+
+  metadata_options {
+    http_endpoint               = "enabled"
+    http_tokens                 = var.http_tokens
+    http_put_response_hop_limit = 2
+  }
+
+  block_device_mappings {
+    device_name = "/dev/xvda"
+    ebs {
+      volume_size = 40
+      volume_type = "gp3"
+      encrypted   = true
+    }
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+    tags = {
+      Role = "batch-worker"
+    }
+  }
+}

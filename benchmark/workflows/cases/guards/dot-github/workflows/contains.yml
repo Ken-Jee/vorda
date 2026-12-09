@@ -1,0 +1,37 @@
+name: contains
+on: push
+permissions:
+  contents: read
+jobs:
+  branches:
+    if: ${{ contains('refs/heads/main refs/heads/develop', github.ref) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo deploy
+  names:
+    if: ${{ contains('main,develop', env.GITHUB_REF_NAME) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo deploy
+  either:
+    if: contains('main,prod', github.ref_name) || contains('longusername anotherlongusername', github.actor) == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo deploy
+  runner:
+    if: contains('runner1,runner2', runner.name)
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo runner
+  lists:
+    if: contains(fromJSON('["refs/heads/main", "refs/heads/develop"]'), github.ref)
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(github.event.pull_request.labels.*.name, 'deploy')
+        run: echo labelled
+      - if: contains(github.event.head_commit.message, '[skip ci]')
+        run: echo skip
+      - if: contains('release-1 release-2', github.head_ref)
+        run: echo step level
+      - if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+        run: echo exact

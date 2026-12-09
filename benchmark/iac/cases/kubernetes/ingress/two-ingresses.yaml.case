@@ -1,0 +1,39 @@
+# Two ingress-nginx Ingresses: one with no annotations, one with a stream-snippet annotation
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chat
+  namespace: chat
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: chat.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: chat
+                port: {number: 80}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chat-ws
+  namespace: chat
+  annotations:
+    nginx.ingress.kubernetes.io/stream-snippet: |
+      server { listen 9000; proxy_pass chat-backend:9000; }
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ws.chat.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: chat-ws
+                port: {number: 80}

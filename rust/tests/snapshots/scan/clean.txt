@@ -1,0 +1,4 @@
+Vorda scan: no-known-findings, 2 packages checked
+Advisories: local offline database (no network).
+No known vulnerabilities in the 2 packages checked.
+Full result as JSON: vorda scan 'web app' --json

@@ -1,0 +1,13 @@
+Vorda scan: [1;31mvulnerable[0m, 40 packages checked
+Advisories: local offline database (no network).
+9 findings in 7 packages (2 critical, 3 high, 1 medium, 2 low, 1 unrated; 1 of them dev-only):
+  [1;31m[critical][0m jquery 2.2.4 (/repo/package-lock.json): 3 advisories, [1;31m1 known exploited[0m; advisories list a fix in 3.5.0 (for all 3, major upgrade)
+  [1;31m[critical][0m ejs 2.7.4 (/repo/package-lock.json): 1 advisory; advisories list a fix in 3.1.7 (major upgrade)
+  [31m[high][0m ws 8.1.0 (/repo/package-lock.json): 1 advisory; advisories list a fix in 8.17.1
+  [33m[medium][0m tar 6.1.0 (/repo/package-lock.json): 1 advisory; advisories list a fix in 6.2.1; dev-only
+  [34m[low][0m a1 1.0.0 (/repo/package-lock.json): 1 advisory; advisories list a fix in 1.0.1
+  [34m[low][0m a2 1.0.0 (/repo/package-lock.json): 1 advisory; advisories list a fix in 1.0.1
+  [2m[unrated][0m paste 1.0.15 (/repo/Cargo.lock): 1 advisory; no proven fixed version
+[1mNext steps:[0m
+  Browse saved findings: vorda dashboard
+  Full result as JSON:   vorda scan 'web app' --json

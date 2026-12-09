@@ -1,0 +1,29 @@
+# Web Deployment that writes privileged: false explicitly on its container
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: storefront
+  labels:
+    app: storefront
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: storefront
+  template:
+    metadata:
+      labels:
+        app: storefront
+    spec:
+      containers:
+        - name: web
+          image: registry.example.com/shop/storefront:5.0.4
+          ports:
+            - containerPort: 3000
+          securityContext:
+            privileged: false
+            runAsNonRoot: true
+          resources:
+            limits:
+              cpu: 300m
+              memory: 256Mi

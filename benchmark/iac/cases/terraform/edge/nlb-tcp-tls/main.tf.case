@@ -1,0 +1,49 @@
+provider "aws" {
+  region = "ap-south-1"
+}
+
+variable "subnets" {
+  type    = list(string)
+  default = ["subnet-0a1a2a3a4a5a6a7a8", "subnet-0b1b2b3b4b5b6b7b8"]
+}
+
+resource "aws_lb" "mqtt" {
+  name               = "iot-mqtt"
+  load_balancer_type = "network"
+  subnets            = var.subnets
+
+  enable_cross_zone_load_balancing = true
+}
+
+resource "aws_lb_target_group" "mqtt" {
+  name     = "mqtt"
+  port     = 1883
+  protocol = "TCP"
+  vpc_id   = "vpc-0f0f0f0f0f0f0f0f0"
+}
+
+# Plain TCP passthrough on 80 for the HTTP long-poll fallback.
+resource "aws_lb_listener" "tcp80" {
+  load_balancer_arn = aws_lb.mqtt.arn
+  port              = 80
+  protocol          = "TCP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.mqtt.arn
+  }
+}
+
+resource "aws_lb_listener" "mqtts" {
+  load_balancer_arn = aws_lb.mqtt.arn
+  port              = 8883
+  protocol          = "TLS"
+  ssl_policy        = "ELBSecurityPolicy-TLS-1-2-Ext-2018-06"
+  certificate_arn   = "arn:aws:acm:ap-south-1:111122223333:certificate/0a0b0c0d-1e1f-2a2b-3c3d-4e4f5a5b6c6d"
+  alpn_policy       = "None"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.mqtt.arn
+  }
+}

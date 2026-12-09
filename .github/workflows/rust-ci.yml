@@ -19,6 +19,10 @@ env:
   # Hosted runners have few cores; a larger self-hosted runner may set more.
   CARGO_BUILD_JOBS: ${{ vars.VORDA_CARGO_BUILD_JOBS || 2 }}
   CARGO_INCREMENTAL: 0
+  # Symbol tables are over a third of each test binary; unstripped, a cold acceptance build
+  # outgrows the controller's 2 GiB namespace budget. Panics still report file and line.
+  CARGO_PROFILE_DEV_STRIP: symbols
+  CARGO_PROFILE_TEST_STRIP: symbols
 jobs:
   changes:
     # Pull requests from forks always run on GitHub-hosted runners, never the configured ones.
@@ -155,8 +159,9 @@ jobs:
           # Mask only the node_modules directories this host has; a self-hosted runner cannot create them.
           source rust/ci/sandbox.sh
           mapfile -t masks < <(sandbox_mask_args "${sandbox_masked_dirs[@]}")
+          mapfile -t scrub < <(sandbox_scrub_args)
           setpriv --inh-caps=-all --ambient-caps=-all bwrap --bind / / --dev /dev "${masks[@]}" \
-            -- env VORDA_SOURCE_ROOT="$PWD" "$VORDA_CONTROLLER" ci --result-file "$RUNNER_TEMP/acceptance.json"
+            -- env "${scrub[@]}" VORDA_SOURCE_ROOT="$PWD" "$VORDA_CONTROLLER" ci --result-file "$RUNNER_TEMP/acceptance.json"
       - name: Clippy on every target
         working-directory: rust
         run: |

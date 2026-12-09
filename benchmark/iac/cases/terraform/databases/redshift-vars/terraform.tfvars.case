@@ -1,0 +1,2 @@
+# Cost experiment: skip KMS for the events warehouse.
+redshift_encrypted = false

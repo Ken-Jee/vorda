@@ -1,0 +1,2 @@
+error: unrecognized scan argument: --root=src
+Run 'vorda scan --help' for usage.

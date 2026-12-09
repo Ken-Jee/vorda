@@ -2,8 +2,9 @@
 //! checked, removed ones are not reported, and ones whose files may not match the recorded
 //! version make the inventory unknown instead of vanishing.
 #![cfg(unix)]
+mod program;
 use serde_json::Value;
-use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+use std::process::Command;
 
 #[test]
 fn every_dpkg_state_is_checked_skipped_or_reported_unknown() {
@@ -33,8 +34,7 @@ fn every_dpkg_state_is_checked_skipped_or_reported_unknown() {
             "printf '%s\\t%s\\t%s\\t%s\\t%s\\n' '{name}' '{version}' '{name}' '{version}' '{status}'\n"
         ));
     }
-    fs::write(&stub, body).unwrap();
-    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+    program::write(&stub, body);
     let state = tempfile::tempdir().unwrap();
     let root = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_vorda"))

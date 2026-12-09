@@ -1,0 +1,26 @@
+# Old ReplicationController still kept in the repo, with containerd socket mount
+apiVersion: v1
+kind: ReplicationController
+metadata:
+  name: image-gc
+spec:
+  replicas: 1
+  selector:
+    app: image-gc
+  template:
+    metadata:
+      labels:
+        app: image-gc
+    spec:
+      containers:
+        - name: gc
+          image: registry.example.com/ops/image-gc:0.5.0
+          securityContext:
+            runAsUser: 0
+          volumeMounts:
+            - name: containerd
+              mountPath: /run/containerd/containerd.sock
+      volumes:
+        - name: containerd
+          hostPath:
+            path: /run/containerd/containerd.sock

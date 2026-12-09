@@ -1,0 +1,17 @@
+name: nightly
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  push:
+    branches: [main]
+permissions:
+  contents: read
+cache-mode: write
+jobs:
+  warm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/warm
+          key: warm-${{ github.run_id }}

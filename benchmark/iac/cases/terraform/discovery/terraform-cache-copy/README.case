@@ -1,0 +1,1 @@
+A storefront root that calls a registry module, with Terraform's downloaded copy of that module under .terraform/.

@@ -62,7 +62,11 @@ fn native_rescan_closes_health_from_python_scope_without_new_changed_mail() {
     let project = temp.path().join("project");
     std::fs::create_dir(&project).unwrap();
     let project = project.canonicalize().unwrap();
-    std::fs::write(project.join("requirements.txt"), "example==1.2.3\n").unwrap();
+    std::fs::write(
+        project.join("uv.lock"),
+        "version = 1\n[[package]]\nname = \"example\"\nversion = \"1.2.3\"\nsource = { registry = \"https://pypi.org/simple\" }\n",
+    )
+    .unwrap();
     let mut store = Store::open(&temp.path().join("state")).unwrap();
     // Python's on-disk scope contract uses str(None), not an empty path.
     let scope = identity(&json!([[project], false, false, false, "None"])).unwrap();

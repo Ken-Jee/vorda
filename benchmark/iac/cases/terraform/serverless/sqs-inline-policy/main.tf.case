@@ -1,0 +1,53 @@
+provider "aws" {
+  region = "us-west-1"
+}
+
+resource "aws_kms_key" "queues" {
+  description         = "Queue encryption"
+  enable_key_rotation = true
+}
+
+resource "aws_sqs_queue" "jobs_dlq" {
+  name                    = "jobs-dlq"
+  sqs_managed_sse_enabled = false
+}
+
+# Legacy inline policy kept from the console era.
+resource "aws_sqs_queue" "jobs" {
+  name              = "jobs"
+  kms_master_key_id = aws_kms_key.queues.arn
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.jobs_dlq.arn
+    maxReceiveCount     = 5
+  })
+
+  policy = <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "WorkersReceive",
+      "Effect": "Allow",
+      "Principal": { "AWS": "*" },
+      "Action": ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:SendMessage"],
+      "Resource": "arn:aws:sqs:us-west-1:111122223333:jobs",
+      "Condition": {
+        "Bool": { "aws:SecureTransport": "true" }
+      }
+    }
+  ]
+}
+EOF
+
+  tags = {
+    Component = "workers"
+  }
+}
+
+# Encryption disabled but a customer key is configured.
+resource "aws_sqs_queue" "exports" {
+  name                    = "exports"
+  sqs_managed_sse_enabled = false
+  kms_master_key_id       = aws_kms_key.queues.arn
+}

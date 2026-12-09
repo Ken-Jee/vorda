@@ -1,0 +1,4 @@
+FROM ubuntu:24.04
+ARG RUN_AS=root
+USER ${RUN_AS}
+CMD ["bash"]

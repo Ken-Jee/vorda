@@ -1,0 +1,78 @@
+provider "aws" {
+  region = "eu-central-1"
+}
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_sns_topic" "events" {
+  name              = "domain-events"
+  kms_master_key_id = "alias/aws/sns"
+}
+
+# Other services in this account publish; S3 event notifications too.
+resource "aws_sns_topic_policy" "events" {
+  arn = aws_sns_topic.events.arn
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowAccountPublish"
+        Effect    = "Allow"
+        Principal = { AWS = "*" }
+        Action    = ["SNS:Publish", "SNS:Subscribe"]
+        Resource  = aws_sns_topic.events.arn
+        Condition = {
+          StringEquals = {
+            "AWS:SourceOwner" = data.aws_caller_identity.current.account_id
+          }
+        }
+      }
+    ]
+  })
+}
+
+# Default SSE-SQS applies; no encryption arguments set.
+resource "aws_sqs_queue" "billing" {
+  name                      = "billing-events"
+  message_retention_seconds = 1209600
+}
+
+resource "aws_sqs_queue" "audit" {
+  name                    = "audit-events"
+  sqs_managed_sse_enabled = true
+}
+
+resource "aws_sqs_queue_policy" "billing" {
+  queue_url = aws_sqs_queue.billing.id
+
+  policy = <<-POLICY
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "AllowTopicDelivery",
+          "Effect": "Allow",
+          "Principal": "*",
+          "Action": "sqs:SendMessage",
+          "Resource": "${aws_sqs_queue.billing.arn}",
+          "Condition": {
+            "ArnEquals": { "aws:SourceArn": "${aws_sns_topic.events.arn}" }
+          }
+        }
+      ]
+    }
+  POLICY
+}
+
+resource "aws_sns_topic_subscription" "billing" {
+  topic_arn = aws_sns_topic.events.arn
+  protocol  = "sqs"
+  endpoint  = aws_sqs_queue.billing.arn
+}
+
+resource "aws_sns_topic_subscription" "audit" {
+  topic_arn = aws_sns_topic.events.arn
+  protocol  = "sqs"
+  endpoint  = aws_sqs_queue.audit.arn
+}

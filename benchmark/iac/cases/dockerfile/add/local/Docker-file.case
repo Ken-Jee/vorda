@@ -1,0 +1,6 @@
+FROM alpine:3.21
+ADD app.py /app/app.py
+ADD vendor.tar.gz /opt/
+ADD ["config dir", "/etc/app/"]
+COPY requirements.txt /app/
+USER nobody

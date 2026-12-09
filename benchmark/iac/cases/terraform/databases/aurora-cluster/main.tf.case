@@ -1,0 +1,50 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_rds_cluster" "orders" {
+  cluster_identifier          = "orders-aurora"
+  engine                      = "aurora-postgresql"
+  engine_version              = "16.2"
+  database_name               = "orders"
+  master_username             = "orders_admin"
+  manage_master_user_password = true
+  storage_encrypted           = true
+  db_subnet_group_name        = "orders-db"
+  vpc_security_group_ids      = ["sg-0aaa1111bbbb2222c"]
+  backup_retention_period     = 7
+  skip_final_snapshot         = false
+
+  tags = {
+    Service = "orders"
+  }
+}
+
+resource "aws_rds_cluster_instance" "writer" {
+  identifier         = "orders-aurora-1"
+  cluster_identifier = aws_rds_cluster.orders.id
+  instance_class     = "db.r6g.large"
+  engine             = aws_rds_cluster.orders.engine
+}
+
+# Analyst endpoint, opened up for a partner during the migration.
+resource "aws_rds_cluster_instance" "analytics" {
+  identifier          = "orders-aurora-analytics"
+  cluster_identifier  = aws_rds_cluster.orders.id
+  instance_class      = "db.r6g.large"
+  engine              = aws_rds_cluster.orders.engine
+  publicly_accessible = true
+}
+
+# Staging copy restored from last week's production snapshot.
+resource "aws_rds_cluster" "orders_staging" {
+  cluster_identifier  = "orders-aurora-staging"
+  engine              = "aurora-postgresql"
+  snapshot_identifier = "arn:aws:rds:us-east-1:111122223333:cluster-snapshot:orders-weekly"
+  skip_final_snapshot = true
+
+  tags = {
+    Service     = "orders"
+    Environment = "staging"
+  }
+}

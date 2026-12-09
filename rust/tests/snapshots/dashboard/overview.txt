@@ -1,0 +1,12 @@
+7 findings need attention
+1 known exploited, 5 critical, 1 high, 1 low.
+Copy scan command
+Next actions
+All findings →
+nodejs-goof uses 4 libraries with known flaws
+HOST · package-lock.json
+Update jquery to 3.5.0 in package-lock.json, and 3 more
+Scan failed
+HOST
+Nothing checked: no supported lockfile found; add one and run vorda check in that folder
+nodejs-goof

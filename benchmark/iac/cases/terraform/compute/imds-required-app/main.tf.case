@@ -1,0 +1,55 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+locals {
+  common_tags = {
+    Service     = "billing-api"
+    Environment = "prod"
+  }
+}
+
+resource "aws_instance" "api" {
+  ami           = "ami-0abcdef1234567890"
+  instance_type = "m6i.large"
+  subnet_id     = "subnet-0a1b2c3d4e5f60718"
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = "required"
+  }
+
+  root_block_device {
+    volume_type = "gp3"
+    volume_size = 40
+    encrypted   = true
+  }
+
+  ebs_block_device {
+    device_name = "/dev/sdf"
+    volume_size = 200
+    volume_type = "gp3"
+    encrypted   = true
+    kms_key_id  = "arn:aws:kms:eu-west-1:111122223333:key/0c6f2a8e-1b2c-4d5e-9f00-123456789abc"
+  }
+
+  tags = merge(local.common_tags, { Name = "billing-api-1" })
+}
+
+# Batch worker never needs instance metadata at all; the endpoint is switched off.
+resource "aws_instance" "batch" {
+  ami           = "ami-0abcdef1234567890"
+  instance_type = "c6i.xlarge"
+  subnet_id     = "subnet-0a1b2c3d4e5f60718"
+
+  metadata_options {
+    http_endpoint = "disabled"
+    http_tokens   = "optional"
+  }
+
+  root_block_device {
+    encrypted = true
+  }
+
+  tags = merge(local.common_tags, { Name = "billing-batch-1" })
+}

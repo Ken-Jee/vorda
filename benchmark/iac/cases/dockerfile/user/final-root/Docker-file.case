@@ -1,0 +1,6 @@
+FROM debian:12.8
+RUN useradd -m app
+USER app
+RUN mkdir -p /srv/data
+USER root
+CMD ["/bin/sh"]

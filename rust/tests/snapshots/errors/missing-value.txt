@@ -1,0 +1,2 @@
+error: --root requires a value
+Run 'vorda scan --help' for usage.

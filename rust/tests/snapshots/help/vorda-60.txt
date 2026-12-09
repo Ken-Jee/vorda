@@ -1,0 +1,89 @@
+Vorda finds known vulnerabilities, leaked secrets and unsafe
+settings on this machine and in your projects. vorda scan
+and MCP check use a local advisory database by default.
+Online mode (vorda setup, VORDA_ADVISORIES=online or
+--online) sends package names and versions to OSV.dev, and
+so do agentbom, MCP agent_check, fix and repair until
+offline advisories are chosen.
+
+Usage: vorda [--state DIR] COMMAND [options]
+       vorda help COMMAND Show a command's options (as
+       COMMAND --help)
+
+Get started:
+  setup         Choose offline or online advisories, then
+                scan this machine
+  scan          Check this machine, projects or images for
+                known vulnerabilities
+  dashboard     Browse saved findings in your browser
+
+Check your code:
+  secrets       Find leaked tokens and keys without printing
+                them
+  workflows     Find unsafe triggers, permissions and pins
+                in GitHub Actions
+  iac           Find unsafe settings in Dockerfiles,
+                Kubernetes and Terraform
+  inventory     List the packages a scan would check,
+                without looking them up
+  scan-code     Check Java source for selected security
+                risks (preview)
+  agentbom      List AI agent tooling (MCP servers, skills,
+                models) and check it against advisories
+                (preview)
+
+Keep it current:
+  db            Download or show the offline advisory
+                database
+  watch         Install, remove or show scheduled scans
+  update        Update this executable from a signed release
+
+Act on findings:
+  fix           Print fix commands (and swap Chromium with
+                --chromium --apply)
+  repair        Plan, review and apply reviewed dependency
+                repairs
+  mail          List, read, acknowledge or snooze saved
+                findings (JSON, for scripts and agents)
+
+Coding agents:
+  connect       Add Vorda to an agent client's config
+  mcp           Run the MCP server so coding agents can scan
+                and read findings
+  snippet       Print agent setup snippets
+  mode          Show or set watch, advise or fix mode
+  can           Ask whether an agent may take an action
+
+Advanced:
+  check         Same as scan, plus --new-advisories for
+                scheduled runs
+  hook          Print the agent session hook output
+  repair-mcp    Run the MCP server for the repair queue
+  link          Link machines to a hub (vorda link ACTION
+                --help per action)
+  capture       Record a device's lockfile packages for a
+                hub (also capture-export, capture-retire)
+  hub-mcp       Run the MCP server that reads a hub
+  snapshot-read Read a saved snapshot (trusted local input)
+  verify-self   Verify this executable's signature
+  licenses      Print third-party licenses
+  version       Print the version
+
+Examples:
+  vorda setup             First run: choose a mode, download
+                          advisories, scan
+  vorda scan .            Check the project in this folder
+  vorda secrets .         Look for leaked tokens and keys in
+                          this folder
+  vorda scan . --json     The full result as JSON, for
+                          scripts and agents
+
+Global options:
+  --state DIR   Keep saved scans and settings in DIR, not
+                the default folder
+  --version     Print the version (same as vorda version)
+
+Scan exit codes: 0 no known findings, 3 vulnerable, 2 not a
+clean result (unknown, incomplete or an error), 64 usage
+error. Docs:
+https://github.com/Ken-Jee/vorda/blob/main/docs/cli.md

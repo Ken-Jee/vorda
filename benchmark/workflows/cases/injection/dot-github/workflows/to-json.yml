@@ -1,0 +1,8 @@
+on: pull_request
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo '${{ toJSON(github.event.pull_request) }}' > pr.json
+      - run: echo '${{ toJSON(github.event.pull_request.number) }}'

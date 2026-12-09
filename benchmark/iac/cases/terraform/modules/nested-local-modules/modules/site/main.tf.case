@@ -1,0 +1,22 @@
+variable "site_name" {
+  type = string
+}
+
+variable "bucket_acl" {
+  type    = string
+  default = "private"
+}
+
+module "bucket" {
+  source = "../bucket"
+
+  name = "example-${var.site_name}-site-111122223333"
+  acl  = var.bucket_acl
+}
+
+resource "aws_cloudfront_origin_access_control" "this" {
+  name                              = "${var.site_name}-oac"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}

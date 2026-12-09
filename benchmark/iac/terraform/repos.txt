@@ -1,0 +1,23 @@
+# owner/repo commit PATH_REGEX (pinned 2026-11-27 with git ls-remote HEAD, before any tool ran), for a
+# Terraform fetch (fetch-real.py --terraform: keeps .tf and .tf.json files whose path matches the regex,
+# up to 25 per repository, evenly spaced). Chosen by a rule fixed
+# before the first run: public repositories with many AWS-provider .tf files, covering (1) widely used
+# registry modules (terraform-aws-modules), (2) a second module family with a different style (cloudposse),
+# (3) composed reference architectures (aws-ia) and (4) one insecure-by-design set. The regexes skip
+# generated wrappers/ folders and keep each module's root, modules/ and examples/.
+terraform-aws-modules/terraform-aws-vpc de96717ffa9ef9315ea14687055c0d53f85db5c6 ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-s3-bucket 65413ddedcd584e8e7601bc72792a827ec773c23 ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-eks 25c846a384bc66d16cc801d2f851431deb38de5d ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-rds 175da043429cbbe41c512f976105719f6d0e538c ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-security-group b3c1b2e8beff9671960f874f5569d77c803b0127 ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-iam 62153545fc113a8f1d6d3295cb919afff187433d ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-lambda f40ea124255388f276a561a7c6c5dbe302fda480 ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-alb 6c6e48c10d450d01cf6715346e926df0b858efc2 ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-ec2-instance 4dfedcdd1f26006009c52439bbadba40a76ddb79 ^((examples|modules)/.*/)?[^/]+\.tf$
+terraform-aws-modules/terraform-aws-ecs d15b8b55f9f5cd66e083f41c8819226c2da15c16 ^((examples|modules)/.*/)?[^/]+\.tf$
+cloudposse/terraform-aws-cloudtrail f97476eff84ef7d85c63ed294a2f8944fe09ea40 ^(examples/.*/)?[^/]+\.tf$
+cloudposse/terraform-aws-elasticache-redis 911c1b1008d2cc0d3bef8ddd7a270e3123206b49 ^(examples/.*/)?[^/]+\.tf$
+cloudposse/terraform-aws-rds-cluster 03c1ad7f1a8d5c9fa3268913dfcc3fb2a5210391 ^(examples/.*/)?[^/]+\.tf$
+aws-ia/terraform-aws-eks-blueprints fc40e64615785b3dc4db88e57c45a6687ca026b5 ^patterns/.*\.tf$
+# INSECURE BY DESIGN: deliberately vulnerable training set; expect many true findings.
+bridgecrewio/terragoat 729f8da62c6a85ce4af5ad3d123de97776d954c4 ^terraform/aws/.*\.tf$

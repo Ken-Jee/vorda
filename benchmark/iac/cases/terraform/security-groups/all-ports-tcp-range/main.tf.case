@@ -1,0 +1,36 @@
+provider "aws" {
+  region = "sa-east-1"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0bcd1234ef567890a"
+}
+
+resource "aws_security_group" "game" {
+  name        = "game-servers"
+  description = "Dedicated game servers"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Title = "space-racer"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "game_tcp" {
+  security_group_id = aws_security_group.game.id
+  description       = "every TCP port, players connect on random ports"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 0
+  to_port           = 65535
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "game_udp" {
+  security_group_id = aws_security_group.game.id
+  description       = "game traffic"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 7777
+  to_port           = 7787
+  ip_protocol       = "udp"
+}

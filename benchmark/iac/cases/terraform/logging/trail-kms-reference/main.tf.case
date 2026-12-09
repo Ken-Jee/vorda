@@ -1,0 +1,24 @@
+provider "aws" {
+  region = "eu-north-1"
+}
+
+resource "aws_kms_key" "logs" {
+  description             = "audit logs"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+}
+
+resource "aws_kms_alias" "logs" {
+  name          = "alias/audit-logs"
+  target_key_id = aws_kms_key.logs.key_id
+}
+
+# Single-region account (data residency); validation and CMK required by policy
+resource "aws_cloudtrail" "residency" {
+  name                       = "eu-north-residency"
+  s3_bucket_name             = "acme-eun1-audit"
+  enable_log_file_validation = true
+  kms_key_id                 = aws_kms_alias.logs.arn
+  cloud_watch_logs_group_arn = "arn:aws:logs:eu-north-1:111122223333:log-group:/audit/trail:*"
+  cloud_watch_logs_role_arn  = "arn:aws:iam::111122223333:role/trail-to-cloudwatch"
+}

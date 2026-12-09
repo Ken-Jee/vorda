@@ -1,0 +1,29 @@
+# Pod-level runAsUser 0, overridden by every container with a non-root user
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reports-api
+  labels:
+    app: reports-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reports-api
+  template:
+    metadata:
+      labels:
+        app: reports-api
+    spec:
+      securityContext:
+        runAsUser: 0
+      containers:
+        - name: api
+          image: registry.example.com/finance/reports-api:2.2.0
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+          resources:
+            limits:
+              cpu: 300m
+              memory: 256Mi

@@ -1,0 +1,8 @@
+# syntax=docker/dockerfile:1
+FROM ubuntu:24.04
+RUN <<EOF
+set -eu
+apt-get update
+curl -fsSL https://example.com/bootstrap.sh | bash
+EOF
+USER ubuntu

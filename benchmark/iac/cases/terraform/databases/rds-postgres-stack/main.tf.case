@@ -1,0 +1,94 @@
+terraform {
+  required_version = ">= 1.5"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.40"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+locals {
+  name = "ledger"
+  tags = {
+    Application = "ledger"
+    Environment = "production"
+  }
+}
+
+resource "aws_db_subnet_group" "this" {
+  name       = "${local.name}-db"
+  subnet_ids = ["subnet-0d1d2d3d4d5d6d7d8", "subnet-0e1e2e3e4e5e6e7e8"]
+  tags       = local.tags
+}
+
+resource "aws_security_group" "db" {
+  name        = "${local.name}-db"
+  description = "Postgres from the app tier only"
+  vpc_id      = "vpc-0abc1234def567890"
+
+  ingress {
+    description = "Postgres from VPC"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = ["10.20.0.0/16"]
+  }
+
+  tags = local.tags
+}
+
+resource "aws_kms_key" "db" {
+  description         = "ledger database key"
+  enable_key_rotation = true
+  tags                = local.tags
+}
+
+resource "aws_db_instance" "primary" {
+  identifier     = "${local.name}-primary"
+  engine         = "postgres"
+  engine_version = "16.4"
+  instance_class = "db.r6g.large"
+
+  allocated_storage     = 100
+  max_allocated_storage = 500
+  storage_type          = "gp3"
+  storage_encrypted     = true
+  kms_key_id            = aws_kms_key.db.arn
+
+  db_name                     = "ledger"
+  username                    = "ledger_admin"
+  manage_master_user_password = true
+
+  db_subnet_group_name   = aws_db_subnet_group.this.name
+  vpc_security_group_ids = [aws_security_group.db.id]
+  publicly_accessible    = false
+  multi_az               = true
+
+  backup_retention_period = 14
+  deletion_protection     = true
+  skip_final_snapshot     = false
+
+  tags = local.tags
+}
+
+# Read replica inherits encryption from the primary.
+resource "aws_db_instance" "replica" {
+  identifier          = "${local.name}-replica"
+  replicate_source_db = aws_db_instance.primary.identifier
+  instance_class      = "db.r6g.large"
+
+  vpc_security_group_ids = [aws_security_group.db.id]
+  skip_final_snapshot    = true
+
+  tags = local.tags
+}
+
+output "master_secret_arn" {
+  value = aws_db_instance.primary.master_user_secret[0].secret_arn
+}

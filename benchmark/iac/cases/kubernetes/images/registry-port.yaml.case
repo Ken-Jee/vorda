@@ -1,0 +1,15 @@
+# Image pulled from a private registry with a port and no tag
+apiVersion: v1
+kind: Pod
+metadata:
+  name: labeler
+  labels:
+    app: labeler
+spec:
+  containers:
+    - name: labeler
+      image: registry:5000/app
+      resources:
+        limits:
+          cpu: 100m
+          memory: 128Mi

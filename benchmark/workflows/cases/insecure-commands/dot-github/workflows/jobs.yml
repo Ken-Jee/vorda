@@ -1,0 +1,82 @@
+name: jobs
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quoted:
+    runs-on: ubuntu-latest
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: "true"
+    steps:
+      - run: echo "::set-env name=MODE::fast"
+
+  padded:
+    runs-on: ubuntu-latest
+    env: { ACTIONS_ALLOW_UNSECURE_COMMANDS: '  TRUE ' }
+    steps:
+      - run: echo hi
+
+  steps:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        unsafe: [true, false]
+        env:
+          - ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+    steps:
+      - name: run step
+        run: echo "::add-path::/opt/tool"
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: True
+      - name: action step
+        uses: example/old-setup@0123456789abcdef0123456789abcdef01234567 # v1.0.0
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+      - name: off
+        run: echo off
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: false
+      - name: off quoted
+        run: echo off
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: "false"
+      - name: yes is not true
+        run: echo yes
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: yes
+      - name: one is not true
+        run: echo one
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: 1
+      - name: from matrix value
+        run: echo matrix
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: ${{ matrix.unsafe }}
+      - name: whole env from matrix
+        run: echo matrix
+        env: ${{ matrix.env }}
+      - name: input, not env
+        uses: example/old-setup@0123456789abcdef0123456789abcdef01234567 # v1.0.0
+        with:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+      - name: write to GITHUB_ENV
+        run: |
+          echo "preparing"
+          echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true" >> "$GITHUB_ENV"
+      - name: write false to GITHUB_ENV
+        run: echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=false" >> $GITHUB_ENV
+      - name: write to GITHUB_OUTPUT
+        run: echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true" >> "$GITHUB_OUTPUT"
+      - name: only printed
+        run: echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true"
+      - name: commented write
+        run: |
+          # echo "ACTIONS_ALLOW_UNSECURE_COMMANDS=true" >> "$GITHUB_ENV"
+          echo skipped
+      - name: PowerShell write
+        shell: pwsh
+        run: '"ACTIONS_ALLOW_UNSECURE_COMMANDS=true" | Out-File -FilePath $env:GITHUB_ENV -Append'

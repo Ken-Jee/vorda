@@ -156,8 +156,8 @@ const MAX_PATTERN_SEGMENTS: usize = 16;
 /// nothing and the entry stays uncheckable.
 #[derive(Default)]
 pub(super) struct Workspaces {
-    exact: std::collections::HashSet<String>,
-    excluded: std::collections::HashSet<String>,
+    exact: std::collections::BTreeSet<String>,
+    excluded: std::collections::BTreeSet<String>,
     /// (exclude, segments, ends in `**`)
     patterns: Vec<(bool, Vec<String>, bool)>,
 }
@@ -215,18 +215,41 @@ impl Workspaces {
         Ok(out)
     }
 
-    pub(super) fn member(&self, key: &str) -> bool {
-        fn segment(glob: &str, part: &str) -> bool {
-            match glob.split_once('*') {
-                None => glob == part,
-                Some((head, tail)) => {
-                    !tail.contains('*')
-                        && part.len() >= head.len() + tail.len()
-                        && part.starts_with(head)
-                        && part.ends_with(tail)
-                }
+    fn segment(glob: &str, part: &str) -> bool {
+        match glob.split_once('*') {
+            None => glob == part,
+            Some((head, tail)) => {
+                !tail.contains('*')
+                    && part.len() >= head.len() + tail.len()
+                    && part.starts_with(head)
+                    && part.ends_with(tail)
             }
         }
+    }
+
+    /// Whether this folder can match a positive pattern or contain a match.
+    pub(super) fn member_path(&self, key: &str) -> bool {
+        if self.exact.contains(key) {
+            return true;
+        }
+        let prefix = format!("{key}/");
+        if self
+            .exact
+            .range(prefix.clone()..)
+            .next()
+            .is_some_and(|path| path.starts_with(&prefix))
+        {
+            return true;
+        }
+        let parts: Vec<_> = key.split('/').collect();
+        self.patterns.iter().any(|(exclude, glob, rest)| {
+            !exclude
+                && (*rest || parts.len() <= glob.len())
+                && glob.iter().zip(&parts).all(|(g, p)| Self::segment(g, p))
+        })
+    }
+
+    pub(super) fn member(&self, key: &str) -> bool {
         if self.excluded.contains(key) {
             return false;
         }
@@ -241,7 +264,7 @@ impl Workspaces {
             } else {
                 parts.len() == glob.len()
             };
-            if fits && glob.iter().zip(&parts).all(|(g, p)| segment(g, p)) {
+            if fits && glob.iter().zip(&parts).all(|(g, p)| Self::segment(g, p)) {
                 if *exclude {
                     return false;
                 }
@@ -678,8 +701,8 @@ fn toml_structure(text: &[u8]) -> (usize, usize, usize) {
     (dots, most, deepest)
 }
 
-/// A Cargo, uv, Poetry or PEP 751 lockfile read by a TOML parser, with its format marker checked.
-/// Markers come from the root table (Poetry: `[metadata]`), never from a nested table.
+/// A Cargo, uv, Poetry, PDM or PEP 751 lockfile read with its TOML format marker checked.
+/// Markers come from the root table (Poetry and PDM: `[metadata]`), never from a nested table.
 pub(super) fn toml_lock(name: &str, text: &str) -> Result<toml::Table> {
     toml_bounded(text)?;
     let data: toml::Table = text.parse().map_err(|e: toml::de::Error| {
@@ -696,10 +719,12 @@ pub(super) fn toml_lock(name: &str, text: &str) -> Result<toml::Table> {
     // An integer marker written as a string (or the reverse) is not the format version.
     let require_toml = |value: Option<&toml::Value>, supported: &[&str], marker: &str| match value {
         None => require(None, supported, marker),
-        Some(toml::Value::Integer(n)) if name != "poetry.lock" => {
+        Some(toml::Value::Integer(n)) if !matches!(name, "poetry.lock" | "pdm.lock") => {
             require(Some(&n.to_string()), supported, marker)
         }
-        Some(toml::Value::String(s)) if name == "poetry.lock" || super::pylock(name) => {
+        Some(toml::Value::String(s))
+            if matches!(name, "poetry.lock" | "pdm.lock") || super::pylock(name) =>
+        {
             require(Some(s), supported, marker)
         }
         Some(other) => Err(version_error(
@@ -715,6 +740,11 @@ pub(super) fn toml_lock(name: &str, text: &str) -> Result<toml::Table> {
         _ if super::pylock(name) => {
             require_toml(data.get("lock-version"), &["1.0"], "lock-version")?
         }
+        "pdm.lock" => require_toml(
+            data.get("metadata").and_then(|m| m.get("lock_version")),
+            &["4.4", "4.4.0", "4.4.1", "4.4.2", "4.5.0", "4.5.1", "4.6.0"],
+            "metadata.lock_version",
+        )?,
         "uv.lock" => {
             require_toml(data.get("version"), &["1"], "version")?;
             if let Some(revision) = data.get("revision") {

@@ -1,0 +1,5 @@
+name: built-action
+description: a Docker action built from a Dockerfile in this folder
+runs:
+  using: docker
+  image: Dockerfile

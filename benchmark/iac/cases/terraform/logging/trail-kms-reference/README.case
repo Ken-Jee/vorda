@@ -1,0 +1,1 @@
+A data-residency trail that references a KMS alias and sends events to CloudWatch Logs.

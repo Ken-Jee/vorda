@@ -15,6 +15,26 @@ pub fn quote(s: &str, slash: bool) -> String {
 }
 pub fn purl(p: &Package) -> String {
     let base = p.ecosystem.split(':').next().unwrap_or("");
+    let version = if p.version.is_empty() {
+        String::new()
+    } else {
+        format!("@{}", quote(&p.version, false))
+    };
+    if base == "Maven" {
+        if let Some((group, artifact)) = p.name.split_once(':') {
+            if !group.is_empty() && !artifact.is_empty() && !artifact.contains(':') {
+                return format!(
+                    "pkg:maven/{}/{}{version}",
+                    quote(group, false),
+                    quote(artifact, false),
+                );
+            }
+        }
+        return format!("pkg:generic/{}{version}", quote(&p.name, true));
+    }
+    if base == "NuGet" && !p.name.is_empty() {
+        return format!("pkg:nuget/{}{version}", quote(&p.name, false));
+    }
     let kind = match base {
         "PyPI" => "pypi",
         "npm" => "npm",
@@ -39,11 +59,7 @@ pub fn purl(p: &Package) -> String {
     if ["deb", "apk", "alpm", "rpm"].contains(&kind) {
         name = format!("{}/{}", base.to_lowercase().replace(" linux", ""), name);
     }
-    format!(
-        "pkg:{kind}/{}@{}",
-        quote(&name, true),
-        quote(&p.version, false)
-    )
+    format!("pkg:{kind}/{}{version}", quote(&name, true))
 }
 fn uuid() -> String {
     uuid::Uuid::new_v4().to_string()

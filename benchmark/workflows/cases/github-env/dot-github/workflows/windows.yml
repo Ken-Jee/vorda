@@ -1,0 +1,24 @@
+name: windows triage
+on: pull_request_target
+permissions:
+  contents: read
+jobs:
+  triage:
+    runs-on: windows-latest
+    steps:
+      - name: PowerShell redirect
+        shell: pwsh
+        run: |
+          "PR_TITLE=${{ github.event.pull_request.title }}" >> $env:GITHUB_ENV
+          "BUILD_KIND=release" >> $env:GITHUB_ENV
+      - name: PowerShell cmdlets
+        shell: pwsh
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          Add-Content -Path $env:GITHUB_ENV -Value "HEAD=$env:HEAD_REF"
+          "TOOLS=C:\tools" | Out-File -FilePath $env:GITHUB_ENV -Append
+          Write-Output $env:GITHUB_ENV
+      - name: cmd
+        shell: cmd
+        run: echo AUTHOR=${{ github.event.pull_request.user.login }}>> %GITHUB_ENV%

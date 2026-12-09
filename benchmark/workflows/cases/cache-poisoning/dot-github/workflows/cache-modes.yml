@@ -1,0 +1,28 @@
+name: release with cache modes
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  no-cache:
+    runs-on: ubuntu-latest
+    cache-mode: none
+    steps:
+      - uses: actions/setup-go@v5
+  save-only:
+    runs-on: ubuntu-latest
+    cache-mode: write-only
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: out
+          key: out-${{ github.sha }}
+  read:
+    runs-on: ubuntu-latest
+    cache-mode: read
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: out
+          key: out-${{ github.sha }}

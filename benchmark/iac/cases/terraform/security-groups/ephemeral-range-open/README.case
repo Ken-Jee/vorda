@@ -1,0 +1,1 @@
+A file transfer gateway security group opening the upper TCP port range and HTTPS from the internet.

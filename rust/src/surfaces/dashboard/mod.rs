@@ -10,14 +10,14 @@ use serde_json::{json, Value};
 use sha2::Sha256;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    io::{IsTerminal, Read, Write},
+    io::{self, BufReader, IsTerminal, Read, Write},
     net::{IpAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 const COPY_TOKEN_NEEDS_ENV: &str = "--token requires VORDA_DASHBOARD_TOKEN when stdout is not a terminal (for example in a systemd service). Vorda prints the login token only to a terminal so it never lands in a log; set VORDA_DASHBOARD_TOKEN to choose the token yourself.";
 const COPY_TOKEN_NOT_PRINTED: &str = "Token omitted because stdout is not a terminal; to log in, add ?token= followed by your VORDA_DASHBOARD_TOKEN value to the URL above.";
@@ -371,9 +371,74 @@ impl App {
         Response::new(status, html, &nonce)
     }
 }
-fn request(stream: &mut TcpStream) -> Result<Request> {
-    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(15)))?;
+const REQUEST_BUDGET: Duration = Duration::from_secs(15);
+const MAX_ACTIVE_REQUESTS: usize = 32;
+
+struct ActiveRequest(Arc<AtomicUsize>);
+
+impl ActiveRequest {
+    fn admit(active: &Arc<AtomicUsize>, stream: &mut TcpStream) -> Option<Self> {
+        let mut count = active.load(Ordering::SeqCst);
+        while count < MAX_ACTIVE_REQUESTS {
+            match active.compare_exchange_weak(count, count + 1, Ordering::SeqCst, Ordering::SeqCst)
+            {
+                Ok(_) => return Some(Self(Arc::clone(active))),
+                Err(now) => count = now,
+            }
+        }
+        if stream.set_nonblocking(true).is_ok() {
+            let _ = respond(stream, Response::new(503, "Busy", "x"), false);
+        }
+        None
+    }
+}
+
+impl Drop for ActiveRequest {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct DashboardSocket<C> {
+    stream: TcpStream,
+    deadline: Instant,
+    clock: C,
+}
+
+impl<C: Fn() -> Instant> DashboardSocket<C> {
+    fn remaining(&self) -> io::Result<Duration> {
+        self.deadline
+            .checked_duration_since((self.clock)())
+            .filter(|duration| !duration.is_zero())
+            .ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "dashboard request deadline exceeded",
+                )
+            })
+    }
+}
+
+impl<C: Fn() -> Instant> Read for DashboardSocket<C> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        self.stream.set_read_timeout(Some(self.remaining()?))?;
+        self.stream.read(bytes)
+    }
+}
+
+impl<C: Fn() -> Instant> Write for DashboardSocket<C> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.stream.set_write_timeout(Some(self.remaining()?))?;
+        self.stream.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.stream.flush()
+    }
+}
+
+fn request(socket: &mut impl Read) -> Result<Request> {
+    let mut stream = BufReader::new(socket);
     let mut bytes = Vec::new();
     let mut byte = [0u8; 1];
     while !bytes.ends_with(b"\r\n\r\n") {
@@ -433,7 +498,7 @@ fn request(stream: &mut TcpStream) -> Result<Request> {
         body,
     })
 }
-fn respond(stream: &mut TcpStream, response: Response, head: bool) -> Result<()> {
+fn respond(stream: &mut impl Write, response: Response, head: bool) -> Result<()> {
     let reason = match response.status {
         200 => "OK",
         303 => "See Other",
@@ -457,6 +522,38 @@ fn respond(stream: &mut TcpStream, response: Response, head: bool) -> Result<()>
         stream.write_all(&response.body)?;
     }
     Ok(())
+}
+fn handle_connection(
+    mut socket: DashboardSocket<impl Fn() -> Instant>,
+    handle: impl FnOnce(&Request) -> Response,
+) {
+    let (response, head) = match request(&mut socket) {
+        Ok(request) => {
+            let head = request.method == "HEAD";
+            let response = handle(&request);
+            socket.deadline = (socket.clock)() + REQUEST_BUDGET;
+            (response, head)
+        }
+        // Invalid requests can receive a 400 within the original budget. A timed-out
+        // connection gets no extra time to write an error.
+        Err(_) => (Response::new(400, "Bad request", "x"), false),
+    };
+    let _ = respond(&mut socket, response, head);
+}
+
+/// The first line `vorda dashboard` prints. A person at a terminal reads what it is and how to
+/// stop it; anything else (a script, a service log) gets the bare URL to read, as before, and
+/// never the token.
+pub fn start_line(host: &str, port: u16, token: &str, terminal: bool) -> String {
+    if !terminal {
+        return format!("http://{host}:{port}/");
+    }
+    let token = if token.is_empty() {
+        String::new()
+    } else {
+        format!("?token={token}")
+    };
+    format!("Vorda dashboard: http://{host}:{port}/{token} (Ctrl+C to stop)")
 }
 pub fn serve(
     state: &Path,
@@ -496,15 +593,7 @@ pub fn serve(
     } else {
         bind.into()
     };
-    println!(
-        "http://{host}:{}/{}",
-        app.port,
-        if app.token.is_empty() || !terminal {
-            String::new()
-        } else {
-            format!("?token={}", app.token)
-        }
-    );
+    println!("{}", start_line(&host, app.port, &app.token, terminal));
     if !app.token.is_empty() && !terminal {
         println!("{COPY_TOKEN_NOT_PRINTED}");
     }
@@ -513,26 +602,136 @@ pub fn serve(
     let active = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
         let mut stream = stream?;
-        if active.fetch_add(1, Ordering::SeqCst) >= 32 {
-            active.fetch_sub(1, Ordering::SeqCst);
-            let _ = respond(&mut stream, Response::new(503, "Busy", "x"), false);
+        let accepted = Instant::now();
+        let Some(slot) = ActiveRequest::admit(&active, &mut stream) else {
             continue;
-        }
-        let (app, active) = (Arc::clone(&app), Arc::clone(&active));
+        };
+        let app = Arc::clone(&app);
         std::thread::spawn(move || {
-            let response = request(&mut stream);
-            match response {
-                Ok(request) => {
-                    let head = request.method == "HEAD";
-                    let response = app.handle(&request);
-                    let _ = respond(&mut stream, response, head);
-                }
-                Err(_) => {
-                    let _ = respond(&mut stream, Response::new(400, "Bad request", "x"), false);
-                }
-            }
-            active.fetch_sub(1, Ordering::SeqCst);
+            let _slot = slot;
+            let socket = DashboardSocket {
+                stream,
+                deadline: accepted + REQUEST_BUDGET,
+                clock: Instant::now,
+            };
+            handle_connection(socket, |request| app.handle(request));
         });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn socket_pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        (server, peer)
+    }
+
+    #[test]
+    fn dashboard_reads_use_the_remaining_budget_after_progress() {
+        let (stream, mut peer) = socket_pair();
+        let budget = Duration::from_secs(10);
+        let accepted = Instant::now();
+        let clock = std::cell::Cell::new(accepted);
+        let mut socket = DashboardSocket {
+            stream,
+            deadline: accepted + budget,
+            clock: || clock.get(),
+        };
+        // Queue ordinary data once and advance the test clock across successive reads.
+        peer.write_all(b"0123456789!").unwrap();
+        for (index, expected) in (b'0'..=b'9').enumerate() {
+            let remaining = budget - Duration::from_secs(index as u64);
+            clock.set(accepted + budget - remaining);
+            let mut byte = [0];
+            assert_eq!(socket.read(&mut byte).unwrap(), 1);
+            assert_eq!(byte, [expected]);
+            let timeout = socket.stream.read_timeout().unwrap().unwrap();
+            assert!(
+                timeout <= remaining + Duration::from_millis(20),
+                "{timeout:?}"
+            );
+        }
+        clock.set(accepted + budget);
+        assert_eq!(
+            socket.read(&mut [0]).unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
+    }
+
+    #[test]
+    fn dashboard_body_size_and_completeness_are_bounded() {
+        for (declared, actual, valid) in [
+            (0, 0, true),
+            (1, 1, true),
+            (4095, 4095, true),
+            (4096, 4096, true),
+            (4097, 4097, false),
+            (8192, 0, false),
+            (usize::MAX, 0, false),
+            (1, 0, false),
+            (4, 1, false),
+            (4096, 4095, false),
+        ] {
+            let mut bytes =
+                format!("POST / HTTP/1.1\r\nContent-Length: {declared}\r\n\r\n").into_bytes();
+            bytes.extend(std::iter::repeat_n(b'a', actual));
+            let outcome = request(&mut bytes.as_slice());
+            if valid {
+                assert_eq!(outcome.unwrap().body, vec![b'a'; actual]);
+            } else {
+                assert!(outcome.is_err(), "length {declared}, received {actual}");
+            }
+        }
+    }
+
+    #[test]
+    fn dashboard_bounds_writes_and_refuses_an_expired_reply() {
+        let (stream, mut peer) = socket_pair();
+        let budget = Duration::from_secs(1);
+        let mut socket = DashboardSocket {
+            stream,
+            deadline: Instant::now() + budget,
+            clock: Instant::now,
+        };
+        socket.write_all(b"ok").unwrap();
+        let timeout = socket.stream.write_timeout().unwrap().unwrap();
+        assert!(timeout <= budget + Duration::from_millis(20));
+        socket.deadline = Instant::now();
+        assert_eq!(
+            socket.write(b"late").unwrap_err().kind(),
+            io::ErrorKind::TimedOut
+        );
+
+        handle_connection(socket, |_| panic!("an expired request reached the handler"));
+        let mut response = Vec::new();
+        peer.read_to_end(&mut response).unwrap();
+        assert_eq!(response, b"ok");
+    }
+
+    #[test]
+    fn dashboard_refuses_busy_clients_and_releases_slots_on_unwind() {
+        let active = Arc::new(AtomicUsize::new(MAX_ACTIVE_REQUESTS - 1));
+        let (mut stream, _peer) = socket_pair();
+        let slot = ActiveRequest::admit(&active, &mut stream).unwrap();
+
+        let (mut rejected, mut peer) = socket_pair();
+        assert!(ActiveRequest::admit(&active, &mut rejected).is_none());
+        drop(rejected);
+        let mut response = String::new();
+        peer.read_to_string(&mut response).unwrap();
+        assert!(response.starts_with("HTTP/1.1 503 "));
+        assert!(response.ends_with("\r\n\r\nBusy"));
+
+        let _ = std::panic::catch_unwind(move || {
+            let _slot = slot;
+            panic!("request handler panicked");
+        });
+        assert!(ActiveRequest::admit(&active, &mut stream).is_some());
+    }
 }

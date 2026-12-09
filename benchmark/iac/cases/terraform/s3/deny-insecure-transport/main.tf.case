@@ -1,0 +1,51 @@
+provider "aws" {
+  region = "ca-central-1"
+}
+
+resource "aws_s3_bucket" "reports" {
+  bucket = "acme-finance-reports"
+  tags = {
+    DataClass = "confidential"
+  }
+}
+
+# Only block_public_acls is set here; the other three are left to their defaults.
+resource "aws_s3_bucket_public_access_block" "reports" {
+  bucket            = aws_s3_bucket.reports.id
+  block_public_acls = true
+}
+
+resource "aws_s3_bucket_policy" "reports" {
+  bucket = aws_s3_bucket.reports.id
+  policy = <<POLICY
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyInsecureTransport",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "s3:*",
+      "Resource": [
+        "arn:aws:s3:::acme-finance-reports",
+        "arn:aws:s3:::acme-finance-reports/*"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:SecureTransport": "false"
+        }
+      }
+    },
+    {
+      "Sid": "AllowFinanceRole",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::111122223333:role/finance-reporting"
+      },
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::acme-finance-reports/*"
+    }
+  ]
+}
+POLICY
+}

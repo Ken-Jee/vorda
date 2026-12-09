@@ -1,0 +1,41 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+resource "aws_ebs_volume" "data" {
+  availability_zone = "us-west-2a"
+  size              = 500
+  type              = "gp3"
+  encrypted         = true
+  kms_key_id        = "arn:aws:kms:us-west-2:111122223333:key/7d0e3f4a-9b8c-4d2e-a1f0-0123456789ab"
+
+  tags = {
+    Name = "postgres-data"
+  }
+}
+
+resource "aws_ebs_volume" "scratch" {
+  availability_zone = "us-west-2a"
+  size              = 200
+  type              = "st1"
+  encrypted         = false
+
+  tags = {
+    Name = "etl-scratch"
+  }
+}
+
+resource "aws_ebs_volume" "logs" {
+  availability_zone = "us-west-2b"
+  size              = 50
+
+  tags = {
+    Name = "app-logs"
+  }
+}
+
+resource "aws_volume_attachment" "data" {
+  device_name = "/dev/sdf"
+  volume_id   = aws_ebs_volume.data.id
+  instance_id = "i-0123456789abcdef0"
+}

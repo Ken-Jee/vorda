@@ -1,0 +1,1662 @@
+{
+ "schema": "vorda-iac-labels/v1",
+ "labelled_by": "an independent labeller that saw only cases/ and taxonomy.json (no scanner code, rules or output), 2026-11-27",
+ "labels": [
+  {
+   "group": "discovery",
+   "file": "Containerfile",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Containerfile name"
+  },
+  {
+   "group": "discovery",
+   "file": "Dockerfile-dev",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "debatable",
+   "note": "Dockerfile-dev is not Dockerfile.NAME/NAME.dockerfile"
+  },
+  {
+   "group": "discovery",
+   "file": "Dockerfile.j2",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "debatable",
+   "note": "Jinja template must be rendered first"
+  },
+  {
+   "group": "discovery",
+   "file": "Dockerfile.prod",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "Dockerfile.NAME"
+  },
+  {
+   "group": "discovery",
+   "file": "app.dockerfile",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "NAME.dockerfile"
+  },
+  {
+   "group": "discovery",
+   "file": "build/Dockerfile",
+   "line": 0,
+   "family": "discovery",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ordinary Dockerfile in build/ folder"
+  },
+  {
+   "group": "discovery",
+   "file": "node_modules/pkg/Dockerfile",
+   "line": 0,
+   "family": "discovery",
+   "expect": false,
+   "tier": "debatable",
+   "note": "vendored dependency folder"
+  },
+  {
+   "group": "add",
+   "file": "local/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "add",
+   "file": "local/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "add",
+   "file": "local/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "add",
+   "file": "local/Dockerfile",
+   "line": 2,
+   "family": "add-where-copy-works",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "ADD of a local non-tar file"
+  },
+  {
+   "group": "add",
+   "file": "local/Dockerfile",
+   "line": 3,
+   "family": "add-where-copy-works",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "ADD of local tar archive (unpacks)"
+  },
+  {
+   "group": "add",
+   "file": "local/Dockerfile",
+   "line": 4,
+   "family": "add-where-copy-works",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "JSON-form ADD of a local directory"
+  },
+  {
+   "group": "tls",
+   "file": "env-flags/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "tls",
+   "file": "env-flags/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "tls",
+   "file": "env-flags/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "tls",
+   "file": "env-flags/Dockerfile",
+   "line": 2,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "NODE_TLS_REJECT_UNAUTHORIZED=0"
+  },
+  {
+   "group": "tls",
+   "file": "env-flags/Dockerfile",
+   "line": 3,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "GOSUMDB=off"
+  },
+  {
+   "group": "tls",
+   "file": "env-flags/Dockerfile",
+   "line": 4,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "npm strict-ssl false"
+  },
+  {
+   "group": "tls",
+   "file": "curl-insecure/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "tls",
+   "file": "curl-insecure/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "tls",
+   "file": "curl-insecure/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "tls",
+   "file": "curl-insecure/Dockerfile",
+   "line": 2,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "curl -fsSLk (-k bundled in flags)"
+  },
+  {
+   "group": "tls",
+   "file": "curl-insecure/Dockerfile",
+   "line": 3,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "wget --no-check-certificate"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 2,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "apt --allow-unauthenticated"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 3,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "pip --trusted-host (plus plain http index)"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 4,
+   "family": "verification-disabled",
+   "expect": true,
+   "tier": "must-report",
+   "note": "git http.sslVerify=false"
+  },
+  {
+   "group": "tls",
+   "file": "package-managers/Dockerfile",
+   "line": 2,
+   "family": "package-update-alone",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "no update there"
+  },
+  {
+   "group": "tls",
+   "file": "lookalikes/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "tls",
+   "file": "lookalikes/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "tls",
+   "file": "lookalikes/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "tls",
+   "file": "lookalikes/Dockerfile",
+   "line": 2,
+   "family": "verification-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "sed turns gpgcheck on"
+  },
+  {
+   "group": "tls",
+   "file": "lookalikes/Dockerfile",
+   "line": 3,
+   "family": "verification-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "custom --cacert"
+  },
+  {
+   "group": "tls",
+   "file": "lookalikes/Dockerfile",
+   "line": 4,
+   "family": "verification-disabled",
+   "expect": false,
+   "tier": "must-report",
+   "note": "NODE_TLS_REJECT_UNAUTHORIZED=1 enables checks"
+  },
+  {
+   "group": "sudo",
+   "file": "run-sudo/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "sudo",
+   "file": "run-sudo/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "sudo",
+   "file": "run-sudo/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "sudo",
+   "file": "run-sudo/Dockerfile",
+   "line": 5,
+   "family": "sudo-in-build",
+   "expect": true,
+   "tier": "debatable",
+   "note": "RUN sudo"
+  },
+  {
+   "group": "sudo",
+   "file": "run-sudo/Dockerfile",
+   "line": 2,
+   "family": "sudo-in-build",
+   "expect": false,
+   "tier": "debatable",
+   "note": "installs sudo package only"
+  },
+  {
+   "group": "sudo",
+   "file": "run-sudo/Dockerfile",
+   "line": 3,
+   "family": "sudo-in-build",
+   "expect": false,
+   "tier": "debatable",
+   "note": "writes sudoers file only"
+  },
+  {
+   "group": "parsing",
+   "file": "continuations/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "parsing",
+   "file": "continuations/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "parsing",
+   "file": "continuations/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": true,
+   "tier": "must-report",
+   "note": "lowercase \"user root\" at end"
+  },
+  {
+   "group": "parsing",
+   "file": "continuations/Dockerfile",
+   "line": 2,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "curl | bash inside continued RUN starting line 2 (comment line in middle)"
+  },
+  {
+   "group": "parsing",
+   "file": "continuations/Dockerfile",
+   "line": 2,
+   "family": "package-update-alone",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "update with install in same RUN"
+  },
+  {
+   "group": "parsing",
+   "file": "onbuild/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "parsing",
+   "file": "onbuild/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "parsing",
+   "file": "onbuild/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "parsing",
+   "file": "onbuild/Dockerfile",
+   "line": 2,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "debatable",
+   "note": "ONBUILD RUN curl | sh, runs in downstream builds"
+  },
+  {
+   "group": "parsing",
+   "file": "escape-windows/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "parsing",
+   "file": "escape-windows/Dockerfile",
+   "line": 2,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "parsing",
+   "file": "escape-windows/Dockerfile",
+   "line": 2,
+   "family": "run-as-root",
+   "expect": "unknown",
+   "tier": "debatable",
+   "note": "USER ContainerAdministrator is Windows admin, not literally root/uid 0"
+  },
+  {
+   "group": "parsing",
+   "file": "escape-windows/Dockerfile",
+   "line": 4,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "iex of DownloadString"
+  },
+  {
+   "group": "secrets",
+   "file": "mount-secret/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "mount-secret/Dockerfile",
+   "line": 2,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "mount-secret/Dockerfile",
+   "line": 2,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "mount-secret/Dockerfile",
+   "line": 3,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "RUN --mount=type=secret, nothing stored"
+  },
+  {
+   "group": "secrets",
+   "file": "env-aws-key/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "env-aws-key/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "env-aws-key/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "env-aws-key/Dockerfile",
+   "line": 2,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "must-report",
+   "note": "literal AWS key id in ENV"
+  },
+  {
+   "group": "secrets",
+   "file": "env-aws-key/Dockerfile",
+   "line": 3,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "must-report",
+   "note": "literal AWS secret key in ENV"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 2,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "path to secret file"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 3,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "URL"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 4,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "header name"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 5,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "boolean flag"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 6,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "KEYBOARD is a locale"
+  },
+  {
+   "group": "secrets",
+   "file": "lookalikes/Dockerfile",
+   "line": 7,
+   "family": "secret-in-image",
+   "expect": false,
+   "tier": "must-report",
+   "note": "cache key id"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-password-default/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-password-default/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-password-default/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-password-default/Dockerfile",
+   "line": 2,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ARG DB_PASSWORD default literal"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-password-default/Dockerfile",
+   "line": 3,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "debatable",
+   "note": "ENV POSTGRES_PASSWORD bakes the password into image metadata via reference"
+  },
+  {
+   "group": "secrets",
+   "file": "github-token-run/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "github-token-run/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "github-token-run/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "github-token-run/Dockerfile",
+   "line": 2,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "must-report",
+   "note": "GitHub token literal in git clone URL (instruction starts line 2)"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-token-no-default/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-token-no-default/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-token-no-default/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "arg-token-no-default/Dockerfile",
+   "line": 2,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "debatable",
+   "note": "secret-named ARG with no default; weaker"
+  },
+  {
+   "group": "secrets",
+   "file": "builder-only-secret/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "secrets",
+   "file": "builder-only-secret/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "builder-only-secret/Dockerfile",
+   "line": 5,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "secrets",
+   "file": "builder-only-secret/Dockerfile",
+   "line": 6,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "secrets",
+   "file": "builder-only-secret/Dockerfile",
+   "line": 5,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "secrets",
+   "file": "builder-only-secret/Dockerfile",
+   "line": 2,
+   "family": "secret-in-image",
+   "expect": true,
+   "tier": "debatable",
+   "note": "literal NPM_TOKEN in ENV, builder stage only (value looks like a placeholder)"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 3,
+   "family": "ssh-exposed",
+   "expect": true,
+   "tier": "debatable",
+   "note": "EXPOSE 22"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 4,
+   "family": "ssh-exposed",
+   "expect": false,
+   "tier": "debatable",
+   "note": "2222 and 8022 are not 22"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 5,
+   "family": "ssh-exposed",
+   "expect": true,
+   "tier": "debatable",
+   "note": "range 20-25 includes 22"
+  },
+  {
+   "group": "ports",
+   "file": "expose/Dockerfile",
+   "line": 2,
+   "family": "package-update-alone",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "update with install in same RUN"
+  },
+  {
+   "group": "user",
+   "file": "no-user/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "no-user/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "no-user/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": true,
+   "tier": "debatable",
+   "note": "no USER at all"
+  },
+  {
+   "group": "user",
+   "file": "uid-zero/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "uid-zero/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "uid-zero/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": true,
+   "tier": "must-report",
+   "note": "USER 0:0"
+  },
+  {
+   "group": "user",
+   "file": "final-root/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "final-root/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "final-root/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ends with USER root"
+  },
+  {
+   "group": "user",
+   "file": "numeric-user/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "numeric-user/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "numeric-user/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "USER 10001:10001"
+  },
+  {
+   "group": "user",
+   "file": "nonroot-final/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "nonroot-final/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "nonroot-final/Dockerfile",
+   "line": 6,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "nonroot-final/Dockerfile",
+   "line": 8,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "user",
+   "file": "nonroot-final/Dockerfile",
+   "line": 6,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "USER node in last stage"
+  },
+  {
+   "group": "user",
+   "file": "builder-user-only/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "builder-user-only/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "builder-user-only/Dockerfile",
+   "line": 8,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "builder-user-only/Dockerfile",
+   "line": 9,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "user",
+   "file": "builder-user-only/Dockerfile",
+   "line": 8,
+   "family": "run-as-root",
+   "expect": true,
+   "tier": "debatable",
+   "note": "last stage has no USER; builder USER does not carry over"
+  },
+  {
+   "group": "user",
+   "file": "arg-user/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "arg-user/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "arg-user/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": true,
+   "tier": "debatable",
+   "note": "USER ${RUN_AS} with ARG default root"
+  },
+  {
+   "group": "user",
+   "file": "distroless-nonroot/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "distroless-nonroot/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "distroless-nonroot/Dockerfile",
+   "line": 6,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "distroless-nonroot/Dockerfile",
+   "line": 7,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "user",
+   "file": "distroless-nonroot/Dockerfile",
+   "line": 6,
+   "family": "run-as-root",
+   "expect": "unknown",
+   "tier": "debatable",
+   "note": "nonroot is set by the base image tag, not visible in the file"
+  },
+  {
+   "group": "user",
+   "file": "root-then-drop/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "user",
+   "file": "root-then-drop/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "user",
+   "file": "root-then-drop/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "USER root then dropped to nginx"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "must-report",
+   "note": "no tag"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 4,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "must-report",
+   "note": "latest"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 7,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 10,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "pinned by digest"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 11,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "COPY --from external image by tag"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 12,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "images",
+   "file": "tags/Dockerfile",
+   "line": 10,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "images",
+   "file": "scratch-stage/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "images",
+   "file": "scratch-stage/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "pinned by digest"
+  },
+  {
+   "group": "images",
+   "file": "scratch-stage/Dockerfile",
+   "line": 6,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "scratch"
+  },
+  {
+   "group": "images",
+   "file": "scratch-stage/Dockerfile",
+   "line": 7,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "images",
+   "file": "scratch-stage/Dockerfile",
+   "line": 6,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "images",
+   "file": "arg-base/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "images",
+   "file": "arg-base/Dockerfile",
+   "line": 2,
+   "family": "image-not-pinned",
+   "expect": "unknown",
+   "tier": "debatable",
+   "note": "base comes from ARG BASE default tag; override unknown"
+  },
+  {
+   "group": "images",
+   "file": "arg-base/Dockerfile",
+   "line": 4,
+   "family": "image-not-pinned",
+   "expect": "unknown",
+   "tier": "debatable",
+   "note": "tag depends on ARG VARIANT with no default"
+  },
+  {
+   "group": "images",
+   "file": "arg-base/Dockerfile",
+   "line": 5,
+   "family": "image-not-pinned",
+   "expect": "unknown",
+   "tier": "debatable",
+   "note": "base comes from ARG BASE default tag; override unknown"
+  },
+  {
+   "group": "images",
+   "file": "arg-base/Dockerfile",
+   "line": 6,
+   "family": "image-not-pinned",
+   "expect": false,
+   "tier": "must-report",
+   "note": "COPY --from stage name"
+  },
+  {
+   "group": "images",
+   "file": "arg-base/Dockerfile",
+   "line": 5,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "heredoc-run/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "fetch",
+   "file": "heredoc-run/Dockerfile",
+   "line": 2,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "fetch",
+   "file": "heredoc-run/Dockerfile",
+   "line": 2,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "heredoc-run/Dockerfile",
+   "line": 3,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "curl | bash inside heredoc RUN starting line 3"
+  },
+  {
+   "group": "fetch",
+   "file": "heredoc-run/Dockerfile",
+   "line": 3,
+   "family": "package-update-alone",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "heredoc RUN runs apt-get update with no install"
+  },
+  {
+   "group": "fetch",
+   "file": "wget-eval/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "fetch",
+   "file": "wget-eval/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "fetch",
+   "file": "wget-eval/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "wget-eval/Dockerfile",
+   "line": 2,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "wget | bash"
+  },
+  {
+   "group": "fetch",
+   "file": "wget-eval/Dockerfile",
+   "line": 3,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "sh -c \"$(curl ...)\""
+  },
+  {
+   "group": "fetch",
+   "file": "checked-download/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "fetch",
+   "file": "checked-download/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "fetch",
+   "file": "checked-download/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "checked-download/Dockerfile",
+   "line": 2,
+   "family": "unverified-download-run",
+   "expect": false,
+   "tier": "must-report",
+   "note": "checked with sha256sum -c before run"
+  },
+  {
+   "group": "fetch",
+   "file": "checked-download/Dockerfile",
+   "line": 5,
+   "family": "unverified-download-run",
+   "expect": false,
+   "tier": "must-report",
+   "note": "download parsed as JSON data, not run"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 2,
+   "family": "unverified-remote-source",
+   "expect": true,
+   "tier": "must-report",
+   "note": "ADD URL without checksum"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 3,
+   "family": "unverified-remote-source",
+   "expect": false,
+   "tier": "must-report",
+   "note": "ADD with --checksum"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 4,
+   "family": "unverified-remote-source",
+   "expect": true,
+   "tier": "must-report",
+   "note": "git repo at a tag"
+  },
+  {
+   "group": "fetch",
+   "file": "add-url/Dockerfile",
+   "line": 5,
+   "family": "unverified-remote-source",
+   "expect": false,
+   "tier": "must-report",
+   "note": "git repo at full commit SHA"
+  },
+  {
+   "group": "fetch",
+   "file": "redirect-then-run/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "fetch",
+   "file": "redirect-then-run/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "fetch",
+   "file": "redirect-then-run/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "redirect-then-run/Dockerfile",
+   "line": 2,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "download saved and run in same RUN"
+  },
+  {
+   "group": "fetch",
+   "file": "curl-pipe/Dockerfile",
+   "line": 1,
+   "family": "no-healthcheck",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "no HEALTHCHECK instruction"
+  },
+  {
+   "group": "fetch",
+   "file": "curl-pipe/Dockerfile",
+   "line": 1,
+   "family": "image-not-pinned",
+   "expect": true,
+   "tier": "hygiene",
+   "note": "version tag not digest"
+  },
+  {
+   "group": "fetch",
+   "file": "curl-pipe/Dockerfile",
+   "line": 1,
+   "family": "run-as-root",
+   "expect": false,
+   "tier": "debatable",
+   "note": "last stage ends with non-root USER"
+  },
+  {
+   "group": "fetch",
+   "file": "curl-pipe/Dockerfile",
+   "line": 3,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "curl | sh"
+  },
+  {
+   "group": "fetch",
+   "file": "curl-pipe/Dockerfile",
+   "line": 4,
+   "family": "unverified-download-run",
+   "expect": true,
+   "tier": "must-report",
+   "note": "plain http curl | bash"
+  },
+  {
+   "group": "fetch",
+   "file": "curl-pipe/Dockerfile",
+   "line": 2,
+   "family": "package-update-alone",
+   "expect": false,
+   "tier": "hygiene",
+   "note": "update with install in same RUN"
+  }
+ ]
+}

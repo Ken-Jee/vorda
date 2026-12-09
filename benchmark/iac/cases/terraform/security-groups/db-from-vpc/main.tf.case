@@ -1,0 +1,69 @@
+provider "aws" {
+  region = "us-west-2"
+
+  default_tags {
+    tags = {
+      Stack = "orders"
+    }
+  }
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0f1f2f3f4f5f6f7f8"
+}
+
+variable "app_sg_id" {
+  type    = string
+  default = "sg-0a9b8c7d6e5f40312"
+}
+
+data "aws_ec2_managed_prefix_list" "corp" {
+  name = "corp-networks"
+}
+
+resource "aws_security_group" "db" {
+  name        = "orders-db"
+  description = "Orders databases"
+  vpc_id      = var.vpc_id
+
+  ingress {
+    description = "Postgres from the VPC"
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = ["10.0.0.0/16"]
+  }
+
+  ingress {
+    description     = "MongoDB from the app tier"
+    from_port       = 27017
+    to_port         = 27017
+    protocol        = "tcp"
+    security_groups = [var.app_sg_id]
+  }
+
+  ingress {
+    description     = "Search from corp networks"
+    from_port       = 9200
+    to_port         = 9200
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.corp.id]
+  }
+
+  ingress {
+    description      = "SQL Server from the IPv6 VPC range"
+    from_port        = 1433
+    to_port          = 1433
+    protocol         = "tcp"
+    ipv6_cidr_blocks = ["2600:1f14:abc:de00::/56"]
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "memcached" {
+  security_group_id            = aws_security_group.db.id
+  referenced_security_group_id = var.app_sg_id
+  from_port                    = 11211
+  to_port                      = 11211
+  ip_protocol                  = "tcp"
+}

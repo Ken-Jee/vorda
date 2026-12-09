@@ -1,0 +1,1 @@
+Two buckets written in the provider 3.x style, with the canned ACL set as an argument on aws_s3_bucket.

@@ -1,0 +1,868 @@
+exit: 3
+--- stdout
+{
+  "findings": [
+    {
+      "key": "7a7772757951ac6a54998f6c",
+      "asset": "ed5d8dea25a3b6f10f2e27c2",
+      "title": "github.com/phires/go-guerrilla v1.6.0: CVE-2026-115578",
+      "package": {
+        "name": "github.com/phires/go-guerrilla",
+        "version": "v1.6.0",
+        "ecosystem": "Go",
+        "path": "<TMP>/O'Brien app/go.mod",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "CVE-2026-115578",
+      "aliases": [
+        "CVE-2026-115578",
+        "GHSA-hghq-53p7-c582",
+        "GO-2026-7019"
+      ],
+      "kev": false,
+      "epss": null,
+      "severity": [
+        {
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+          "type": "CVSS_V3"
+        }
+      ],
+      "fixed": [
+        "1.6.7-1"
+      ],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-hghq-53p7-c582",
+        "https://api.osv.dev/v1/vulns/GO-2026-7019"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.6.7-1"
+            }
+          ]
+        },
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.6.7-1"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-hghq-53p7-c582",
+          "aliases": [
+            "CVE-2026-115578",
+            "GO-2026-7019"
+          ],
+          "withdrawn": null
+        },
+        {
+          "id": "GO-2026-7019",
+          "aliases": [
+            "CVE-2026-115578",
+            "GHSA-hghq-53p7-c582"
+          ],
+          "withdrawn": null
+        }
+      ],
+      "published": "<TIME>",
+      "summary": "go-guerrilla crashes on a bare XCLIENT command (7-byte slice off-by-one panic)",
+      "advisory_severity": "HIGH",
+      "priority": {
+        "level": "high",
+        "cvss": 7.5,
+        "scoring_reason": "supported-cvss3",
+        "severity_evidence": [
+          {
+            "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+            "type": "CVSS_V3"
+          }
+        ],
+        "kev": false,
+        "epss": null
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    },
+    {
+      "key": "7ad10b80bf92787c250965d1",
+      "asset": "f8ab491d0c672edd4bb49965",
+      "title": "example 1.2.3: GHSA-test-0001",
+      "package": {
+        "name": "example",
+        "version": "1.2.3",
+        "ecosystem": "npm",
+        "path": "<TMP>/O'Brien app/package-lock.json",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "GHSA-test-0001",
+      "aliases": [
+        "GHSA-test-0001"
+      ],
+      "kev": false,
+      "epss": null,
+      "severity": [],
+      "fixed": [
+        "1.2.4"
+      ],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-test-0001"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.2.4"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-test-0001",
+          "aliases": [],
+          "withdrawn": null
+        }
+      ],
+      "published": null,
+      "summary": null,
+      "priority": {
+        "level": "unknown",
+        "cvss": null,
+        "scoring_reason": "no-supported-severity-score",
+        "severity_evidence": [],
+        "kev": false,
+        "epss": null
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    },
+    {
+      "key": "86f9accfae66bd27c0738ce0",
+      "asset": "62588d821246b6a9017a56ce",
+      "title": "html-janitor 0.0.1: CVE-2017-0928",
+      "package": {
+        "name": "html-janitor",
+        "version": "0.0.1",
+        "ecosystem": "npm",
+        "path": "<TMP>/O'Brien app/package-lock.json",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "CVE-2017-0928",
+      "aliases": [
+        "CVE-2017-0928",
+        "GHSA-fx46-whrj-73v5"
+      ],
+      "kev": false,
+      "epss": null,
+      "severity": [
+        {
+          "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+          "type": "CVSS_V3"
+        }
+      ],
+      "fixed": [],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-fx46-whrj-73v5"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-fx46-whrj-73v5",
+          "aliases": [
+            "CVE-2017-0928"
+          ],
+          "withdrawn": null
+        }
+      ],
+      "published": "<TIME>",
+      "summary": "Bypassing Sanitization using DOM clobbering in html-janitor",
+      "advisory_severity": "MODERATE",
+      "priority": {
+        "level": "medium",
+        "cvss": 6.1,
+        "scoring_reason": "supported-cvss3",
+        "severity_evidence": [
+          {
+            "score": "CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+            "type": "CVSS_V3"
+          }
+        ],
+        "kev": false,
+        "epss": null
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    },
+    {
+      "key": "a745da75352e70f8140ab96e",
+      "asset": "ed5d8dea25a3b6f10f2e27c2",
+      "title": "github.com/phires/go-guerrilla v1.6.0: CVE-2025-31135",
+      "package": {
+        "name": "github.com/phires/go-guerrilla",
+        "version": "v1.6.0",
+        "ecosystem": "Go",
+        "path": "<TMP>/O'Brien app/go.mod",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "CVE-2025-31135",
+      "aliases": [
+        "CVE-2025-31135",
+        "GHSA-c2c3-pqw5-5p7c",
+        "GO-2025-3588"
+      ],
+      "kev": false,
+      "epss": null,
+      "severity": [
+        {
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N",
+          "type": "CVSS_V3"
+        }
+      ],
+      "fixed": [
+        "1.6.7"
+      ],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-c2c3-pqw5-5p7c",
+        "https://api.osv.dev/v1/vulns/GO-2025-3588"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.6.7"
+            }
+          ]
+        },
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.6.7"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-c2c3-pqw5-5p7c",
+          "aliases": [
+            "CVE-2025-31135",
+            "GO-2025-3588"
+          ],
+          "withdrawn": null
+        },
+        {
+          "id": "GO-2025-3588",
+          "aliases": [
+            "CVE-2025-31135",
+            "GHSA-c2c3-pqw5-5p7c"
+          ],
+          "withdrawn": null
+        }
+      ],
+      "published": "<TIME>",
+      "summary": "Go-Guerrilla SMTP Daemon allows the PROXY command to be sent multiple times",
+      "advisory_severity": "MODERATE",
+      "priority": {
+        "level": "medium",
+        "cvss": 5.3,
+        "scoring_reason": "supported-cvss3",
+        "severity_evidence": [
+          {
+            "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N",
+            "type": "CVSS_V3"
+          }
+        ],
+        "kev": false,
+        "epss": null
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    },
+    {
+      "key": "cc6c2420feef2f2df8795d8f",
+      "asset": "e9c86c14c2ad1d8a02f2553a",
+      "title": "listed 1.0.0: GHSA-test-000a",
+      "package": {
+        "name": "listed",
+        "version": "1.0.0",
+        "ecosystem": "npm",
+        "path": "<TMP>/O'Brien app/package-lock.json",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "GHSA-test-000a",
+      "aliases": [
+        "GHSA-test-000a"
+      ],
+      "kev": false,
+      "epss": null,
+      "severity": [],
+      "fixed": [
+        "1.1.0"
+      ],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-test-000a"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.1.0"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-test-000a",
+          "aliases": [],
+          "withdrawn": null
+        }
+      ],
+      "published": null,
+      "summary": null,
+      "priority": {
+        "level": "unknown",
+        "cvss": null,
+        "scoring_reason": "no-supported-severity-score",
+        "severity_evidence": [],
+        "kev": false,
+        "epss": null
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    },
+    {
+      "key": "cdb2d54afbc9f4b999e6fbeb",
+      "asset": "e9c86c14c2ad1d8a02f2553a",
+      "title": "listed 1.0.0: GHSA-test-000b",
+      "package": {
+        "name": "listed",
+        "version": "1.0.0",
+        "ecosystem": "npm",
+        "path": "<TMP>/O'Brien app/package-lock.json",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "GHSA-test-000b",
+      "aliases": [
+        "GHSA-test-000b"
+      ],
+      "kev": false,
+      "epss": null,
+      "severity": [],
+      "fixed": [
+        "1.2.0"
+      ],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-test-000b"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "1.2.0"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-test-000b",
+          "aliases": [],
+          "withdrawn": null
+        }
+      ],
+      "published": null,
+      "summary": null,
+      "priority": {
+        "level": "unknown",
+        "cvss": null,
+        "scoring_reason": "no-supported-severity-score",
+        "severity_evidence": [],
+        "kev": false,
+        "epss": null
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    },
+    {
+      "key": "ce292c71e618098a6c629278",
+      "asset": "62588d821246b6a9017a56ce",
+      "title": "html-janitor 0.0.1: CVE-2017-0931",
+      "package": {
+        "name": "html-janitor",
+        "version": "0.0.1",
+        "ecosystem": "npm",
+        "path": "<TMP>/O'Brien app/package-lock.json",
+        "scope": "reachable-unknown",
+        "origin": "project"
+      },
+      "advisory": "CVE-2017-0931",
+      "aliases": [
+        "CVE-2017-0931",
+        "GHSA-hfj4-96f7-6r5g"
+      ],
+      "kev": true,
+      "epss": 0.5,
+      "severity": [
+        {
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+          "type": "CVSS_V3"
+        }
+      ],
+      "fixed": [
+        "2.0.3"
+      ],
+      "detail_status": "complete",
+      "source_url": [
+        "https://api.osv.dev/v1/vulns/GHSA-hfj4-96f7-6r5g"
+      ],
+      "fetched_at": "<TIME>",
+      "affected_ranges": [
+        {
+          "type": "SEMVER",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "2.0.3"
+            }
+          ]
+        }
+      ],
+      "fixed_applicability": "candidate-versions-require-compatible-branch-and-rescan",
+      "alias_provenance": [
+        {
+          "id": "GHSA-hfj4-96f7-6r5g",
+          "aliases": [
+            "CVE-2017-0931"
+          ],
+          "withdrawn": null
+        }
+      ],
+      "published": "<TIME>",
+      "summary": "Cross-Site Scripting in html-janitor",
+      "advisory_severity": "MODERATE",
+      "priority": {
+        "level": "critical",
+        "cvss": 6.1,
+        "scoring_reason": "supported-cvss3",
+        "severity_evidence": [
+          {
+            "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N",
+            "type": "CVSS_V3"
+          }
+        ],
+        "kev": true,
+        "epss": 0.5
+      },
+      "scan_scope": "df25c173694baffb00039e8a",
+      "inventory_observed_at": <N>,
+      "advisories_checked_at": <N>
+    }
+  ],
+  "audit": [],
+  "resolutions": [],
+  "covered": [
+    "62588d821246b6a9017a56ce",
+    "72ae41dcb7dcb4b8cad61e88",
+    "e9c86c14c2ad1d8a02f2553a",
+    "ed5d8dea25a3b6f10f2e27c2",
+    "f8ab491d0c672edd4bb49965"
+  ],
+  "errors": [],
+  "sources": [
+    {
+      "source_url": "offline-db:mirror/kev.json",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/querybatch",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-c2c3-pqw5-5p7c",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-fx46-whrj-73v5",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-hfj4-96f7-6r5g",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-hghq-53p7-c582",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-test-0001",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-test-000a",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GHSA-test-000b",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GO-2025-3588",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:https://api.osv.dev/v1/vulns/GO-2026-7019",
+      "fetched_at": "<TIME>"
+    },
+    {
+      "source_url": "offline-db:mirror/epss_scores-current.csv.gz",
+      "fetched_at": "<TIME>"
+    }
+  ],
+  "packages": [
+    {
+      "name": "github.com/phires/go-guerrilla",
+      "version": "v1.6.0",
+      "ecosystem": "Go",
+      "path": "<TMP>/O'Brien app/go.mod",
+      "scope": "reachable-unknown",
+      "origin": "project"
+    },
+    {
+      "name": "example",
+      "version": "1.2.3",
+      "ecosystem": "npm",
+      "path": "<TMP>/O'Brien app/package-lock.json",
+      "scope": "reachable-unknown",
+      "origin": "project"
+    },
+    {
+      "name": "fresh",
+      "version": "1.0.0",
+      "ecosystem": "npm",
+      "path": "<TMP>/O'Brien app/package-lock.json",
+      "scope": "reachable-unknown",
+      "origin": "project"
+    },
+    {
+      "name": "html-janitor",
+      "version": "0.0.1",
+      "ecosystem": "npm",
+      "path": "<TMP>/O'Brien app/package-lock.json",
+      "scope": "reachable-unknown",
+      "origin": "project"
+    },
+    {
+      "name": "listed",
+      "version": "1.0.0",
+      "ecosystem": "npm",
+      "path": "<TMP>/O'Brien app/package-lock.json",
+      "scope": "reachable-unknown",
+      "origin": "project"
+    }
+  ],
+  "not_assessed": [],
+  "ecosystems": {
+    "Go": {
+      "found": 1,
+      "assessed": 1,
+      "not_assessed": 0
+    },
+    "npm": {
+      "found": 4,
+      "assessed": 4,
+      "not_assessed": 0
+    }
+  },
+  "browser_fixed_version": null,
+  "chrome_release_notes": [],
+  "advisory_source": "offline-db",
+  "warnings": [],
+  "inventory_observed_at": <N>,
+  "advisories_checked_at": <N>,
+  "inventory_sources": [],
+  "coverage_evidence": {
+    "status": "complete",
+    "observations": [
+      {
+        "kind": "supported-input",
+        "path": "<TMP>/O'Brien app/go.mod"
+      },
+      {
+        "kind": "supported-input",
+        "path": "<TMP>/O'Brien app/package-lock.json"
+      }
+    ]
+  },
+  "seconds": <N>,
+  "status": "vulnerable",
+  "scan_scope": "df25c173694baffb00039e8a",
+  "scan_roots": [
+    "<TMP>/O'Brien app"
+  ],
+  "completed_paths": [
+    "<TMP>/O'Brien app/go.mod",
+    "<TMP>/O'Brien app/package-lock.json"
+  ],
+  "new_messages": 0,
+  "assets": {
+    "schema": 1,
+    "scopes": [
+      "df25c173694baffb00039e8a"
+    ],
+    "categories": [
+      {
+        "category": "Environments",
+        "total": 0,
+        "critical": 0,
+        "needs_review": 0,
+        "flags": 0,
+        "items_scanned": 0,
+        "healthy": 0
+      },
+      {
+        "category": "Applications",
+        "total": 5,
+        "critical": 1,
+        "needs_review": 3,
+        "flags": 4,
+        "items_scanned": 5,
+        "healthy": 1
+      },
+      {
+        "category": "Developer Tools",
+        "total": 0,
+        "critical": 0,
+        "needs_review": 0,
+        "flags": 0,
+        "items_scanned": 0,
+        "healthy": 0
+      }
+    ],
+    "finding_count": 7,
+    "items": [
+      {
+        "id": "<ID>",
+        "host": "<HOST>",
+        "category": "Applications",
+        "subtype": "project",
+        "known": true,
+        "contexts": [],
+        "evidence": "selected",
+        "record": {
+          "name": "example",
+          "version": "1.2.3",
+          "ecosystem": "npm",
+          "path": "<TMP>/O'Brien app/package-lock.json",
+          "scope": "reachable-unknown",
+          "origin": "project"
+        },
+        "aliases": [
+          "<ID>",
+          "<ID>"
+        ],
+        "checked": true,
+        "scope": "df25c173694baffb00039e8a",
+        "observed": <N>,
+        "complete": true,
+        "status": "needs_review",
+        "stale": false,
+        "finding_count": 1
+      },
+      {
+        "id": "<ID>",
+        "host": "<HOST>",
+        "category": "Applications",
+        "subtype": "project",
+        "known": true,
+        "contexts": [],
+        "evidence": "selected",
+        "record": {
+          "name": "fresh",
+          "version": "1.0.0",
+          "ecosystem": "npm",
+          "path": "<TMP>/O'Brien app/package-lock.json",
+          "scope": "reachable-unknown",
+          "origin": "project"
+        },
+        "aliases": [
+          "<ID>",
+          "<ID>"
+        ],
+        "checked": true,
+        "scope": "df25c173694baffb00039e8a",
+        "observed": <N>,
+        "complete": true,
+        "status": "healthy",
+        "stale": false,
+        "finding_count": 0
+      },
+      {
+        "id": "<ID>",
+        "host": "<HOST>",
+        "category": "Applications",
+        "subtype": "project",
+        "known": true,
+        "contexts": [],
+        "evidence": "selected",
+        "record": {
+          "name": "github.com/phires/go-guerrilla",
+          "version": "v1.6.0",
+          "ecosystem": "Go",
+          "path": "<TMP>/O'Brien app/go.mod",
+          "scope": "reachable-unknown",
+          "origin": "project"
+        },
+        "aliases": [
+          "<ID>",
+          "<ID>"
+        ],
+        "checked": true,
+        "scope": "df25c173694baffb00039e8a",
+        "observed": <N>,
+        "complete": true,
+        "status": "needs_review",
+        "stale": false,
+        "finding_count": 2
+      },
+      {
+        "id": "<ID>",
+        "host": "<HOST>",
+        "category": "Applications",
+        "subtype": "project",
+        "known": true,
+        "contexts": [],
+        "evidence": "selected",
+        "record": {
+          "name": "html-janitor",
+          "version": "0.0.1",
+          "ecosystem": "npm",
+          "path": "<TMP>/O'Brien app/package-lock.json",
+          "scope": "reachable-unknown",
+          "origin": "project"
+        },
+        "aliases": [
+          "<ID>",
+          "<ID>"
+        ],
+        "checked": true,
+        "scope": "df25c173694baffb00039e8a",
+        "observed": <N>,
+        "complete": true,
+        "status": "critical",
+        "stale": false,
+        "finding_count": 2
+      },
+      {
+        "id": "<ID>",
+        "host": "<HOST>",
+        "category": "Applications",
+        "subtype": "project",
+        "known": true,
+        "contexts": [],
+        "evidence": "selected",
+        "record": {
+          "name": "listed",
+          "version": "1.0.0",
+          "ecosystem": "npm",
+          "path": "<TMP>/O'Brien app/package-lock.json",
+          "scope": "reachable-unknown",
+          "origin": "project"
+        },
+        "aliases": [
+          "<ID>",
+          "<ID>"
+        ],
+        "checked": true,
+        "scope": "df25c173694baffb00039e8a",
+        "observed": <N>,
+        "complete": true,
+        "status": "needs_review",
+        "stale": false,
+        "finding_count": 2
+      }
+    ],
+    "total": 5,
+    "critical": 1,
+    "needs_review": 3,
+    "flags": 4,
+    "items_scanned": 5,
+    "healthy": 1
+  },
+  "schema_version": 1,
+  "vorda_version": "<VERSION>"
+}
+--- stderr

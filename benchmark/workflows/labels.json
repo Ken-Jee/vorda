@@ -1,0 +1,3894 @@
+{
+ "schema": "vorda-workflow-labels/v1",
+ "labelled_by": "independent labelers (each saw only cases/ and the written rules): W1 groups, then the triggers, permissions and self-repo groups; the injection group by an independent labeller that saw only those case files and GitHub's script-injection guidance; six later injection cases (outputs, two-hop env, a capitalised Script input) by another independent labeller that saw only those six files; the guards group (bot-conditions, unsound-condition, unsound-contains, unsound-ternary) by an independent labeller that saw only those case files and the written rules; the github-env and artipacked groups by two independent labellers that saw only those case files and the written rules (the second after the rules said logins cannot carry text), with the two lines they disagreed on settled by a third; the cache-poisoning group by two independent labellers that saw only those case files and the written rules, who agreed on every line; the checkout and secrets groups and publish-lookalikes.yml in the cache-poisoning group by two independent labellers that saw only those case files and the written rules, who agreed on every line; the secrets-env and insecure-commands groups by two independent labellers that saw only those case files and the written rules, who agreed on every report or not-report call (one put insecure-commands labels on the variable's line instead of the env: line the rules name, so the other's lines were kept); the W11 cases (grouped.yml in insecure-commands, matrix-values.yml and code-inputs.yml in injection, windows-git.yml in triggers) by two independent labellers that saw only those case files and the written rules, who agreed on every report or not-report call but one (matrix-values.yml line 36, a matrix built from a step's command output), settled by a third",
+ "labels": [
+  {
+   "group": "actions-meta",
+   "file": ".github/actions/setup/action.yml",
+   "line": 6,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v5"
+  },
+  {
+   "group": "actions-meta",
+   "file": ".github/actions/setup/action.yml",
+   "line": 7,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA"
+  },
+  {
+   "group": "actions-meta",
+   "file": ".github/actions/setup/action.yml",
+   "line": 8,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v2"
+  },
+  {
+   "group": "actions-meta",
+   "file": ".github/actions/setup/action.yml",
+   "line": 9,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "local ref"
+  },
+  {
+   "group": "actions-meta",
+   "file": "action.yml",
+   "line": 5,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "docker:// runs.image with tag :2"
+  },
+  {
+   "group": "actions-meta",
+   "file": "built/action.yaml",
+   "line": 5,
+   "rule": "unpinned-images",
+   "expect": false,
+   "note": "runs.image Dockerfile built from repo"
+  },
+  {
+   "group": "discovery",
+   "file": ".github/workflow-templates/starter.yml",
+   "line": 10,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v4; starter workflow checked by scope decision"
+  },
+  {
+   "group": "discovery",
+   "file": ".github/workflows/archive/old.yml",
+   "line": 7,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "not read: subfolder of .github/workflows"
+  },
+  {
+   "group": "discovery",
+   "file": ".github/workflows/release.yaml",
+   "line": 8,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v6; .yaml directly in workflows"
+  },
+  {
+   "group": "discovery",
+   "file": "docs/example-workflow.yml",
+   "line": 7,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "not read: file outside .github/workflows"
+  },
+  {
+   "group": "invalid-refs",
+   "file": ".github/workflows/noref.yml",
+   "line": 8,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "no @ref; moved to its own group because GitHub and zizmor reject a ref-less uses"
+  },
+  {
+   "group": "matrix",
+   "file": ".github/workflows/matrix.yml",
+   "line": 10,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "literal matrix image node:20, tag only"
+  },
+  {
+   "group": "matrix",
+   "file": ".github/workflows/matrix.yml",
+   "line": 11,
+   "rule": "unpinned-images",
+   "expect": false,
+   "note": "literal matrix image pinned by sha256"
+  },
+  {
+   "group": "matrix",
+   "file": ".github/workflows/matrix.yml",
+   "line": 13,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "include entry python:3.13, tag only"
+  },
+  {
+   "group": "matrix",
+   "file": ".github/workflows/matrix.yml",
+   "line": 23,
+   "rule": "unpinned-images",
+   "expect": "unknown",
+   "note": "matrix is fromJSON expression"
+  },
+  {
+   "group": "matrix",
+   "file": ".github/workflows/matrix.yml",
+   "line": 28,
+   "rule": "unpinned-images",
+   "expect": "unknown",
+   "note": "image from inputs context"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 10,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA with comment"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 11,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v4"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 12,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v4.2.0"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 13,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v3 on subpath action"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 14,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v4, mixed-case owner"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 15,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 16,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "branch master"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 17,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v2"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 18,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "short SHA 7 chars"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 19,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 20,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag v1.0.0 on subpath"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 21,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA on subpath"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 22,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40 uppercase hex SHA, case-insensitive"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 23,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "39 hex chars"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 24,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "41 hex chars"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 25,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "local action"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 26,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "local action"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 30,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "reusable workflow at branch main"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 32,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "reusable workflow at 40-hex SHA"
+  },
+  {
+   "group": "pins-actions",
+   "file": ".github/workflows/ci.yml",
+   "line": 34,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "local reusable workflow"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 7,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "string container, tag"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 13,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "container.image :latest"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 20,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "no tag"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 26,
+   "rule": "unpinned-images",
+   "expect": false,
+   "note": "sha256 digest"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 31,
+   "rule": "unpinned-images",
+   "expect": false,
+   "note": "tag plus sha256 digest counts as pinned"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 38,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "service image tag"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 42,
+   "rule": "unpinned-images",
+   "expect": false,
+   "note": "service image sha256 digest"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 44,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "registry port is not a tag; no tag/digest"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 46,
+   "rule": "unpinned-images",
+   "expect": true,
+   "note": "registry with port, tag 1.2"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 52,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "docker:// tag"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 53,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "docker:// no tag"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 54,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "docker:// :latest"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 55,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "docker:// sha256 digest"
+  },
+  {
+   "group": "pins-images",
+   "file": ".github/workflows/images.yml",
+   "line": 57,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA; with.image input is not a container"
+  },
+  {
+   "group": "yaml-styles",
+   "file": ".github/workflows/styles.yml",
+   "line": 9,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "anchored step, tag v3"
+  },
+  {
+   "group": "yaml-styles",
+   "file": ".github/workflows/styles.yml",
+   "line": 10,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "flow style, quoted value, tag v1"
+  },
+  {
+   "group": "yaml-styles",
+   "file": ".github/workflows/styles.yml",
+   "line": 11,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "quoted key and value, tag v1"
+  },
+  {
+   "group": "yaml-styles",
+   "file": ".github/workflows/styles.yml",
+   "line": 18,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "folded scalar value on line 18, tag v1"
+  },
+  {
+   "group": "yaml-styles",
+   "file": ".github/workflows/styles.yml",
+   "line": 22,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "alias *setup reuses anchored unpinned step (tag v3)"
+  },
+  {
+   "group": "yaml-styles",
+   "file": ".github/workflows/styles.yml",
+   "line": 23,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "40-hex SHA"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/all-and-everything.yml",
+   "line": 3,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "workflow-level read-all; job report has no own permissions so it applies"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/all-and-everything.yml",
+   "line": 11,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "job-level write-all"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/all-and-everything.yml",
+   "line": 17,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "job-level write scope is fine"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/no-block.yml",
+   "line": 4,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "2d job test has no permissions, no top-level block"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/no-block.yml",
+   "line": 9,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "lint has own permissions"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/no-block.yml",
+   "line": 15,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "sealed has own permissions {}"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/no-block.yml",
+   "line": 17,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "permissions: {} not a finding"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/no-block.yml",
+   "line": 20,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "2d job call-build (uses reusable workflow) has no permissions key"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/overridden.yml",
+   "line": 3,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "write-all overridden: every job sets own permissions (2e)"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/overridden.yml",
+   "line": 5,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "job a has own permissions"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/overridden.yml",
+   "line": 11,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "job b has own permissions"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/release.yml",
+   "line": 6,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "workflow-level write, but only one job inherits it (2c narrowed): not a finding"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/release.yml",
+   "line": 7,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "workflow-level write, but only one job inherits it (2c narrowed): not a finding"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/release.yml",
+   "line": 8,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "workflow-level write, but only one job inherits it (2c narrowed): not a finding"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/release.yml",
+   "line": 9,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "read scope"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/release.yml",
+   "line": 20,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "job-level write"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/release.yml",
+   "line": 21,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "job-level write"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/reusable.yml",
+   "line": 5,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "workflow_call-only workflow: no 2d"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/target-default.yml",
+   "line": 2,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "pull_request_target trigger"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/target-default.yml",
+   "line": 4,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "2d job comment, no top-level permissions"
+  },
+  {
+   "group": "self-repo",
+   "file": ".github/workflows/self.yml",
+   "line": 9,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "full 40-hex SHA"
+  },
+  {
+   "group": "self-repo",
+   "file": ".github/workflows/self.yml",
+   "line": 10,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "$/ self-repo form"
+  },
+  {
+   "group": "self-repo",
+   "file": ".github/workflows/self.yml",
+   "line": 11,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "local ./ path"
+  },
+  {
+   "group": "self-repo",
+   "file": ".github/workflows/self.yml",
+   "line": 12,
+   "rule": "unpinned-uses",
+   "expect": true,
+   "note": "tag ref v2"
+  },
+  {
+   "group": "self-repo",
+   "file": ".github/workflows/self.yml",
+   "line": 14,
+   "rule": "unpinned-uses",
+   "expect": false,
+   "note": "$/ reusable workflow"
+  },
+  {
+   "group": "self-repo",
+   "file": ".github/workflows/self.yml",
+   "line": 6,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "top-level permissions present (read only)"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "workflow_run trigger"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "checkout of workflow_run.head_sha"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 9,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "top-level permissions exist"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/build-called.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "workflow_call only, ref is an input"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/build-called.yml",
+   "line": 9,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "workflow_call-only: no 2d"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/guarded.yml",
+   "line": 2,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "pull_request_target in list form"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/guarded.yml",
+   "line": 12,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "head.sha checkout; guard if does not remove finding"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/guarded.yml",
+   "line": 19,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "merge_commit_sha checkout"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/guarded.yml",
+   "line": 24,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "head.sha passed via with to reusable workflow"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/labeler.yml",
+   "line": 2,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "pull_request_target trigger"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/labeler.yml",
+   "line": 5,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "workflow-level write, but only one job inherits it (2c narrowed): not a finding"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/labeler.yml",
+   "line": 4,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "read scope"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/labeler.yml",
+   "line": 12,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "checkout without ref (base)"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/ok-to-test.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "issue_comment trigger"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/ok-to-test.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "checkout refs/pull/N/head"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/ok-to-test.yml",
+   "line": 23,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "commented gh pr checkout"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/ok-to-test.yml",
+   "line": 24,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "gh pr checkout"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/ok-to-test.yml",
+   "line": 26,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "git fetch of pull/N/head"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pr-target-build.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "pull_request_target trigger (map form)"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pr-target-build.yml",
+   "line": 13,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "head.sha checkout"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pr-target-build.yml",
+   "line": 21,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "head repo repository value"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pr-target-build.yml",
+   "line": 22,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "github.head_ref ref"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pull-request.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "pull_request is not a dangerous trigger"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pull-request.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "head checkout under pull_request"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/pull-request.yml",
+   "line": 16,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "git fetch pull head under pull_request"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/shared-write.yml",
+   "line": 6,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "workflow-level contents: write inherited by two jobs (test, docs)"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/shared-write.yml",
+   "line": 7,
+   "rule": "excessive-permissions",
+   "expect": true,
+   "note": "workflow-level pages: write inherited by two jobs"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/shared-write.yml",
+   "line": 8,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "read scope"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/shared-write.yml",
+   "line": 10,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "test inherits a top-level block, so no 2d"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/shared-write.yml",
+   "line": 20,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "sealed has own permissions {}"
+  },
+  {
+   "group": "permissions",
+   "file": ".github/workflows/shared-write.yml",
+   "line": 22,
+   "rule": "excessive-permissions",
+   "expect": false,
+   "note": "permissions: {} not a finding"
+  },
+  {
+   "group": "injection",
+   "file": ".github/actions/greet/action.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "composite action input interpolated in run; caller-chosen, decided true (action is a reusable sink)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/actions/greet/action.yml",
+   "line": 10,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR title, attacker-controlled"
+  },
+  {
+   "group": "injection",
+   "file": ".github/actions/greet/action.yml",
+   "line": 15,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value, not a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/after-run.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "workflow_run head_branch, fork branch name chosen by outsider"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/after-run.yml",
+   "line": 12,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "display_title derives from PR title/commit message"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/after-run.yml",
+   "line": 13,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "numeric run id"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/anchor.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "issue body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/anchor.yml",
+   "line": 12,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "alias reuse of step with issue body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/brackets.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "issue title via bracket syntax"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/comment-script.yml",
+   "line": 10,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "comment body in github-script script"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/conditions.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "contains() boolean"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/conditions.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "comparison boolean"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/conditions.yml",
+   "line": 10,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "negation boolean"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/conditions.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "startsWith boolean"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/discussion.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "discussion title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/dispatch-event-input.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "workflow_dispatch input needs write access; decided false"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/env-literal.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value is literal 'hello'"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/env-safe.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value, read as $TITLE in shell"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/env-taint.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value, not itself a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/env-taint.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "env.TITLE holds issue title, interpolated in script"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/format.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "format() with issue title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/format.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "label names are set by users with triage/write access; decided false (debatable)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/head-ref.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR head branch name"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/inputs-call.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "workflow_call input depends on caller; decided true (reusable sink)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/inputs-dispatch.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "workflow_dispatch input needs write access; decided false"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/issue-title.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "issue title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/issue-title.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "issue number"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/labels.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "label name set by maintainers (and event absent on most pull_request types); decided false"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/labels.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "GitHub login restricted to alphanumerics and hyphens, cannot carry shell metacharacters"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/not-sinks.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "if: condition, not a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/not-sinks.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value, not a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/not-sinks.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "with input of non-github-script action, not a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/other-contexts.yml",
+   "line": 5,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "runs-on matrix value, not a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/other-contexts.yml",
+   "line": 13,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "secret, not outsider-controlled"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/other-contexts.yml",
+   "line": 14,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "vars, matrix.os, runner.os all repo-controlled (all three expressions)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/other-contexts.yml",
+   "line": 15,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "step output is literal 1; github.repository repo-controlled (both expressions)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR head ref name"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 10,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "commit SHA"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/push-commits.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "commit message may come from outside contributor via merged PR; decided true"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/push-commits.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "commit author email chosen by committer, may come from outsider commit"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/push-commits.yml",
+   "line": 10,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "sha and ref_name (pushed by writer); both decided false (ref_name debatable)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/review.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "review body, single-quoted shell still breakable"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/scheduled.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "issue absent on schedule trigger; empty"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/script-safe.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value, not a sink"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/to-json.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "toJSON of PR object includes title/body; quotes in JSON break single-quoted shell"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/to-json.yml",
+   "line": 8,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "toJSON of a number"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/wiki.yml",
+   "line": 7,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "wiki page name editable by wiki editors; with public-edit wikis outsiders can; decided true"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/env-two-hop.yml",
+   "line": 14,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "env.SHOWN reads env.TITLE = PR title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/env-two-hop.yml",
+   "line": 15,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env.LABEL reads env.KIND, fixed literal 'release'"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/job-output.yml",
+   "line": 15,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "PR number is numeric"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/job-output.yml",
+   "line": 20,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "job output branch carries PR head ref written by step"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/job-output.yml",
+   "line": 21,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "job output number is the numeric PR number"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/script-capital.yml",
+   "line": 10,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "github-script Script input (case-insensitive) with comment body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/step-output-action.yml",
+   "line": 9,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "tj-actions/changed-files all_changed_files holds PR file names, attacker-chosen"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/step-output-heredoc.yml",
+   "line": 16,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "step output text written from comment body via heredoc"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/step-output-run.yml",
+   "line": 13,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "step output title written from issue title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/step-output-run.yml",
+   "line": 14,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "step output count is literal 3"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 7,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "actor equals dependabot[bot]; fork-head check does not fix the actor trust"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 18,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "actor bot check inside a single fence"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 23,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "triggering_actor equals renovate[bot]"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 27,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "index-style github['ACTOR'] (case-insensitive) bot check"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 29,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "actor_id equals dependabot id 49699333"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 31,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "actor compared with two bot names"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 33,
+   "rule": "bot-conditions",
+   "expect": false,
+   "note": "safe form: PR author user.login"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 35,
+   "rule": "bot-conditions",
+   "expect": false,
+   "note": "actor compared with a person name"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 37,
+   "rule": "bot-conditions",
+   "expect": false,
+   "note": "!= is not a trust check"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/automerge.yml",
+   "line": 39,
+   "rule": "bot-conditions",
+   "expect": false,
+   "note": "safe form: PR author user.login"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-calls.yml",
+   "line": 9,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "prefix test on actor meant to match bots"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-calls.yml",
+   "line": 11,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "substring test for [bot] on actor"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-calls.yml",
+   "line": 11,
+   "rule": "unsound-contains",
+   "expect": false,
+   "note": "haystack is a context, needle a fixed word"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-calls.yml",
+   "line": 13,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "suffix test on triggering_actor"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-calls.yml",
+   "line": 15,
+   "rule": "bot-conditions",
+   "expect": false,
+   "note": "safe form: comment author user.login"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-calls.yml",
+   "line": 17,
+   "rule": "unsound-contains",
+   "expect": false,
+   "note": "context haystack, fixed needle"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-pr.yml",
+   "line": 7,
+   "rule": "bot-conditions",
+   "expect": true,
+   "note": "actor equals dependabot[bot] on pull_request"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/bot-pr.yml",
+   "line": 12,
+   "rule": "bot-conditions",
+   "expect": false,
+   "note": "user.login != bot, not actor"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 7,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "| block with fence leaves trailing newline, always true"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 13,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "> block with fence leaves trailing newline, always true"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 19,
+   "rule": "unsound-condition",
+   "expect": false,
+   "note": "|- block with one fence is sound"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 25,
+   "rule": "unsound-condition",
+   "expect": false,
+   "note": "bare multi-line expression, no fence"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 32,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "| block with fence spanning lines; trailing newline"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 41,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "two fences joined by text"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 43,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "text before fence"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 45,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "quoted, trailing space after fence"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 47,
+   "rule": "unsound-condition",
+   "expect": false,
+   "note": "exactly one fence over whole value"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 49,
+   "rule": "unsound-condition",
+   "expect": false,
+   "note": "no fence"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/conditions.yml",
+   "line": 51,
+   "rule": "unsound-condition",
+   "expect": false,
+   "note": "quoted single fence covering the whole value"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 7,
+   "rule": "unsound-contains",
+   "expect": true,
+   "note": "literal haystack, context needle (substring match)"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 12,
+   "rule": "unsound-contains",
+   "expect": true,
+   "note": "literal haystack, env needle"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 17,
+   "rule": "unsound-contains",
+   "expect": true,
+   "note": "literal haystack with ref_name needle (and actor needle)"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 22,
+   "rule": "unsound-contains",
+   "expect": true,
+   "note": "literal haystack, runner.name needle"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 27,
+   "rule": "unsound-contains",
+   "expect": false,
+   "note": "real list via fromJSON"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 30,
+   "rule": "unsound-contains",
+   "expect": false,
+   "note": "labels.*.name is a real list"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 32,
+   "rule": "unsound-contains",
+   "expect": false,
+   "note": "context haystack, fixed word"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 34,
+   "rule": "unsound-contains",
+   "expect": true,
+   "note": "literal haystack, head_ref needle; step level"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/contains.yml",
+   "line": 36,
+   "rule": "unsound-contains",
+   "expect": false,
+   "note": "== joined with ||"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 12,
+   "rule": "unsound-ternary",
+   "expect": true,
+   "note": "VALUE '' is falsy, always '--color'"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 13,
+   "rule": "unsound-ternary",
+   "expect": false,
+   "note": "truthy VALUE 'release'"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 17,
+   "rule": "unsound-ternary",
+   "expect": true,
+   "note": "VALUE 0 is falsy, always 1 (run block line)"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 18,
+   "rule": "unsound-ternary",
+   "expect": false,
+   "note": "truthy VALUE 'full'"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 21,
+   "rule": "unsound-ternary",
+   "expect": true,
+   "note": "VALUE false is falsy, always 'npm'"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 22,
+   "rule": "unsound-ternary",
+   "expect": false,
+   "note": "lone a || 'default'"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 23,
+   "rule": "unsound-ternary",
+   "expect": false,
+   "note": "parses as a || (b && ''), no && VALUE || FALLBACK; debatable"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 24,
+   "rule": "unsound-ternary",
+   "expect": false,
+   "note": "only constants, odd but not a guard bug"
+  },
+  {
+   "group": "guards",
+   "file": ".github/workflows/ternary.yml",
+   "line": 25,
+   "rule": "unsound-ternary",
+   "expect": true,
+   "note": "VALUE null is falsy, always 'x'"
+  },
+  {
+   "group": "guards",
+   "file": ".github/actions/setup/action.yml",
+   "line": 6,
+   "rule": "unsound-condition",
+   "expect": true,
+   "note": "| block with fence in composite action step"
+  },
+  {
+   "group": "guards",
+   "file": ".github/actions/setup/action.yml",
+   "line": 10,
+   "rule": "unsound-condition",
+   "expect": false,
+   "note": "bare expression"
+  },
+  {
+   "group": "guards",
+   "file": ".github/actions/setup/action.yml",
+   "line": 13,
+   "rule": "unsound-ternary",
+   "expect": true,
+   "note": "VALUE '' falsy, always 'not-mac'"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/actions/setup-tool/action.yml",
+   "line": 14,
+   "rule": "github-env",
+   "expect": false,
+   "note": "runner path only"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/actions/setup-tool/action.yml",
+   "line": 16,
+   "rule": "github-env",
+   "expect": true,
+   "note": "composite inputs value"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/actions/setup-tool/action.yml",
+   "line": 18,
+   "rule": "github-env",
+   "expect": true,
+   "note": "composite inputs value"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/actions/setup-tool/action.yml",
+   "line": 20,
+   "rule": "github-env",
+   "expect": false,
+   "note": "runner path only"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/actions/setup-tool/action.yml",
+   "line": 16,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "inputs in run"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/actions/setup-tool/action.yml",
+   "line": 18,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "inputs in run"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 21,
+   "rule": "github-env",
+   "expect": true,
+   "note": "value read from artifact file"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 22,
+   "rule": "github-env",
+   "expect": true,
+   "note": "artifact file appended to env"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 24,
+   "rule": "github-env",
+   "expect": true,
+   "note": "artifact file into PATH"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 26,
+   "rule": "github-env",
+   "expect": false,
+   "note": "run id is a number"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 28,
+   "rule": "github-env",
+   "expect": true,
+   "note": "head_branch text"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 26,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "run id number"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 28,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "head_branch text"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 30,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "env set from head_branch"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/comments.yml",
+   "line": 13,
+   "rule": "github-env",
+   "expect": true,
+   "note": "comment body"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/comments.yml",
+   "line": 15,
+   "rule": "github-env",
+   "expect": false,
+   "note": "issue number"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/comments.yml",
+   "line": 13,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "comment body"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/comments.yml",
+   "line": 15,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "issue number"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 16,
+   "rule": "github-env",
+   "expect": true,
+   "note": "PR title"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 19,
+   "rule": "github-env",
+   "expect": true,
+   "note": "head ref via env"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 20,
+   "rule": "github-env",
+   "expect": false,
+   "note": "base branch name, not outsider text (ambiguous)"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 23,
+   "rule": "github-env",
+   "expect": false,
+   "note": "literal"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 24,
+   "rule": "github-env",
+   "expect": false,
+   "note": "PR number"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 25,
+   "rule": "github-env",
+   "expect": false,
+   "note": "runner HOME path"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 26,
+   "rule": "github-env",
+   "expect": false,
+   "note": "literal"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 33,
+   "rule": "github-env",
+   "expect": true,
+   "note": "PR body multi-line"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 36,
+   "rule": "github-env",
+   "expect": false,
+   "note": "read only"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 37,
+   "rule": "github-env",
+   "expect": false,
+   "note": "comment line"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 38,
+   "rule": "github-env",
+   "expect": false,
+   "note": "step summary"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 39,
+   "rule": "github-env",
+   "expect": false,
+   "note": "different file"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 45,
+   "rule": "github-env",
+   "expect": true,
+   "note": "label derived from title via tee"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 47,
+   "rule": "github-env",
+   "expect": true,
+   "note": "head repo name"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 16,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR title"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 24,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "PR number"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 31,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR body"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 37,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "title pasted into script even in a comment line (ambiguous; newline escapes comment) (majority of three labellers)"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 39,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR title pasted"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 47,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "head repo name"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pull-request.yml",
+   "line": 12,
+   "rule": "github-env",
+   "expect": false,
+   "note": "plain pull_request trigger"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/pull-request.yml",
+   "line": 14,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "env set from PR title earlier"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 12,
+   "rule": "github-env",
+   "expect": true,
+   "note": "PR title pwsh redirect"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 13,
+   "rule": "github-env",
+   "expect": false,
+   "note": "literal"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 19,
+   "rule": "github-env",
+   "expect": true,
+   "note": "head ref via env"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 20,
+   "rule": "github-env",
+   "expect": false,
+   "note": "literal"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 21,
+   "rule": "github-env",
+   "expect": false,
+   "note": "read/print only"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 24,
+   "rule": "github-env",
+   "expect": false,
+   "note": "login cannot carry text"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 12,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "PR title"
+  },
+  {
+   "group": "github-env",
+   "file": ".github/workflows/windows.yml",
+   "line": 24,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "login"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/actions/build/action.yml",
+   "line": 6,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "v4 checkout, upload 4.2.0 of ./"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 9,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "v3.1.3 uploads hidden, path ."
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 18,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "persist false"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 28,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "dist only"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 37,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "upload 4.3.6 workspace"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 45,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "reports subfolder"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 53,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "list includes ./"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/build.yml",
+   "line": 64,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "v2 uploads hidden, **"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 11,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "floating v4 skips hidden"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 19,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "include-hidden-files true"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 28,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "v4.6.2 skips hidden"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 36,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "upload pinned v4.6.2 skips hidden (majority of three labellers)"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 44,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "v6"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 52,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "own path src uploaded, v4.3.6"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 66,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "checkout after upload"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 70,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "pages artifact"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 77,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "no upload"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/release.yml",
+   "line": 82,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "no upload"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/split.yml",
+   "line": 9,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "upload in other job"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/split.yml",
+   "line": 23,
+   "rule": "artipacked",
+   "expect": false,
+   "note": "persist false"
+  },
+  {
+   "group": "artipacked",
+   "file": ".github/workflows/split.yml",
+   "line": 26,
+   "rule": "artipacked",
+   "expect": true,
+   "note": "second checkout keeps token in tools/, uploaded"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 8,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "read"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 13,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 19,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "none"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/cache-modes.yml",
+   "line": 10,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "none"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/cache-modes.yml",
+   "line": 12,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "cache-mode none"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/cache-modes.yml",
+   "line": 15,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "no dangerous trigger"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/cache-modes.yml",
+   "line": 17,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "write-only never restores"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/cache-modes.yml",
+   "line": 23,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "read"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/cache-modes.yml",
+   "line": 25,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "read restores in release"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/ci.yml",
+   "line": 13,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/ci.yml",
+   "line": 14,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/ci.yml",
+   "line": 23,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/comments.yml",
+   "line": 10,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "write on issue_comment reusable call"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/nightly.yml",
+   "line": 9,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "no dangerous trigger"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/nightly.yml",
+   "line": 14,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 13,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "checkout"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 14,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache npm in publish job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 26,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 37,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "checkout"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 38,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "buildx version given"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 41,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache in push job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/npm-publish.yml",
+   "line": 45,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "build-push"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 5,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "inherited by job inherits"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 13,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "read"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 18,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "write-only on pr_target"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 10,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "checkout"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 11,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache pip, feeds publish"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 16,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "upload-artifact"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 24,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release lint job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 36,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "setup-uv v5 auto restores"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 37,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "download-artifact"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-pypi.yml",
+   "line": 41,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "publish action"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-branch.yml",
+   "line": 12,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "checkout"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-branch.yml",
+   "line": 13,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "setup-go v5 default"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-branch.yml",
+   "line": 14,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "bun restores"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-branch.yml",
+   "line": 15,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "no-cache true"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 16,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "checkout"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 19,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache maven"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 24,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "no cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 28,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "bundler-cache true"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 32,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "no bundler-cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 36,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "if false on tag refs"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 37,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "lookup-only true on tags"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 40,
+   "rule": "cache-poisoning",
+   "expect": "unknown",
+   "note": "cache from inputs"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 43,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "gradle restores"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 44,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "cache-disabled"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 47,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "sccache always"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-event.yml",
+   "line": 53,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "non-release-event job"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 12,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "checkout"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 13,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "setup-go v5 default"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 16,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "v3 no cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 19,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "v3 cache true"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 23,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "cache false"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 26,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "node v4 no cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 29,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache npm"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 33,
+   "rule": "cache-poisoning",
+   "expect": "unknown",
+   "note": "node v5 auto depends"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 36,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "package-manager-cache false"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 40,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "python no cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 43,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache pip"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 47,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cache restores"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 51,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "save only"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 55,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "restore"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 59,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "lookup-only"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 64,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "rust-cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 65,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "uv v5 auto"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 66,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "enable-cache false"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 69,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "uv v10 no enable"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 70,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "buildx no version"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 71,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "buildx version given"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 74,
+   "rule": "cache-poisoning",
+   "expect": "unknown",
+   "note": "sha no comment"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 75,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "v5.1.0 restores"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/release-tags.yml",
+   "line": 76,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "v3.5.0 no cache"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 11,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "echo text only"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 19,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "comment only"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 27,
+   "rule": "cache-poisoning",
+   "expect": false,
+   "note": "printf text"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 35,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "npm publish"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 43,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "cargo publish in if"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 52,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "bash -c twine"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 60,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "docker push real"
+  },
+  {
+   "group": "cache-poisoning",
+   "file": ".github/workflows/publish-lookalikes.yml",
+   "line": 68,
+   "rule": "cache-poisoning",
+   "expect": true,
+   "note": "VAR= npm publish"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/actions/pr-checkout/action.yml",
+   "line": 13,
+   "rule": "dangerous-checkout",
+   "expect": true,
+   "note": "composite, ref set, block off"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/actions/pr-checkout/action.yml",
+   "line": 17,
+   "rule": "dangerous-checkout",
+   "expect": false,
+   "note": "false keeps block"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "trigger"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "v7 block on"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 21,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "block off"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/after-ci.yml",
+   "line": 22,
+   "rule": "dangerous-checkout",
+   "expect": true,
+   "note": "workflow_run, ref, True"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/called.yml",
+   "line": 17,
+   "rule": "dangerous-checkout",
+   "expect": true,
+   "note": "reusable, ref set"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/comment-or-target.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "trigger"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/comment-or-target.yml",
+   "line": 4,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "trigger"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/comment-or-target.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "issue_comment not blocked"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 3,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "trigger"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 13,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "v7 block on"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 20,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "block off"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 21,
+   "rule": "dangerous-checkout",
+   "expect": true,
+   "note": "true, ref"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 28,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "v7.0.1 block on"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 29,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "v7.0.1 block on"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 36,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "v6 no block"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 43,
+   "rule": "dangerous-triggers",
+   "expect": "unknown",
+   "note": "sha no version"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 50,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "v7.0.1 block on"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 57,
+   "rule": "dangerous-triggers",
+   "expect": "unknown",
+   "note": "var value unknown"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 58,
+   "rule": "dangerous-checkout",
+   "expect": "unknown",
+   "note": "var value"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 65,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "block on"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 66,
+   "rule": "dangerous-checkout",
+   "expect": false,
+   "note": "false"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 73,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "git fetch of PR"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 81,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "block off"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 82,
+   "rule": "dangerous-checkout",
+   "expect": true,
+   "note": "'TRUE'"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/pr-target.yml",
+   "line": 89,
+   "rule": "dangerous-checkout",
+   "expect": false,
+   "note": "no ref/repository"
+  },
+  {
+   "group": "checkout",
+   "file": ".github/workflows/push.yml",
+   "line": 14,
+   "rule": "dangerous-checkout",
+   "expect": false,
+   "note": "push only"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/build.yml",
+   "line": 15,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "fixed"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 10,
+   "rule": "secrets-inherit",
+   "expect": true,
+   "note": ""
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 13,
+   "rule": "secrets-inherit",
+   "expect": true,
+   "note": ""
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 16,
+   "rule": "secrets-inherit",
+   "expect": false,
+   "note": ""
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 17,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "fixed"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 20,
+   "rule": "secrets-inherit",
+   "expect": true,
+   "note": ""
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 29,
+   "rule": "overprovisioned-secrets",
+   "expect": true,
+   "note": "toJSON(secrets)"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 32,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "fixed"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 33,
+   "rule": "overprovisioned-secrets",
+   "expect": true,
+   "note": "toJson(secrets)"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 36,
+   "rule": "overprovisioned-secrets",
+   "expect": true,
+   "note": "dynamic index"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 39,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "fixed"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 42,
+   "rule": "overprovisioned-secrets",
+   "expect": true,
+   "note": "fromJSON(toJSON)"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 43,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "comment"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 46,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "github"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 49,
+   "rule": "overprovisioned-secrets",
+   "expect": true,
+   "note": "secrets.*"
+  },
+  {
+   "group": "secrets",
+   "file": ".github/workflows/deploy.yml",
+   "line": 52,
+   "rule": "overprovisioned-secrets",
+   "expect": false,
+   "note": "fixed secret property"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/actions/legacy-path/action.yml",
+   "line": 9,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "'true'"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/actions/legacy-path/action.yml",
+   "line": 13,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "true"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/actions/legacy-path/action.yml",
+   "line": 18,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "False"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 12,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "job env \"true\""
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 19,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "padded TRUE"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 28,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "matrix data not env map"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 33,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "True"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 37,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "true uses"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 41,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "false"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 45,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "\"false\""
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 49,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "yes"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 53,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "1"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 57,
+   "rule": "insecure-commands",
+   "expect": "unknown",
+   "note": "expression"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 61,
+   "rule": "insecure-commands",
+   "expect": "unknown",
+   "note": "whole env expression"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 65,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "with input"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 69,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "GITHUB_ENV true"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 71,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "false"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 73,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "GITHUB_OUTPUT"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 75,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "print only"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 78,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "commented"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/jobs.yml",
+   "line": 82,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "Out-File GITHUB_ENV"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/legacy.yml",
+   "line": 7,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "workflow env true"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/called.yml",
+   "line": 18,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "workflow_call file"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 10,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "workflow env"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 11,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "comment"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 17,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "no environment"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 22,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "container creds no env"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 28,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "service creds no env"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 32,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "GITHUB_TOKEN"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 35,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "github_token"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 36,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "GITHUB_TOKEN indexed"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 37,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "no environment"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 38,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "no environment"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 40,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "string literal"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 43,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "run block"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 47,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "whole context"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 55,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "has environment"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 63,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "environment map"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 71,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "environment expr"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/ci.yml",
+   "line": 76,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "reusable call"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/release.yml",
+   "line": 16,
+   "rule": "secrets-outside-env",
+   "expect": false,
+   "note": "has environment"
+  },
+  {
+   "group": "secrets-env",
+   "file": ".github/workflows/release.yml",
+   "line": 24,
+   "rule": "secrets-outside-env",
+   "expect": true,
+   "note": "no environment"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 13,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "azure/cli inlineScript, comment body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 19,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "ssh-action script, issue title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 22,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "yq cmd, comment body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 25,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "github-script script, issue title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 28,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "issue number, not free text"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 31,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "creds is not a code input"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/code-inputs.yml",
+   "line": 34,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "with body of non-code action"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 11,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "job outputs value, not run script"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 12,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "job outputs value, not run script"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 16,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "env value, not run script"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 28,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "matrix via needs output from PR title"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 36,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "packages from ls in the base checkout, no PR text source (tie-break)"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 48,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "literal matrix os"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 49,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "matrix branch from head_ref"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 50,
+   "rule": "template-injection",
+   "expect": true,
+   "note": "matrix include note from PR body"
+  },
+  {
+   "group": "injection",
+   "file": ".github/workflows/matrix-values.yml",
+   "line": 58,
+   "rule": "template-injection",
+   "expect": false,
+   "note": "fromJSON of literal, no context"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 12,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "one-line group prints, writes GITHUB_ENV"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 17,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "block group print"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 22,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "loop redirects done to GITHUB_ENV"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 28,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "if block inside group"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 32,
+   "rule": "insecure-commands",
+   "expect": true,
+   "note": "direct write, trailing & is background"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 36,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "group goes to settings.env"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 40,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "export, not printed"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 42,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "print redirected to stderr"
+  },
+  {
+   "group": "insecure-commands",
+   "file": ".github/workflows/grouped.yml",
+   "line": 44,
+   "rule": "insecure-commands",
+   "expect": false,
+   "note": "lone & splits; setting echo not redirected"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/windows-git.yml",
+   "line": 11,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "git.exe fetch head_ref"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/windows-git.yml",
+   "line": 13,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "quoted-path git.exe checkout head sha"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/windows-git.yml",
+   "line": 14,
+   "rule": "dangerous-triggers",
+   "expect": true,
+   "note": "git fetch inside $( ) in double quotes runs"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/windows-git.yml",
+   "line": 15,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "git pull only in commit message text"
+  },
+  {
+   "group": "triggers",
+   "file": ".github/workflows/windows-git.yml",
+   "line": 16,
+   "rule": "dangerous-triggers",
+   "expect": false,
+   "note": "single-quoted echo text"
+  }
+ ]
+}

@@ -1,0 +1,66 @@
+---
+# Source: webapp/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: release-webapp
+  labels:
+    helm.sh/chart: webapp-1.4.0
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/instance: release
+    app.kubernetes.io/managed-by: Helm
+---
+# Source: webapp/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: release-webapp
+  labels:
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/instance: release
+spec:
+  type: ClusterIP
+  ports:
+    - port: 80
+      targetPort: http
+  selector:
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/instance: release
+---
+# Source: webapp/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: release-webapp
+  labels:
+    helm.sh/chart: webapp-1.4.0
+    app.kubernetes.io/name: webapp
+    app.kubernetes.io/instance: release
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: webapp
+      app.kubernetes.io/instance: release
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: webapp
+        app.kubernetes.io/instance: release
+    spec:
+      serviceAccountName: release-webapp
+      securityContext: {}
+      containers:
+        - name: webapp
+          securityContext: {}
+          image: "nginx:1.16.0"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources: {}

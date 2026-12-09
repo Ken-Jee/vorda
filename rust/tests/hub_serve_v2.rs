@@ -7,7 +7,11 @@ use std::{
     io::{Read, Write},
     net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    process::{Command, Output, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        PoisonError, RwLock,
+    },
     thread,
     time::Duration,
 };
@@ -110,7 +114,7 @@ fn v1_world() -> World {
 }
 fn world() -> World {
     let w = v1_world();
-    native::migrate(&w.db).unwrap();
+    without_children(|| native::migrate(&w.db)).unwrap();
     assert_eq!(user_version(&w.db), 2);
     w
 }
@@ -390,8 +394,8 @@ fn spawn_serve(db: &Path, port: u16) -> Child {
     spawn_serve_with(db, port, &[])
 }
 fn spawn_serve_with(db: &Path, port: u16, extra: &[&str]) -> Child {
-    Child(
-        std::process::Command::new(env!("CARGO_BIN_EXE_vorda"))
+    Child(spawn(
+        Command::new(env!("CARGO_BIN_EXE_vorda"))
             .args([
                 "link",
                 "--db",
@@ -401,11 +405,55 @@ fn spawn_serve_with(db: &Path, port: u16, extra: &[&str]) -> Child {
                 &port.to_string(),
             ])
             .args(extra)
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap(),
+            .stdout(Stdio::null())
+            .stderr(Stdio::null()),
+    ))
+}
+
+/// A child copies every open file of this test process until it execs, so a lock file another
+/// test just closed stays locked for that moment and a `try_lock` right after it fails. Spawns hold
+/// this for reading and closing a lock file holds it for writing, so no child is mid-spawn then.
+static FORK: RwLock<()> = RwLock::new(());
+fn spawn(command: &mut Command) -> std::process::Child {
+    let _spawning = FORK.read().unwrap_or_else(PoisonError::into_inner);
+    command.spawn().unwrap()
+}
+fn output(command: &mut Command) -> Output {
+    spawn(
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
     )
+    .wait_with_output()
+    .unwrap()
+}
+/// Runs `f`, which opens and closes lock files, while no child is being spawned.
+fn without_children<R>(f: impl FnOnce() -> R) -> R {
+    let _closing = FORK.write().unwrap_or_else(PoisonError::into_inner);
+    f()
+}
+/// A lock this test holds on a file beside the hub database, released while no child is spawning.
+struct Held(Option<fs::File>);
+impl Drop for Held {
+    fn drop(&mut self) {
+        without_children(|| drop(self.0.take()));
+    }
+}
+fn hold(path: &str, exclusive: bool) -> Held {
+    let file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .unwrap();
+    if exclusive {
+        fs2::FileExt::try_lock_exclusive(&file).unwrap();
+    } else {
+        fs2::FileExt::try_lock_shared(&file).unwrap();
+    }
+    Held(Some(file))
 }
 
 fn launch(db: &Path) -> (Child, SocketAddr) {
@@ -525,12 +573,12 @@ fn link_serve_selects_the_route_set_from_the_hub_schema() {
     assert_eq!(status(&missing), 404);
 }
 
-fn link(db: &Path, args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_vorda"))
-        .args(["link", "--db", db.to_str().unwrap()])
-        .args(args)
-        .output()
-        .unwrap()
+fn link(db: &Path, args: &[&str]) -> Output {
+    output(
+        Command::new(env!("CARGO_BIN_EXE_vorda"))
+            .args(["link", "--db", db.to_str().unwrap()])
+            .args(args),
+    )
 }
 fn failed_copy(db: &Path) -> PathBuf {
     PathBuf::from(format!("{}.failed-v2", db.display()))
@@ -647,10 +695,9 @@ fn operator_commands_refuse_while_the_hub_is_in_use() {
         );
     }
     // An admission in flight holds the lock file beside the database.
-    let file = fs::File::open(format!("{}.db-lock", w.db.display())).unwrap();
-    fs2::FileExt::try_lock_exclusive(&file).unwrap();
+    let admission = hold(&format!("{}.db-lock", w.db.display()), true);
     refused(&w.db, &["restore", "--discard-post-upgrade"], "locked");
-    drop(file);
+    drop(admission);
     assert!(link(&w.db, &["restore", "--discard-post-upgrade"])
         .status
         .success());
@@ -749,21 +796,7 @@ fn hub_commands_share_the_serve_lock_and_exclude_restore() {
     let w = world();
     let device = w.binding["device"].as_str().unwrap();
     let lock_path = format!("{}.serve-lock", w.db.display());
-    let held = |exclusive: bool| {
-        let file = fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(&lock_path)
-            .unwrap();
-        if exclusive {
-            fs2::FileExt::try_lock_exclusive(&file).unwrap();
-        } else {
-            fs2::FileExt::try_lock_shared(&file).unwrap();
-        }
-        file
-    };
+    let held = |exclusive: bool| hold(&lock_path, exclusive);
     {
         let (_server, _) = launch(&w.db);
         assert!(
@@ -800,22 +833,22 @@ fn hub_commands_still_create_a_missing_database_directory() {
     let tmp = tempfile::tempdir().unwrap();
     let db = tmp.path().join("new-dir/nested/hub.db");
     let secret = "synthetic-invite-only-0000000000000000000";
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_vorda"))
-        .args([
-            "link",
-            "--db",
-            db.to_str().unwrap(),
-            "invite",
-            "--org",
-            "o",
-            "--site",
-            "s",
-            "--invite-env",
-            "SYNTH_INVITE",
-        ])
-        .env("SYNTH_INVITE", secret)
-        .output()
-        .unwrap();
+    let out = output(
+        Command::new(env!("CARGO_BIN_EXE_vorda"))
+            .args([
+                "link",
+                "--db",
+                db.to_str().unwrap(),
+                "invite",
+                "--org",
+                "o",
+                "--site",
+                "s",
+                "--invite-env",
+                "SYNTH_INVITE",
+            ])
+            .env("SYNTH_INVITE", secret),
+    );
     assert!(
         out.status.success(),
         "{}",
@@ -1250,13 +1283,13 @@ const GRANT_READER: &str = "synthetic-capture-grant-reader-0000000000";
 const OTHER_INVITE: &str = "synthetic-other-invite-only-000000000000";
 const OTHER_DEVICE: &str = "synthetic-other-device-only-000000000000";
 
-fn link_env(db: &Path, args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_vorda"))
-        .args(["link", "--db", db.to_str().unwrap()])
-        .args(args)
-        .env("GRANT_READER", GRANT_READER)
-        .output()
-        .unwrap()
+fn link_env(db: &Path, args: &[&str]) -> Output {
+    output(
+        Command::new(env!("CARGO_BIN_EXE_vorda"))
+            .args(["link", "--db", db.to_str().unwrap()])
+            .args(args)
+            .env("GRANT_READER", GRANT_READER),
+    )
 }
 fn operator_ok(db: &Path, args: &[&str]) -> Value {
     let out = link_env(db, args);

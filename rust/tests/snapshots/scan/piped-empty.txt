@@ -1,0 +1,2 @@
+Vorda scan: no-known-findings, 0 packages checked
+Full result: vorda scan --json

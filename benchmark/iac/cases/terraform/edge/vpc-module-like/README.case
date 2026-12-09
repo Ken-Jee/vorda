@@ -1,0 +1,1 @@
+A VPC root laid out like a community VPC module: public and private subnets, NAT, flow logs, plus a peered shared VPC.

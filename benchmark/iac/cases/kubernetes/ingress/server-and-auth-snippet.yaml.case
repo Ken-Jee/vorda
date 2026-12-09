@@ -1,0 +1,24 @@
+# ingress-nginx Ingress using server-snippet, auth-url and auth-snippet annotations
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: admin-portal
+  namespace: admin
+  annotations:
+    nginx.ingress.kubernetes.io/server-snippet: |
+      location /healthz { return 200; }
+    nginx.ingress.kubernetes.io/auth-url: "https://auth.example.com/verify"
+    nginx.ingress.kubernetes.io/auth-snippet: |
+      proxy_set_header X-Origin-Host $host;
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: admin.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: admin-portal
+                port: {number: 80}

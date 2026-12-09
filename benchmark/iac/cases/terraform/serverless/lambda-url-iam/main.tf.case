@@ -1,0 +1,35 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+locals {
+  tags = {
+    Service = "reports"
+    Owner   = "data-platform"
+  }
+}
+
+resource "aws_lambda_function" "reports" {
+  function_name = "report-builder"
+  role          = "arn:aws:iam::111122223333:role/report-builder"
+  runtime       = "nodejs20.x"
+  handler       = "index.handler"
+  s3_bucket     = "example-artifacts-111122223333"
+  s3_key        = "report-builder/1.4.2.zip"
+  timeout       = 60
+  tags          = local.tags
+}
+
+# Called by the internal dashboard, which signs requests with SigV4.
+resource "aws_lambda_function_url" "reports" {
+  function_name      = aws_lambda_function.reports.function_name
+  authorization_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "dashboard_account" {
+  statement_id           = "AllowDashboardAccount"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.reports.function_name
+  principal              = "444455556666"
+  function_url_auth_type = "AWS_IAM"
+}

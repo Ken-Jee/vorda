@@ -62,68 +62,17 @@ pub fn refuse_links(path: &Path) -> Result<()> {
 
 #[cfg(unix)]
 pub fn open_regular(path: &Path, root: Option<&Path>, limit: u64) -> Result<File> {
-    use std::{
-        ffi::CString,
-        os::{
-            fd::{AsRawFd, FromRawFd},
-            unix::{ffi::OsStrExt, fs::MetadataExt},
-        },
-    };
     let path = absolute(path)?;
     let root = absolute(root.unwrap_or(Path::new("/")))?;
     let relative = path
         .strip_prefix(&root)
         .map_err(|_| error("skipped path outside the selected folder"))?;
-    if relative.as_os_str().is_empty() {
-        return Err(error("skipped path: expected a regular file"));
-    }
-    let mut directory = File::open("/").map_err(error)?;
-    let parts: Vec<_> = path
-        .components()
-        .filter_map(|c| match c {
-            Component::Normal(s) => Some(s),
-            _ => None,
-        })
-        .collect();
-    for (i, component) in parts.iter().enumerate() {
-        let component = CString::new(component.as_bytes()).map_err(error)?;
-        let flags = libc::O_RDONLY
-            | libc::O_NOFOLLOW
-            | libc::O_NONBLOCK
-            | libc::O_CLOEXEC
-            | if i + 1 < parts.len() {
-                libc::O_DIRECTORY
-            } else {
-                0
-            };
-        let fd = unsafe { libc::openat(directory.as_raw_fd(), component.as_ptr(), flags) };
-        if fd < 0 {
-            return Err(error(std::io::Error::last_os_error()));
-        }
-        directory = unsafe { File::from_raw_fd(fd) };
-    }
-    let info = directory.metadata().map_err(error)?;
-    if !info.is_file() {
-        return Err(error("skipped path: not a regular file"));
-    }
-    if info.nlink() > 1 {
-        return Err(error("skipped path: hard-linked file"));
-    }
-    if info.len() > limit {
-        return Err(error(format!("skipped path: larger than {limit} bytes")));
-    }
-    Ok(directory)
+    DirectoryRoot::open(&root)?.open_file(relative, limit)
 }
 
 #[cfg(windows)]
-pub fn open_regular(path: &Path, root: Option<&Path>, limit: u64) -> Result<File> {
+fn pin_path(path: &Path) -> Result<Vec<File>> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    let path = absolute(path)?;
-    if let Some(root) = root {
-        if !path.starts_with(absolute(root)?) {
-            return Err(error("skipped path outside the selected folder"));
-        }
-    }
     let mut ancestors = Vec::new();
     let mut parts: Vec<_> = path.ancestors().collect();
     parts.reverse();
@@ -139,11 +88,28 @@ pub fn open_regular(path: &Path, root: Option<&Path>, limit: u64) -> Result<File
         }
         ancestors.push(file);
     }
+    Ok(ancestors)
+}
+
+#[cfg(windows)]
+pub fn open_regular(path: &Path, root: Option<&Path>, limit: u64) -> Result<File> {
+    let path = absolute(path)?;
+    if let Some(root) = root {
+        if !path.starts_with(absolute(root)?) {
+            return Err(error("skipped path outside the selected folder"));
+        }
+    }
+    open_pinned_regular(&path, limit)
+}
+
+#[cfg(windows)]
+fn open_pinned_regular(path: &Path, limit: u64) -> Result<File> {
+    use std::os::windows::io::AsRawHandle;
+    let mut ancestors = pin_path(path)?;
     let file = ancestors
         .pop()
         .ok_or_else(|| error("skipped path: expected a regular file"))?;
     let info = file.metadata().map_err(error)?;
-    use std::os::windows::io::AsRawHandle;
     #[repr(C)]
     struct Information {
         attributes: u32,
@@ -181,8 +147,213 @@ pub fn open_regular(_: &Path, _: Option<&Path>, _: u64) -> Result<File> {
     Err(error("safe file reads are unavailable on this platform"))
 }
 
+/// A directory kept open for both enumeration and source reads.
+pub(crate) struct DirectoryRoot {
+    #[cfg(unix)]
+    fd: rustix::fd::OwnedFd,
+    #[cfg(windows)]
+    path: PathBuf,
+    #[cfg(windows)]
+    _pins: Vec<File>,
+}
+
+#[derive(PartialEq, Eq)]
+pub(crate) enum EntryKind {
+    Directory,
+    File,
+    Link,
+    Other,
+}
+
+type DirectoryEntries = Vec<Result<(PathBuf, EntryKind)>>;
+
+#[cfg(any(unix, windows))]
+fn validate_relative(path: &Path) -> Result<()> {
+    if !path
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return Err(error("skipped path: expected a relative path"));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn open_directories(start: impl rustix::fd::AsFd, relative: &Path) -> Result<rustix::fd::OwnedFd> {
+    use rustix::fs::{openat, Mode, OFlags};
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    validate_relative(relative)?;
+    let mut directory = openat(start, ".", flags, Mode::empty()).map_err(error)?;
+    for component in relative.components() {
+        directory =
+            openat(&directory, component.as_os_str(), flags, Mode::empty()).map_err(error)?;
+    }
+    Ok(directory)
+}
+
+impl DirectoryRoot {
+    #[cfg(unix)]
+    pub(crate) fn open(root: &Path) -> Result<Self> {
+        use rustix::fs::{open, Mode, OFlags};
+        let relative = root.strip_prefix("/").map_err(error)?;
+        let system_root = open(
+            "/",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .map_err(error)?;
+        Ok(Self {
+            fd: open_directories(system_root, relative)?,
+        })
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn open_file(&self, relative: &Path, limit: u64) -> Result<File> {
+        use rustix::fs::{openat, Mode, OFlags};
+        use std::os::unix::fs::MetadataExt;
+
+        let mut parts = relative.components();
+        let Some(Component::Normal(name)) = parts.next_back() else {
+            return Err(error("skipped path: expected a regular file"));
+        };
+        let parent = open_directories(&self.fd, parts.as_path())?;
+        let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+        let file = File::from(openat(&parent, name, flags, Mode::empty()).map_err(error)?);
+        let info = file.metadata().map_err(error)?;
+        if !info.is_file() {
+            return Err(error("skipped path: not a regular file"));
+        }
+        if info.nlink() > 1 {
+            return Err(error("skipped path: hard-linked file"));
+        }
+        if info.len() > limit {
+            return Err(error(format!("skipped path: larger than {limit} bytes")));
+        }
+        Ok(file)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn open_file(&self, relative: &Path, limit: u64) -> Result<File> {
+        open_pinned_regular(&self.relative_path(relative)?, limit)
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub(crate) fn open_file(&self, _: &Path, _: u64) -> Result<File> {
+        Err(error("safe file reads are unavailable on this platform"))
+    }
+
+    pub(crate) fn read_file(&self, relative: &Path, limit: u64) -> Result<Vec<u8>> {
+        read_bounded(self.open_file(relative, limit)?, limit, false)
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn entries(
+        &self,
+        relative: &Path,
+        limit: usize,
+    ) -> Result<(Self, DirectoryEntries)> {
+        use rustix::fs::{statat, AtFlags, Dir, FileType};
+        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+
+        let fd = open_directories(&self.fd, relative)?;
+        let entries = Dir::read_from(&fd).map_err(error)?;
+        let listed = entries
+            .filter(|entry| {
+                !entry
+                    .as_ref()
+                    .is_ok_and(|e| matches!(e.file_name().to_bytes(), b"." | b".."))
+            })
+            .take(limit)
+            .map(|entry| {
+                let entry = entry.map_err(error)?;
+                let name = entry.file_name();
+                let meta = statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW).map_err(error)?;
+                let kind = match FileType::from_raw_mode(meta.st_mode) {
+                    FileType::Directory => EntryKind::Directory,
+                    FileType::RegularFile => EntryKind::File,
+                    FileType::Symlink => EntryKind::Link,
+                    _ => EntryKind::Other,
+                };
+                Ok((PathBuf::from(OsStr::from_bytes(name.to_bytes())), kind))
+            })
+            .collect();
+        Ok((Self { fd }, listed))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn open(root: &Path) -> Result<Self> {
+        let pins = pin_path(root)?;
+        if !pins
+            .last()
+            .is_some_and(|file| file.metadata().is_ok_and(|info| info.is_dir()))
+        {
+            return Err(error("skipped path: expected a directory"));
+        }
+        Ok(Self {
+            path: root.to_path_buf(),
+            _pins: pins,
+        })
+    }
+
+    #[cfg(windows)]
+    fn relative_path(&self, relative: &Path) -> Result<PathBuf> {
+        validate_relative(relative)?;
+        if relative.as_os_str().is_empty() {
+            return Ok(self.path.clone());
+        }
+        Ok(self.path.join(relative))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn entries(
+        &self,
+        relative: &Path,
+        limit: usize,
+    ) -> Result<(Self, DirectoryEntries)> {
+        use std::os::windows::fs::MetadataExt;
+
+        let directory = Self::open(&self.relative_path(relative)?)?;
+        let listed = fs::read_dir(&directory.path)?
+            .take(limit)
+            .map(|entry| {
+                let entry = entry?;
+                let meta = entry.metadata()?;
+                let kind = if meta.file_attributes() & 0x400 != 0 {
+                    EntryKind::Link
+                } else if meta.is_dir() {
+                    EntryKind::Directory
+                } else if meta.is_file() {
+                    EntryKind::File
+                } else {
+                    EntryKind::Other
+                };
+                Ok((PathBuf::from(entry.file_name()), kind))
+            })
+            .collect();
+        Ok((directory, listed))
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub(crate) fn open(_: &Path) -> Result<Self> {
+        Err(error(
+            "safe directory reads are unavailable on this platform",
+        ))
+    }
+
+    #[cfg(not(any(unix, windows)))]
+    pub(crate) fn entries(&self, _: &Path, _: usize) -> Result<(Self, DirectoryEntries)> {
+        Err(error(
+            "safe directory reads are unavailable on this platform",
+        ))
+    }
+}
+
 pub fn read_regular(path: &Path, root: Option<&Path>, limit: u64, prefix: bool) -> Result<Vec<u8>> {
     let file = open_regular(path, root, if prefix { u64::MAX } else { limit })?;
+    read_bounded(file, limit, prefix)
+}
+
+fn read_bounded(file: File, limit: u64, prefix: bool) -> Result<Vec<u8>> {
     let mut data = Vec::new();
     file.take(limit.saturating_add(u64::from(!prefix)))
         .read_to_end(&mut data)
@@ -194,4 +365,59 @@ pub fn read_regular(path: &Path, root: Option<&Path>, limit: u64, prefix: bool) 
 }
 pub fn text(path: &Path) -> Result<String> {
     String::from_utf8(read_regular(path, None, MAX_FILE, false)?).map_err(error)
+}
+
+#[cfg(all(test, unix))]
+mod directory_tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn directory_enumeration_rejects_linked_ancestors() {
+        let lab = tempfile::tempdir().unwrap();
+        let root = lab.path().canonicalize().unwrap();
+        let directory = DirectoryRoot::open(&root).unwrap();
+        for depth in 1..=10 {
+            let parent = PathBuf::from_iter((0..depth).map(|n| format!("level-{n}")));
+            let target = parent.join("actual");
+            fs::create_dir_all(root.join(&target).join("child")).unwrap();
+            fs::write(root.join(&target).join("child/note.txt"), "fixture").unwrap();
+            let link = parent.join("alias");
+            symlink("actual", root.join(&link)).unwrap();
+
+            let (_, entries) = directory.entries(&target.join("child"), 10).unwrap();
+            assert_eq!(entries.len(), 1, "{target:?}");
+            assert_eq!(entries[0].as_ref().unwrap().0, Path::new("note.txt"));
+            assert!(
+                directory.entries(&link.join("child"), 10).is_err(),
+                "refused linked ancestor at {link:?}"
+            );
+        }
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
+#[test]
+fn directory_enumeration_refuses_non_relative_components() {
+    let lab = tempfile::tempdir().unwrap();
+    let parent = lab.path().canonicalize().unwrap();
+    let root = parent.join("project");
+    fs::create_dir_all(root.join("src")).unwrap();
+    let directory = DirectoryRoot::open(&root).unwrap();
+    assert!(directory.entries(Path::new("src"), 1).is_ok());
+    for invalid in [
+        parent,
+        PathBuf::from(".."),
+        PathBuf::from("./src"),
+        PathBuf::from("src/.."),
+    ] {
+        assert!(directory.entries(&invalid, 1).is_err(), "{invalid:?}");
+    }
+    #[cfg(windows)]
+    for invalid in [r"\", "C:", "C:src", r"C:\", r"\\?\C:\"] {
+        assert!(
+            directory.entries(Path::new(invalid), 1).is_err(),
+            "{invalid:?}"
+        );
+    }
 }

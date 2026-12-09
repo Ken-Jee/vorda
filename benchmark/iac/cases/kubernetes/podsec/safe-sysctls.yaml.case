@@ -1,0 +1,26 @@
+# Deployment pod template setting port range, keepalive, syncookie and unprivileged port sysctls
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proxy
+  namespace: edge
+spec:
+  selector:
+    matchLabels: {app: proxy}
+  template:
+    metadata:
+      labels: {app: proxy}
+    spec:
+      securityContext:
+        sysctls:
+          - name: net.ipv4.ip_local_port_range
+            value: "1024 65000"
+          - name: net.ipv4.tcp_keepalive_time
+            value: "600"
+          - name: net.ipv4.tcp_syncookies
+            value: "1"
+          - name: net.ipv4.ip_unprivileged_port_start
+            value: "80"
+      containers:
+        - name: proxy
+          image: registry.example.com/edge/proxy:3.1.0

@@ -21,7 +21,7 @@ const RELEASES: &str = "https://github.com/Ken-Jee/vorda/releases";
 /// Larger than any release executable; a bigger response is not a Vorda release.
 const MAX_DOWNLOAD: u64 = 256 << 20;
 
-const USAGE: &str = "Usage: vorda update [--check] [--version VERSION]\n\nDownload and install a signed release from https://github.com/Ken-Jee/vorda/releases. Vorda fetches SHA256SUMS and SHA256SUMS.minisig, checks the signature against the release public key built into this executable (key ID 57E5204A70E3811B; no key file, URL or environment variable can change which key is trusted), selects this platform's build (static musl on Linux), downloads the executable, verifies its SHA-256 against the signed list, and verifies the executable's own .minisig signature with the same built-in key.\n\nThe new executable is written beside the current one and renamed into place, keeping the previous executable as vorda.old (vorda.exe.old on Windows) and saving the release signature as vorda.minisig so vorda verify-self verifies it afterwards. Vorda then runs the new executable with --version and restores the previous executable if that check fails. When offline mode is saved (VORDA_ADVISORIES=offline-db or \"advisories\": \"offline-db\" in config.json), update also runs vorda db update with the new executable (including when already up to date), unless --check is set.\n\n  --check            Report whether a newer signed release is available without changing anything or refreshing the offline advisory database\n  --version VERSION  Install a specific release (for example 0.2.0 or v0.2.0), even if it is older than the running version; without this flag, only a newer release is installed\n\nPackage-manager installs, development builds without a built-in release key, and unsigned releases (such as v0.1.0 and v0.1.1) are refused without changing anything. Exits 0 when updated, already up to date or after --check (or with vorda db update's exit code when refreshing the offline advisory database), 2 on errors or rollback, and 64 on usage errors.";
+const USAGE: &str = "Usage: vorda update [--check] [--version VERSION]\n\nDownload and install a signed release from https://github.com/Ken-Jee/vorda/releases. Vorda fetches SHA256SUMS and SHA256SUMS.minisig, checks the signature against the release public key built into this executable (key ID 57E5204A70E3811B; no key file, URL or environment variable can change which key is trusted), selects this platform's build (static musl on Linux), downloads the executable, verifies its SHA-256 against the signed list, and verifies the executable's own .minisig signature with the same built-in key.\n\nThe new executable is written beside the current one and renamed into place, keeping the previous executable as vorda.old (vorda.exe.old on Windows) and saving the release signature as vorda.minisig (vorda.exe.minisig on Windows) so vorda verify-self verifies it afterwards. Vorda then runs the new executable with --version and restores the previous executable if that check fails. When offline mode is saved (VORDA_ADVISORIES=offline-db or \"advisories\": \"offline-db\" in config.json), update also runs vorda db update with the new executable (including when already up to date), unless --check is set.\n\n  --check            Report whether a newer signed release is available without changing anything or refreshing the offline advisory database\n  --version VERSION  Install a specific release (for example 0.2.0 or v0.2.0), even if it is older than the running version; without this flag, only a newer release is installed\n\nPackage-manager installs, development builds without a built-in release key, and unsigned releases (such as v0.1.0 and v0.1.1) are refused without changing anything. Exits 0 when updated, already up to date or after --check (or with vorda db update's exit code when refreshing the offline advisory database), 2 on errors or rollback, and 64 on usage errors.";
 const UPDATE_NO_KEY: &str = "This executable has no built-in release key (it looks like a development build from source), so it cannot check updates. Reinstall a release with the install script or rebuild from source.";
 const UPDATE_NO_RELEASE: &str = "No release checksum file (SHA256SUMS) was found for that release; if you passed --version, that version may not exist. Nothing was changed.";
 const UPDATE_UNSIGNED: &str = "This release is not signed (missing .minisig), so vorda update cannot install it (releases v0.1.0 and v0.1.1 are unsigned); nothing was changed. To install an unsigned release, run: curl -fsSL https://github.com/Ken-Jee/vorda/releases/latest/download/install.sh | sh";
@@ -299,8 +299,23 @@ fn swap(exe: &Path, bytes: &[u8], version: &str) -> Result<()> {
 }
 
 /// True when `exe --version` runs and prints `vorda VERSION`.
+///
+/// Running a file that is still open for writing fails with "Text file busy". The new
+/// executable was just written, and a child forked meanwhile by another thread of this
+/// process keeps a copy of that write handle until it starts its own program, so that
+/// error is retried for up to two seconds.
 fn reports(exe: &Path, version: &str) -> bool {
-    Command::new(exe).arg("--version").output().is_ok_and(|o| {
+    let mut tries = 0;
+    let output = loop {
+        match Command::new(exe).arg("--version").output() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 100 => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            result => break result,
+        }
+    };
+    output.is_ok_and(|o| {
         o.status.success()
             && String::from_utf8_lossy(&o.stdout).trim() == format!("vorda {version}")
     })
@@ -343,6 +358,24 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_executable_briefly_open_for_writing_still_runs() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("vorda");
+        fs::write(&exe, "#!/bin/sh\necho 'vorda 9.9.9'\n").unwrap();
+        fs::set_permissions(&exe, fs::Permissions::from_mode(0o755)).unwrap();
+        // A write handle held elsewhere, as a child forked by another thread holds one.
+        let writer = fs::OpenOptions::new().append(true).open(&exe).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(writer);
+        });
+        assert!(reports(&exe, "9.9.9"));
+        release.join().unwrap();
+    }
 
     #[test]
     fn versions_compare_numerically_with_prereleases_first() {

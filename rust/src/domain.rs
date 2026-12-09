@@ -64,6 +64,8 @@ pub struct InventoryOptions {
     /// A machine scan: the root is the home folder, walked without the caches, downloads and
     /// tool folders in `HOME_SKIP`.
     pub machine: bool,
+    /// An online scan: parent POMs and BOMs outside the project come from Maven Central.
+    pub maven_central: bool,
 }
 
 #[derive(Clone, Debug, Default)]

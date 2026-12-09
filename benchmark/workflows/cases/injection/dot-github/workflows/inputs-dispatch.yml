@@ -1,0 +1,11 @@
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        type: string
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Hello ${{ inputs.name }}"

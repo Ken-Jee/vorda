@@ -1,0 +1,1 @@
+A batch scheduler policy that launches EC2 workers and passes them a role.

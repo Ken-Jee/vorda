@@ -1,0 +1,3 @@
+# Old setting from when the site was served straight from S3.
+bucket_name = "example-marketing-assets-111122223333"
+bucket_acl  = "public-read"

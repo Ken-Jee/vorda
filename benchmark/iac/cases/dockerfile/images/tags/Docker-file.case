@@ -1,0 +1,13 @@
+FROM ubuntu
+RUN echo base
+
+FROM ubuntu:latest AS second
+RUN echo second
+
+FROM node:22.11 AS third
+RUN echo third
+
+FROM debian:12.8@sha256:3f8b6e0e2a1c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6
+COPY --from=alpine:3.21 /etc/alpine-release /tmp/
+COPY --from=third /usr/local/bin/node /usr/local/bin/node
+USER nobody

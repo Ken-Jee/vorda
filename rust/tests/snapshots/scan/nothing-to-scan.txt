@@ -1,0 +1,2 @@
+Vorda scan: nothing to scan, 0 packages checked
+Full result as JSON: vorda scan 'web app' --json

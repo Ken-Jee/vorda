@@ -1,0 +1,1 @@
+An API application load balancer with a port 80 redirect listener and a port 443 HTTPS listener.

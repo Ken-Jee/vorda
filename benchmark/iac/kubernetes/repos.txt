@@ -1,0 +1,21 @@
+# owner/repo commit PATH_REGEX (pinned 2026-11-27, before any tool ran), for
+# fetch-real.py --kubernetes. Chosen by a rule fixed before the first run: public repositories
+# that commit plain Kubernetes manifests (not only Helm charts), covering (1) application demos,
+# (2) cluster add-ons and operators that need host access (CNI, storage, ingress, metrics) and
+# (3) platform installs with many objects per file. The regex keeps each repository's manifest
+# folder; fetch-real.py takes up to 25 .yaml/.yml/.json files per repository, evenly spaced.
+GoogleCloudPlatform/microservices-demo c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712 ^kubernetes-manifests/
+kubernetes/examples 22934a040acbb0c0aa103023ccbd871507bf17f6 ^(web|databases|AI)/
+argoproj/argo-cd 6ccd97518b101f7145e6f202321b1c5e54c3b6b0 ^manifests/(base|cluster-rbac|ha/base)/
+prometheus-operator/kube-prometheus eb634f11cb010586b5a79f3c10c4ceedd4494696 ^manifests/
+kubernetes/ingress-nginx dbb11b92ddb77bee9c35e462479129354c84f939 ^deploy/static/provider/
+istio/istio 84536798df400089b28d468802dbb3882bb44b44 ^samples/
+kubernetes-sigs/metrics-server acd676e54f96285dd4e14707bcec54a726401b74 ^manifests/
+fluxcd/flux2 bbaaff69c53a0c3422eef80a7612e8e9486ba3df ^manifests/
+open-telemetry/opentelemetry-demo 3a53fdfb7c07eebc6e9765751621fd70a76240c9 ^kubernetes/
+tektoncd/pipeline 1d353064819e2ef96006d420dc972f96924cbab4 ^config/
+knative/serving c41d06b059b1fcaf0083160ba1556a79ae2ac773 ^config/core/
+longhorn/longhorn b02928b171f7285ae9330fd82406a1ed96cd6fa1 ^deploy/
+rancher/local-path-provisioner a08d929edc9b07502e79229f867bda41116753e1 ^deploy/
+kubernetes/kubernetes ce9710e510979a14cdbe27f70fd695cf5a703db7 ^cluster/addons/
+cilium/cilium 12981aa23003497071785da6fc23be2d75807aae ^examples/

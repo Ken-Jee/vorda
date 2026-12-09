@@ -1,0 +1,4 @@
+exit: 64
+--- stdout
+--- stderr
+{"error":"unrecognized scan argument: --color","status":"usage_error"}

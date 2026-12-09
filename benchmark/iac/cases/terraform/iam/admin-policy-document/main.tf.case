@@ -1,0 +1,59 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+data "aws_iam_policy_document" "assume_ec2" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["ec2.amazonaws.com"]
+    }
+  }
+}
+
+data "aws_iam_policy_document" "builder" {
+  statement {
+    sid       = "BuilderAll"
+    actions   = ["*"]
+    resources = ["*"]
+  }
+}
+
+# Everything, but only on the one artifact bucket
+data "aws_iam_policy_document" "artifacts" {
+  statement {
+    sid     = "ArtifactBucket"
+    effect  = "Allow"
+    actions = ["*"]
+    resources = [
+      "arn:aws:s3:::acme-build-artifacts",
+      "arn:aws:s3:::acme-build-artifacts/*",
+    ]
+  }
+}
+
+resource "aws_iam_role" "builder" {
+  name               = "image-builder"
+  assume_role_policy = data.aws_iam_policy_document.assume_ec2.json
+  tags = {
+    service = "ami-pipeline"
+  }
+}
+
+resource "aws_iam_role_policy" "builder" {
+  name   = "builder"
+  role   = aws_iam_role.builder.id
+  policy = data.aws_iam_policy_document.builder.json
+}
+
+resource "aws_iam_role_policy" "artifacts" {
+  name   = "artifacts"
+  role   = aws_iam_role.builder.id
+  policy = data.aws_iam_policy_document.artifacts.json
+}
+
+resource "aws_iam_instance_profile" "builder" {
+  name = "image-builder"
+  role = aws_iam_role.builder.name
+}

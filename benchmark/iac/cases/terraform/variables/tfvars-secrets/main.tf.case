@@ -1,0 +1,29 @@
+variable "aws_access_key" {
+  type = string
+}
+
+variable "aws_secret_key" {
+  type = string
+}
+
+variable "db_password" {
+  type    = string
+  default = "Sup3rS3cret-example"
+}
+
+provider "aws" {
+  region     = "us-east-1"
+  access_key = var.aws_access_key
+  secret_key = var.aws_secret_key
+}
+
+resource "aws_db_instance" "legacy" {
+  identifier          = "legacy-crm"
+  engine              = "mysql"
+  instance_class      = "db.t3.medium"
+  allocated_storage   = 20
+  username            = "crm"
+  password            = var.db_password
+  storage_encrypted   = true
+  skip_final_snapshot = true
+}

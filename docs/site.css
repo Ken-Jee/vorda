@@ -98,7 +98,7 @@ a.b.go{background:var(--accent);color:var(--on-accent);border-color:var(--accent
 .versions .i{width:18px;height:18px}.versions[open]>summary .i{transform:rotate(90deg)}
 .versions p{font:14.5px/1.6 var(--mono);color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}
 
-/* Search (S1) and Explore (E5): a 44px control row, then a three-column card grid */
+/* Search and Explore: a 44px control row, then a three-column card grid */
 .summarycard{display:flex;align-items:center;gap:16px;min-height:80px;padding:16px 24px;max-width:650px;margin-bottom:24px}
 .summarycard .n{font-size:28px;font-weight:600;letter-spacing:-.02em;line-height:1}
 .summarycard p{margin:0;color:var(--muted);font-size:15px}
@@ -128,7 +128,7 @@ a.b.go{background:var(--accent);color:var(--on-accent);border-color:var(--accent
 .sev-critical{color:var(--crit)}
 .note{color:var(--muted);font-size:15px;margin:24px 0 0;max-width:720px}
 
-/* Advisory (D9): a 590px receipt beside a source card */
+/* Advisory detail: a 590px receipt beside a source card */
 .two{display:grid;grid-template-columns:590px minmax(0,1fr);gap:var(--gap);align-items:start}
 .pkg-h{font-size:17px;font-weight:600;margin:0;padding:20px 24px 0}
 .pkg-h small{font-weight:400;color:var(--muted);font-size:15px;display:block}

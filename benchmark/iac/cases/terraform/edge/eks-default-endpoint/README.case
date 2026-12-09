@@ -1,0 +1,1 @@
+A minimal dev EKS cluster with its IAM role, leaving the vpc_config endpoint settings at their defaults.

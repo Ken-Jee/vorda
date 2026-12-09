@@ -1,0 +1,1 @@
+Three network ACLs for lab, web and management subnets, mixing inline rules and a rule resource.

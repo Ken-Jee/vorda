@@ -1,0 +1,1 @@
+A customer portal load balancer with an HTTPS listener kept on an older security policy and an HTTP redirect listener.

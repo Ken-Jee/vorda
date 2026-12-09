@@ -1,0 +1,18 @@
+# Pod-level Unconfined seccomp with no container-level profile
+apiVersion: v1
+kind: Pod
+metadata:
+  name: syscall-tracer
+  labels:
+    app: syscall-tracer
+spec:
+  securityContext:
+    seccompProfile:
+      type: Unconfined
+  containers:
+    - name: tracer
+      image: registry.example.com/perf/tracer:0.3.0
+      resources:
+        limits:
+          cpu: 200m
+          memory: 128Mi

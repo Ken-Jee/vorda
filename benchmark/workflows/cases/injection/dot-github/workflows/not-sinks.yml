@@ -1,0 +1,12 @@
+on: issues
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(github.event.issue.title, 'bug')
+        env:
+          TITLE: ${{ github.event.issue.title }}
+        with:
+          name: ${{ github.event.issue.title }}
+        uses: ./local-action

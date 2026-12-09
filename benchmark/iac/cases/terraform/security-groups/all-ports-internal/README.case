@@ -1,0 +1,1 @@
+A Spark cluster's security groups with all-port rules from self, the VPC range and another security group.

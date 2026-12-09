@@ -161,7 +161,7 @@ pub fn basename(path: &str) -> String {
         .unwrap_or("")
         .into()
 }
-fn project(path: &str) -> String {
+pub fn project(path: &str) -> String {
     let path = path.replace('\\', "/");
     let mut parts: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
     parts.pop();
@@ -269,6 +269,79 @@ pub fn target(items: &[Value]) -> String {
     }
     best
 }
+fn rank(sev: &str) -> usize {
+    SEVERITIES
+        .iter()
+        .position(|s| *s == sev)
+        .unwrap_or(SEVERITIES.len())
+}
+/// One row per package name, most urgent first: known exploited, then the worst severity, then
+/// the highest EPSS, then the most advisories. The name only breaks ties, so the first fix a
+/// person is told about is the riskiest one, never the alphabetically first.
+pub fn by_risk(items: &[Value]) -> Vec<Value> {
+    let mut packages: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
+    for i in items.iter().filter(|i| !static_observation(i)) {
+        let name = s(&i["package"], "name");
+        if !name.is_empty() {
+            packages.entry(name).or_default().push(i);
+        }
+    }
+    let mut rows: Vec<(usize, usize, f64, usize, Value)> = packages
+        .into_iter()
+        .map(|(name, values)| {
+            let advisories = |keep: &dyn Fn(&Value) -> bool| {
+                values
+                    .iter()
+                    .filter(|i| keep(i))
+                    .map(|i| s(i, "advisory"))
+                    .collect::<BTreeSet<_>>()
+                    .len()
+            };
+            let kev = advisories(&|i| i["kev"] == true);
+            let count = advisories(&|_| true);
+            let worst = values
+                .iter()
+                .map(|i| severity(i))
+                .min_by_key(|v| rank(v))
+                .unwrap_or("unrated");
+            let epss = values.iter().map(|i| number(i, "epss")).fold(0., f64::max);
+            let versions: BTreeSet<&str> = values
+                .iter()
+                .map(|i| s(&i["package"], "version"))
+                .filter(|v| !v.is_empty())
+                .collect();
+            let mut versions: Vec<&str> = versions.into_iter().collect();
+            versions.sort_by_key(|v| vkey(v));
+            let owned: Vec<Value> = values.iter().map(|i| (*i).clone()).collect();
+            let row = json!({"name":name,"versions":versions,"target":target(&owned),"severity":worst,"kev":kev,"advisories":count,"path":s(&values[0]["package"],"path")});
+            (usize::from(kev == 0), rank(worst), epss, count, row)
+        })
+        .collect();
+    rows.sort_by(|x, y| {
+        (x.0, x.1)
+            .cmp(&(y.0, y.1))
+            .then_with(|| y.2.total_cmp(&x.2))
+            .then_with(|| y.3.cmp(&x.3))
+    });
+    rows.into_iter().map(|r| r.4).collect()
+}
+/// `log4j-core 2.14.0 → 2.17.1, 2 known exploited`: one package as a project row names it.
+pub fn package_line(p: &Value) -> String {
+    let versions: Vec<&str> = a(p, "versions").iter().filter_map(Value::as_str).collect();
+    let mut line = s(p, "name").to_string();
+    if !versions.is_empty() {
+        line.push(' ');
+        line.push_str(&versions.join(", "));
+    }
+    if !s(p, "target").is_empty() {
+        line.push_str(&format!(" → {}", s(p, "target")));
+    }
+    match number(p, "kev") as usize {
+        0 => {}
+        n => line.push_str(&format!(", {n} known exploited")),
+    }
+    line
+}
 pub fn os_command(p: &Value) -> &str {
     let eco = s(p, "ecosystem");
     for (prefix, command) in [
@@ -296,7 +369,7 @@ pub fn os_command(p: &Value) -> &str {
         _ => "sudo apt upgrade",
     }
 }
-fn n(count: usize, one: &str, many: &str) -> String {
+pub fn n(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })
 }
 pub fn describe(t: &str, items: &[Value]) -> Value {
@@ -339,12 +412,16 @@ pub fn describe(t: &str, items: &[Value]) -> Value {
                     .any(|i| !target(std::slice::from_ref(i)).is_empty());
                 json!({"title":format!("{} known flaws",n(packages.len(),"system package has","system packages have")),"fix":if ready{format!("Run: {}",os_command(p))}else{"Fix not known yet; vorda will tell you when one ships".into()},"eyebrow":"System"})
             } else {
-                let fixable = packages.iter().find(|(_, v)| !target(v).is_empty());
-                let fix = if let Some((lib, values)) = fixable {
+                // The riskiest package that has a fix leads, so the first action is the most
+                // urgent one (a known exploited jquery before an alphabetically first plugin).
+                let ranked = by_risk(items);
+                let fixable = ranked.iter().find(|p| !s(p, "target").is_empty());
+                let fix = if let Some(lib) = fixable {
                     format!(
-                        "Update {lib} to {} in {}{}",
-                        target(values),
-                        basename(s(&values[0]["package"], "path")),
+                        "Update {} to {} in {}{}",
+                        s(lib, "name"),
+                        s(lib, "target"),
+                        basename(s(lib, "path")),
                         if packages.len() > 1 {
                             format!(", and {} more", packages.len() - 1)
                         } else {
@@ -354,10 +431,10 @@ pub fn describe(t: &str, items: &[Value]) -> Value {
                 } else {
                     format!(
                         "No fixed version yet for {}",
-                        packages
-                            .keys()
+                        ranked
+                            .iter()
                             .take(3)
-                            .copied()
+                            .map(|p| s(p, "name"))
                             .collect::<Vec<_>>()
                             .join(", ")
                     )

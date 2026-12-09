@@ -1,6 +1,7 @@
 // The fixtures were made by the real minisign 0.12 program with a throwaway key whose secret
 // half was discarded: payload.minisig is its default prehashed `ED` form, payload.legacy.minisig
 // the `-l` legacy `Ed` form, and wrong.pub is a second, unrelated throwaway key.
+mod program;
 use serde_json::Value;
 use std::{
     ffi::OsStr,
@@ -133,7 +134,7 @@ fn an_adjacent_key_is_not_trusted_and_a_signature_beside_the_binary_is_checked_w
 ) {
     let dir = tempfile::tempdir().unwrap();
     let exe = dir.path().join("vorda");
-    fs::copy(env!("CARGO_BIN_EXE_vorda"), &exe).unwrap();
+    program::copy(env!("CARGO_BIN_EXE_vorda").as_ref(), &exe);
     fs::copy(fixture("release.pub"), dir.path().join("vorda-release.pub")).unwrap();
     let (code, report) = run(exe.as_os_str(), &[]);
     assert_eq!(code, Some(2), "{report}");

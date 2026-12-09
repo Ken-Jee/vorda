@@ -1,0 +1,7 @@
+on: gollum
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Edited ${{ github.event.pages[0].page_name }}"

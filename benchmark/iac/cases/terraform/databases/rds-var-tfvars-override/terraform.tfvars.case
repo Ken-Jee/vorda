@@ -1,0 +1,4 @@
+# Demo environment: reachable from the conference laptop.
+identifier = "sales-demo-db"
+public     = true
+encrypted  = false

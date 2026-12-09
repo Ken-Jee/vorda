@@ -1,0 +1,1 @@
+A domain-events SNS topic fanning out to two SQS queues, with topic and queue policies.

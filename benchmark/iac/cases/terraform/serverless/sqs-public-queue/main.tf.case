@@ -1,0 +1,33 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_sqs_queue" "ingest" {
+  name                       = "partner-ingest"
+  visibility_timeout_seconds = 120
+  message_retention_seconds  = 345600
+  sqs_managed_sse_enabled    = false
+
+  tags = {
+    Integration = "partners"
+  }
+}
+
+# Partners push messages from their own accounts.
+resource "aws_sqs_queue_policy" "ingest" {
+  queue_url = aws_sqs_queue.ingest.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Id      = "partner-ingest"
+    Statement = [
+      {
+        Sid       = "AllowPartnersSend"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = ["sqs:SendMessage", "sqs:GetQueueUrl"]
+        Resource  = aws_sqs_queue.ingest.arn
+      }
+    ]
+  })
+}

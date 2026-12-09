@@ -1,0 +1,23 @@
+variable "region" {
+  description = "AWS region"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "name" {
+  description = "Name prefix for every resource"
+  type        = string
+  default     = "core"
+}
+
+variable "cidr" {
+  description = "Primary VPC CIDR"
+  type        = string
+  default     = "10.0.0.0/16"
+}
+
+variable "shared_cidr" {
+  description = "Shared services VPC CIDR"
+  type        = string
+  default     = "10.100.0.0/16"
+}

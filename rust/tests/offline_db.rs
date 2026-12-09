@@ -68,6 +68,11 @@ fn world(lock: &str) -> World {
     let mirror = tmp.path().join("mirror");
     fs::create_dir_all(mirror.join("npm")).unwrap();
     fs::write(mirror.join("kev.json"), KEV).unwrap();
+    fs::write(
+        mirror.join("epss_scores-current.csv.gz"),
+        epss_file("CVE-2099-0001,0.97,0.999\nCVE-2099-0002,0.01,0.2\nCVE-2099-0003,0.5,0.9\n"),
+    )
+    .unwrap();
     World {
         root,
         state: tmp.path().join("state"),
@@ -75,6 +80,20 @@ fn world(lock: &str) -> World {
         mirror,
         _tmp: tmp,
     }
+}
+
+fn uv_lock(pins: &[&str]) -> String {
+    use std::fmt::Write;
+    let mut text = "version = 1\n".to_string();
+    for pin in pins {
+        let (name, version) = pin.split_once("==").unwrap();
+        writeln!(
+            text,
+            "[[package]]\nname = {name:?}\nversion = {version:?}\nsource = {{ registry = \"https://pypi.org/simple\" }}"
+        )
+        .unwrap();
+    }
+    text
 }
 
 fn lock(packages: &[(&str, &str)]) -> String {
@@ -151,13 +170,16 @@ fn errors(result: &Value) -> String {
 }
 
 #[test]
-fn a_named_project_is_unknown_while_its_lockfile_packages_were_never_checked() {
+fn a_lockfile_without_its_ecosystem_index_is_unknown_and_an_inventory_file_only_lists_unchecked_packages(
+) {
+    // Every lockfile Vorda reads is matched offline; one whose index was not downloaded
+    // (here NuGet, as only npm was) is an error, in a named project or a machine scan alike.
     let w = world(&lock(&[("example", "1.2.3")]));
     publish(&w, "npm", &zip_of(&good_npm()));
     assert_eq!(update(&w).0, 0);
     fs::write(
-        w.root.join("Gemfile.lock"),
-        "GEM\n  specs:\n    rack (2.0.0)\n",
+        w.root.join("packages.lock.json"),
+        r#"{"version":1,"dependencies":{"net8.0":{"Acme.Rack":{"type":"Direct","resolved":"2.0.0"}}}}"#,
     )
     .unwrap();
     // A finding anywhere still wins.
@@ -175,55 +197,29 @@ fn a_named_project_is_unknown_while_its_lockfile_packages_were_never_checked() {
     assert!(out.starts_with("Vorda scan: unknown"), "{out}");
     assert!(
         out.lines()
-            .any(|l| l.contains("offline-db:RubyGems") && l.contains("--online")),
+            .any(|l| l.contains("offline-db:NuGet") && l.contains("vorda db update")),
         "{out}"
     );
 
-    // The same file under home in a bare machine scan only lists what was not assessed.
     let home = w.root.parent().unwrap().to_string_lossy().into_owned();
-    let (_, out, err) = vorda(
+    let (code, out, err) = vorda(
         &w,
         &["scan", "--offline-db", "--json"],
         &[("HOME", &home), ("USERPROFILE", &home)],
     );
     let result: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}\n{err}"));
-    assert_eq!(result["machine"], true, "{result}");
+    assert_eq!((code, &result["machine"]), (2, &json!(true)), "{result}");
     assert!(!errors(&result).contains("named project"), "{result}");
-    assert!(
-        result["not_assessed"].to_string().contains("rack 2.0.0"),
-        "{result}"
-    );
+    assert!(errors(&result).contains("Acme.Rack 2.0.0"), "{result}");
 
-    // A lockfile in a test or example folder below the root is only listed as not assessed.
-    fs::create_dir_all(w.root.join("tests/fixture")).unwrap();
-    fs::rename(
-        w.root.join("Gemfile.lock"),
-        w.root.join("tests/fixture/Gemfile.lock"),
-    )
-    .unwrap();
-    fs::write(
-        w.root.join("package-lock.json"),
-        lock(&[("other", "2.0.0")]),
-    )
-    .unwrap();
-    let (code, result) = scan_json(&w, &["--offline-db"], &[]);
-    assert_eq!(
-        (code, &result["status"]),
-        (0, &json!("no-known-findings")),
-        "{result}"
-    );
-    assert!(
-        result["not_assessed"].to_string().contains("rack 2.0.0"),
-        "{result}"
-    );
-
-    // An inventory file names no project, even when its paths sit under the working folder.
+    // An inventory file names no project, even when its paths sit under the working folder:
+    // a package no offline index covers is only listed.
     let file = w.state.with_extension("inventory.json");
-    let lockfile = std::env::current_dir().unwrap().join("Gemfile.lock");
+    let lockfile = std::env::current_dir().unwrap().join("installed-status");
     fs::write(
         &file,
         json!({"status":"complete","observed":vorda::store::now(),"packages":[
-            {"name":"rack","version":"2.0.0","ecosystem":"RubyGems","path":lockfile,"scope":"installed","origin":"project"}
+            {"name":"acme-rack","version":"2.0.0","ecosystem":"Bitnami","path":lockfile,"scope":"installed","origin":"project"}
         ]})
         .to_string(),
     )
@@ -231,10 +227,68 @@ fn a_named_project_is_unknown_while_its_lockfile_packages_were_never_checked() {
     let file = file.to_string_lossy().into_owned();
     let (code, out, err) = vorda(
         &w,
-        &["scan", "--offline-db", "--inventory-file", &file],
+        &["scan", "--offline-db", "--inventory-file", &file, "--json"],
         &[],
     );
     assert_eq!(code, 0, "{out}{err}");
+    assert!(out.contains("offline-db:Bitnami"), "{out}");
+}
+
+#[test]
+fn epss_scores_load_whole_or_keep_the_previous_ones_and_are_named_when_missing_or_old() {
+    let w = world(&lock(&[("example", "1.2.3")]));
+    publish(&w, "npm", &zip_of(&good_npm()));
+    assert_eq!(update(&w).0, 0);
+    let epss = |w: &World| {
+        let (code, result) = scan_json(w, &["--offline-db"], &[]);
+        assert_eq!(code, 3, "{result}");
+        (result["findings"][0]["epss"].clone(), errors(&result))
+    };
+    assert_eq!(epss(&w), (json!(0.97), "[]".to_owned()));
+
+    // One bad row: the file is refused and the scores already loaded stay in use.
+    let file = w.mirror.join("epss_scores-current.csv.gz");
+    fs::write(
+        &file,
+        epss_file("CVE-2099-0001,0.2,0.5\nCVE-2099-0002,high,0.5\n"),
+    )
+    .unwrap();
+    let (code, out, _) = update(&w);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("EPSS: kept-previous: the EPSS file has an unreadable row 4"),
+        "{out}"
+    );
+    assert_eq!(epss(&w), (json!(0.97), "[]".to_owned()));
+
+    // A mirror file past the age limit loads, but scans name it instead of using it.
+    fs::write(&file, epss_file("CVE-2099-0001,0.2,0.5\n")).unwrap();
+    age(&file, 100);
+    let (code, out, _) = update(&w);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("EPSS: updated-stale: the EPSS file is 100 hours old, over the limit of 72 hours; it is loaded, but findings get no EPSS score until a fresher copy loads"),
+        "{out}"
+    );
+    let (score, why) = epss(&w);
+    assert_eq!(score, Value::Null);
+    assert!(
+        why.contains("the local EPSS scores are 100 hours old"),
+        "{why}"
+    );
+
+    // A database from before EPSS was kept offline: the finding still wins, the gap is named.
+    fs::remove_file(w.db.join("epss.sqlite")).unwrap();
+    let missing = "the EPSS scores are not in the local advisory database; run `vorda db update`";
+    let (score, why) = epss(&w);
+    assert_eq!(score, Value::Null);
+    assert!(why.contains(missing), "{why}");
+    let (code, status, _) = vorda(&w, &["db", "status"], &[]);
+    assert_eq!(code, 2);
+    assert!(
+        status.contains(&format!("EPSS: unknown: {missing}")),
+        "{status}"
+    );
 }
 
 #[test]
@@ -375,6 +429,11 @@ fn offline_db_scan_finds_advisories_with_every_network_route_dead() {
     assert_eq!(code, 0, "{out}\n{err}");
     assert!(out.contains("npm: updated"), "{out}");
     assert!(out.contains("KEV: updated"), "{out}");
+    assert!(out.contains("EPSS: updated"), "{out}");
+    assert!(
+        out.contains("epss_scores-current.csv.gz, 3 scores\n"),
+        "{out}"
+    );
 
     let (code, result) = scan_json(&w, &["--offline-db"], &[]);
     assert_eq!(code, 3, "{result}");
@@ -388,7 +447,8 @@ fn offline_db_scan_finds_advisories_with_every_network_route_dead() {
     assert_eq!(f["package"]["name"], "example");
     assert_eq!(f["fixed"], json!(["1.2.4"]));
     assert_eq!(f["kev"], true);
-    assert_eq!(f["epss"], Value::Null);
+    // Ranked by the EPSS score in the local copy, as online.
+    assert_eq!(f["epss"], 0.97);
     assert_eq!(f["severity"][0]["type"], "CVSS_V3");
     assert_eq!(result["advisory_source"], "offline-db");
     for source in result["sources"].as_array().unwrap() {
@@ -405,11 +465,14 @@ fn offline_db_scan_finds_advisories_with_every_network_route_dead() {
     let (code, out, _) = vorda(&w, &["scan", "--root", &root, "--offline-db"], &[]);
     assert_eq!(code, 3);
     assert!(
-        out.contains("Advisories: local offline database (no network); not ranked by EPSS exploit-likelihood score (online scans fetch it)."),
+        out.contains("Advisories: local offline database (no network).\n"),
         "{out}"
     );
     let (code, out, _) = vorda(&w, &["db", "status"], &[]);
-    assert_eq!(code, 2, "PyPI, crates.io and Go have no index yet: {out}");
+    assert_eq!(
+        code, 2,
+        "PyPI, crates.io, Go, RubyGems and Packagist have no index yet: {out}"
+    );
     assert!(out.contains("npm: ready"), "{out}");
     assert!(
         out.contains("PyPI: unknown: no local advisory database for PyPI"),
@@ -682,7 +745,7 @@ fn agentbom_follows_the_offline_db_setting() {
 }
 
 #[test]
-fn offline_db_matches_pypi_crates_and_go_by_their_own_version_rules() {
+fn offline_db_matches_pypi_crates_go_rubygems_and_packagist_by_their_own_version_rules() {
     let w = world(&lock(&[]));
     fs::remove_file(w.root.join("package-lock.json")).unwrap();
     fs::write(w.root.join("requirements.txt"), "Flask_Cors==3.0.0rc1\n").unwrap();
@@ -696,6 +759,73 @@ fn offline_db_matches_pypi_crates_and_go_by_their_own_version_rules() {
         "golang.org/x/net v0.16.0 h1:7eBu7KsSvFDtSXUIDbh3aqlK4DPsZ1rByC8PFfBThos=\n",
     )
     .unwrap();
+    // A platform build (`-x86_64-linux`) is read at its version; 7.0.4.1 is the fix itself.
+    fs::write(
+        w.root.join("Gemfile.lock"),
+        "GEM\n  specs:\n    actionpack (7.0.4)\n    activerecord (7.0.4.1)\n    nokogiri (1.15.4.rc1-x86_64-linux)\n",
+    )
+    .unwrap();
+    let rails = |id: &str, name: &str| json!({"id":id,"affected":[{"package":{"ecosystem":"RubyGems","name":name},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"7.0.0"},{"fixed":"7.0.4.1"}]}]}]});
+    let nokogiri = json!({"id":"GHSA-test-noko","affected":[{"package":{"ecosystem":"RubyGems","name":"nokogiri"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.15.4"}]}]}]});
+    publish(
+        &w,
+        "RubyGems",
+        &zip_of(&[
+            (
+                "GHSA-test-ap.json",
+                record(rails("GHSA-test-ap", "actionpack")),
+            ),
+            (
+                "GHSA-test-ar.json",
+                record(rails("GHSA-test-ar", "activerecord")),
+            ),
+            ("GHSA-test-noko.json", record(nokogiri)),
+        ]),
+    );
+    // Composer's `v` prefix is dropped; 9.52.0 is the fix itself and a dev branch sorts below
+    // every release.
+    fs::write(
+        w.root.join("composer.lock"),
+        r#"{"packages":[{"name":"symfony/http-kernel","version":"v5.4.19"},{"name":"laravel/framework","version":"9.52.0"},{"name":"acme/tool","version":"dev-main"},{"name":"drupal/webform","version":"5.10.0"}]}"#,
+    )
+    .unwrap();
+    let php = |id: &str, name: &str, introduced: &str, fixed: &str| json!({"id":id,"affected":[{"package":{"ecosystem":"Packagist","name":name},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":introduced},{"fixed":fixed}]}]}]});
+    publish(
+        &w,
+        "Packagist",
+        &zip_of(&[
+            (
+                "GHSA-test-sf.json",
+                record(php(
+                    "GHSA-test-sf",
+                    "symfony/http-kernel",
+                    "5.0.0",
+                    "5.4.20",
+                )),
+            ),
+            (
+                "GHSA-test-lv.json",
+                // Another ecosystem's entry in the same record is not read as Packagist.
+                record({
+                    let mut r = php("GHSA-test-lv", "laravel/framework", "0", "9.52.0");
+                    r["affected"].as_array_mut().unwrap().push(json!({"package":{"ecosystem":"npm","name":"laravel/framework"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"}]}]}));
+                    r
+                }),
+            ),
+            (
+                "GHSA-test-tool.json",
+                record(php("GHSA-test-tool", "acme/tool", "0", "1.0.0")),
+            ),
+            // OSV files Drupal's own advisories under a Packagist variant; queries for
+            // Packagist match them online too.
+            (
+                "DRUPAL-CONTRIB-test.json",
+                record(
+                    json!({"id":"DRUPAL-CONTRIB-test","affected":[{"package":{"ecosystem":"Packagist:https://packages.drupal.org/8","name":"drupal/webform"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"5.11.0"}]}]}]}),
+                ),
+            ),
+        ]),
+    );
     let pypi = json!({"id":"PYSEC-test-1","affected":[{"package":{"ecosystem":"PyPI","name":"flask-cors"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"3.0.0"}]}]}]});
     let crates = json!({"id":"RUSTSEC-test-1","affected":[{"package":{"ecosystem":"crates.io","name":"smallvec"},"ranges":[{"type":"SEMVER","events":[{"introduced":"1.6.0"},{"last_affected":"1.6.0"}]}]}]});
     // Real OSV records filed under a spelling other than the crate's, trimmed to crates.io.
@@ -725,6 +855,10 @@ fn offline_db_matches_pypi_crates_and_go_by_their_own_version_rules() {
             "crates.io",
             "--ecosystem",
             "Go",
+            "--ecosystem",
+            "RubyGems",
+            "--ecosystem",
+            "Packagist",
             "--from",
             &mirror,
         ],
@@ -745,7 +879,12 @@ fn offline_db_matches_pypi_crates_and_go_by_their_own_version_rules() {
         found,
         [
             "CVE-2023-28445",
+            "DRUPAL-CONTRIB-test",
             "GHSA-qwgh-2vcv-g2f7",
+            "GHSA-test-ap",
+            "GHSA-test-noko",
+            "GHSA-test-sf",
+            "GHSA-test-tool",
             "GO-test-1",
             "PYSEC-test-1",
             "RUSTSEC-test-1"
@@ -754,12 +893,409 @@ fn offline_db_matches_pypi_crates_and_go_by_their_own_version_rules() {
 }
 
 #[test]
+fn offline_db_matches_nuget_names_in_any_letter_case() {
+    // OSV.dev's NuGet export files some packages under more than one letter case; NuGet
+    // names are case-insensitive, so a lockfile in a third case matches both records.
+    let w = world(&lock(&[("other", "2.0.0")]));
+    publish(&w, "npm", &zip_of(&good_npm()));
+    let nuget = |id: &str, name: &str, fixed: &str| {
+        record(
+            json!({"id":id,"affected":[{"package":{"ecosystem":"NuGet","name":name},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":fixed}]}]}]}),
+        )
+    };
+    publish(
+        &w,
+        "NuGet",
+        &zip_of(&[
+            (
+                "GHSA-test-nu1.json",
+                nuget(
+                    "GHSA-test-nu1",
+                    "Microsoft.NETCore.App.Runtime.linux-x64",
+                    "8.0.2",
+                ),
+            ),
+            (
+                "GHSA-test-nu2.json",
+                nuget(
+                    "GHSA-test-nu2",
+                    "Microsoft.NetCore.App.Runtime.linux-x64",
+                    "8.0.1.1",
+                ),
+            ),
+            (
+                "GHSA-test-nu3.json",
+                nuget(
+                    "GHSA-test-nu3",
+                    "microsoft.netcore.app.runtime.linux-x64",
+                    "8.0.1",
+                ),
+            ),
+        ]),
+    );
+    let mirror = w.mirror.to_string_lossy().into_owned();
+    let (code, out, err) = vorda(
+        &w,
+        &[
+            "db",
+            "update",
+            "--ecosystem",
+            "npm",
+            "--ecosystem",
+            "NuGet",
+            "--from",
+            &mirror,
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{out}\n{err}");
+    fs::write(
+        w.root.join("packages.lock.json"),
+        r#"{"version":1,"dependencies":{"net8.0":{"MICROSOFT.NETCORE.APP.RUNTIME.LINUX-X64":{"type":"Direct","resolved":"8.0.1"}}}}"#,
+    )
+    .unwrap();
+    let (code, result) = scan_json(&w, &["--offline-db"], &[]);
+    assert_eq!(code, 3, "{}", errors(&result));
+    let mut found: Vec<&str> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["advisory"].as_str().unwrap())
+        .collect();
+    found.sort();
+    // 8.0.1 is fixed for the third record only.
+    assert_eq!(found, ["GHSA-test-nu1", "GHSA-test-nu2"], "{result}");
+}
+
+#[test]
+fn offline_db_matches_maven_packages_and_leaves_an_unorderable_range_unknown() {
+    let w = world(&lock(&[("other", "2.0.0")]));
+    publish(&w, "npm", &zip_of(&good_npm()));
+    let maven = |id: &str, name: &str, introduced: &str, fixed: &str| {
+        (
+            format!("{id}.json"),
+            record(
+                json!({"id":id,"affected":[{"package":{"ecosystem":"Maven","name":name},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":introduced},{"fixed":fixed}]}]}]}),
+            ),
+        )
+    };
+    let records = [
+        maven("GHSA-test-mv1", "org.example:core", "0", "2.15.0"),
+        maven("GHSA-test-mv2", "org.example:final", "0", "1.0.0"),
+        // OSV.dev's comparison orders 1.0.0.RC1 < 1 < 1-1 < 1.0.0.RC1.
+        maven("GHSA-test-mv3", "org.example:cycle", "1.0.0.RC1", "1-1"),
+    ];
+    let named: Vec<(&str, Vec<u8>)> = records
+        .iter()
+        .map(|(n, r)| (n.as_str(), r.clone()))
+        .collect();
+    publish(&w, "Maven", &zip_of(&named));
+    let mirror = w.mirror.to_string_lossy().into_owned();
+    let (code, out, err) = vorda(
+        &w,
+        &[
+            "db",
+            "update",
+            "--ecosystem",
+            "npm",
+            "--ecosystem",
+            "Maven",
+            "--from",
+            &mirror,
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{out}\n{err}");
+    let file = w.state.with_extension("inventory.json");
+    let package = |name: &str, version: &str| json!({"name":name,"version":version,"ecosystem":"Maven","path":"/opt/app/pom.properties","scope":"installed","origin":"project"});
+    fs::write(
+        &file,
+        json!({"status":"complete","observed":vorda::store::now(),"packages":[
+            package("org.example:core", "2.15.0-rc1"),
+            package("org.example:final", "1.0.0.Final"),
+            package("org.example:cycle", "1"),
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let file = file.to_string_lossy().into_owned();
+    let (_, out, err) = vorda(
+        &w,
+        &["scan", "--offline-db", "--inventory-file", &file, "--json"],
+        &[],
+    );
+    let result: Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}\n{err}"));
+    let found: Vec<&str> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["advisory"].as_str().unwrap())
+        .collect();
+    // 2.15.0-rc1 sorts below 2.15.0; 1.0.0.Final equals the fixed 1.0.0.
+    assert_eq!(found, ["GHSA-test-mv1"], "{result}");
+    assert!(
+        !result["not_assessed"]
+            .to_string()
+            .contains("offline-db:Maven"),
+        "{result}"
+    );
+    let errors = errors(&result);
+    assert!(
+        errors.contains("GHSA-test-mv3") && errors.contains("Maven ordering is not consistent"),
+        "{errors}"
+    );
+}
+
+#[test]
+fn offline_db_matches_the_versions_a_gradle_lockfile_resolves() {
+    let w = world(&lock(&[("other", "2.0.0")]));
+    fs::write(
+        w.root.join("gradle.lockfile"),
+        "# This is a Gradle generated file for dependency locking.\n\
+         org.example:core:2.14.1=compileClasspath,runtimeClasspath\n\
+         org.example:safe:2.15.0=runtimeClasspath\n\
+         empty=annotationProcessor\n",
+    )
+    .unwrap();
+    publish(&w, "npm", &zip_of(&good_npm()));
+    let maven = |id: &str, name: &str| {
+        record(
+            json!({"id":id,"affected":[{"package":{"ecosystem":"Maven","name":name},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.15.0"}]}]}]}),
+        )
+    };
+    publish(
+        &w,
+        "Maven",
+        &zip_of(&[
+            (
+                "GHSA-test-gr1.json",
+                maven("GHSA-test-gr1", "org.example:core"),
+            ),
+            (
+                "GHSA-test-gr2.json",
+                maven("GHSA-test-gr2", "org.example:safe"),
+            ),
+        ]),
+    );
+    let mirror = w.mirror.to_string_lossy().into_owned();
+    let (code, out, err) = vorda(
+        &w,
+        &[
+            "db",
+            "update",
+            "--ecosystem",
+            "npm",
+            "--ecosystem",
+            "Maven",
+            "--from",
+            &mirror,
+        ],
+        &[],
+    );
+    assert_eq!(code, 0, "{out}\n{err}");
+    let (_, result) = scan_json(&w, &["--offline-db"], &[]);
+    let found: Vec<(&Value, &Value)> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| (&f["advisory"], &f["package"]["name"]))
+        .collect();
+    assert_eq!(
+        found,
+        [(&json!("GHSA-test-gr1"), &json!("org.example:core"))],
+        "{result}"
+    );
+    assert_eq!(result["errors"], json!([]), "{result}");
+}
+
+#[test]
+fn the_github_actions_lookup_matches_tags_paths_and_any_letter_case_and_leaves_commits_and_moving_tags_unknown(
+) {
+    let w = world(&lock(&[("other", "2.0.0")]));
+    publish(&w, "npm", &zip_of(&good_npm()));
+    let action = |id: &str, name: &str, events: Value| {
+        (
+            format!("{id}.json"),
+            record(
+                json!({"id":id,"modified":"2099-01-01T00:00:00Z","affected":[{"package":{"ecosystem":"GitHub Actions","name":name},"ranges":[{"type":"ECOSYSTEM","events":events}]}]}),
+            ),
+        )
+    };
+    let records = [
+        action(
+            "GHSA-test-ga1",
+            "actions/download-artifact",
+            json!([{"introduced":"4.0.0"},{"fixed":"4.1.3"}]),
+        ),
+        action(
+            "GHSA-test-ga2",
+            "github/codeql-action",
+            json!([{"introduced":"3.26.11"},{"fixed":"3.28.3"}]),
+        ),
+        action(
+            "GHSA-test-ga3",
+            "https://github.com/Example/Repo/.github/actions/setup",
+            json!([{"introduced":"0"}]),
+        ),
+        action(
+            "GHSA-test-ga5",
+            "lint/lint",
+            json!([{"introduced":"0"},{"fixed":"7.1.0"}]),
+        ),
+        // An open range that GitHub ends below 3.0.0, which the export keeps only on the side.
+        (
+            "GHSA-test-ga7.json".into(),
+            record(
+                json!({"id":"GHSA-test-ga7","modified":"2099-01-01T00:00:00Z","affected":[
+                    {"package":{"ecosystem":"GitHub Actions","name":"bound/action"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"2.26.11"}]}],
+                     "database_specific":{"last_known_affected_version_range":"< 3.0.0"}}]}),
+            ),
+        ),
+        // A commit range: its introduced commit is affected, any other commit unknown.
+        (
+            "GHSA-test-ga6.json".into(),
+            record(
+                json!({"id":"GHSA-test-ga6","modified":"2099-01-01T00:00:00Z","summary":"Ga6","database_specific":{"severity":"LOW"},"affected":[
+                    {"package":{"ecosystem":"GitHub Actions","name":"git/action"},"ranges":[
+                        {"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.0.0"}]},
+                        {"type":"GIT","repo":"https://github.com/git/action","events":[{"introduced":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"fixed":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]}]}]}),
+            ),
+        ),
+        // One advisory filed under a repository and an action at a path inside it.
+        (
+            "GHSA-test-ga4.json".into(),
+            record(
+                json!({"id":"GHSA-test-ga4","modified":"2099-01-01T00:00:00Z","affected":[
+                    {"package":{"ecosystem":"GitHub Actions","name":"lint/lint"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"6.0.0"},{"fixed":"8.3.1"}]}]},
+                    {"package":{"ecosystem":"GitHub Actions","name":"lint/lint/slim"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"6.0.0"},{"fixed":"8.3.1"}]}]}]}),
+            ),
+        ),
+    ];
+    let named: Vec<(&str, Vec<u8>)> = records
+        .iter()
+        .map(|(n, r)| (n.as_str(), r.clone()))
+        .collect();
+    publish(&w, "GitHub Actions", &zip_of(&named));
+    let mirror = w.mirror.to_string_lossy().into_owned();
+    let args = [
+        "db",
+        "update",
+        "--ecosystem",
+        "github actions",
+        "--from",
+        &mirror,
+    ];
+    // Without the test override, an export this small is refused.
+    let (code, out, _) = vorda(&w, &args, &[("VORDA_ADVISORY_DB_MIN_ENTRIES", "")]);
+    assert_eq!(code, 2, "{out}");
+    assert!(
+        out.contains("fewer than the 30 a complete GitHub Actions export holds"),
+        "{out}"
+    );
+    let (code, out, err) = vorda(&w, &args, &[]);
+    assert_eq!(code, 0, "{out}\n{err}");
+    let (_, status, _) = vorda(&w, &["db", "status"], &[]);
+    assert!(status.contains("GitHub Actions: ready"), "{status}");
+    let mut db = vorda::scanner::osvdb::LocalDb::new(&w.db);
+    let mut ids = |uses: &str| -> (Vec<String>, String) {
+        let row = db.action(uses);
+        let ids = row["vulns"]
+            .as_array()
+            .map(|v| {
+                v.iter()
+                    .map(|v| v["id"].as_str().unwrap().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        (ids, row["unknown"].as_str().unwrap_or("").to_owned())
+    };
+    assert_eq!(ids("actions/download-artifact@v4.1.2").0, ["GHSA-test-ga1"]);
+    assert_eq!(ids("Actions/Download-Artifact@4.1.2").0, ["GHSA-test-ga1"]);
+    assert_eq!(
+        ids("actions/download-artifact@v4.1.3"),
+        (vec![], String::new())
+    );
+    assert_eq!(ids("actions/download-artifact@v3"), (vec![], String::new()));
+    // `4` is hexadecimal but no commit: a moving tag.
+    for uses in [
+        "actions/download-artifact@v4",
+        "actions/download-artifact@4",
+    ] {
+        let (found, why) = ids(uses);
+        assert!(
+            found.is_empty() && why.contains("moving tag"),
+            "{uses}: {why}"
+        );
+    }
+    // An advisory found under both names counts once, beside one found under the repository.
+    assert_eq!(
+        ids("lint/lint/slim@v7.0.0").0,
+        ["GHSA-test-ga4", "GHSA-test-ga5"]
+    );
+    // An action at a path inside a repository is checked under the repository too.
+    assert_eq!(
+        ids("github/codeql-action/init@v3.28.2").0,
+        ["GHSA-test-ga2"]
+    );
+    assert_eq!(
+        ids("github/codeql-action/init@v3.28.3").0,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        ids("example/repo/.github/actions/setup@v1").0,
+        ["GHSA-test-ga3"]
+    );
+    let (found, why) = ids("github/codeql-action@3d3c42e5aac5ba805825da76410c181273ba90b1");
+    assert!(
+        found.is_empty() && why.contains("pinned to a commit"),
+        "{why}"
+    );
+    let (found, why) = ids("git/action@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+    assert!(
+        found.is_empty() && why.contains("pinned to a commit"),
+        "{why}"
+    );
+    assert_eq!(ids("bound/action@v2.28.1").0, ["GHSA-test-ga7"]);
+    assert_eq!(ids("bound/action@v3"), (vec![], String::new()));
+    // No advisory names the action, so no ref of it can be affected.
+    for uses in [
+        "nobody/listed@3d3c42e5aac5ba805825da76410c181273ba90b1",
+        "nobody/listed@main",
+    ] {
+        assert_eq!(ids(uses), (vec![], String::new()), "{uses}");
+    }
+    for uses in [
+        "actions/download-artifact",
+        "actions/download-artifact@x@v4.1.2",
+    ] {
+        let (_, why) = ids(uses);
+        assert!(why.contains("names no version"), "{uses}: {why}");
+    }
+    let row = db.action("Git/Action@AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+    assert_eq!(row["vulns"][0]["id"], "GHSA-test-ga6", "{row}");
+    assert!(row["unknown"].is_null(), "{row}");
+    assert_eq!(
+        (
+            &row["vulns"][0]["summary"],
+            &row["vulns"][0]["severity"],
+            &row["vulns"][0]["fixed"]
+        ),
+        (&json!("Ga6"), &json!("LOW"), &json!(["2.0.0"]))
+    );
+}
+
+#[test]
 fn records_no_version_can_match_are_warnings_as_online_not_unknown() {
     let w = world(&lock(&[]));
     fs::remove_file(w.root.join("package-lock.json")).unwrap();
     fs::write(
-        w.root.join("requirements.txt"),
-        "tensorflow==2.4.0\nkeras==2.3.0\ngradio==3.0\napache-airflow==1.10.0\n",
+        w.root.join("uv.lock"),
+        uv_lock(&[
+            "tensorflow==2.4.0",
+            "keras==2.3.0",
+            "gradio==3.0",
+            "apache-airflow==1.10.0",
+        ]),
     )
     .unwrap();
     let pypi = |id: &str, name: &str, affected: Value| {
@@ -968,13 +1504,13 @@ fn an_event_that_cannot_be_ordered_leaves_only_its_own_release_unknown() {
 
     let pin = |name: &str, version: &str| {
         let (file, text) = match name {
-            "torch" => ("requirements.txt", format!("torch=={version}\n")),
+            "torch" => ("uv.lock", uv_lock(&[&format!("torch=={version}")])),
             _ => (
                 "go.sum",
                 format!("{redis} {version} h1:7eBu7KsSvFDtSXUIDbh3aqlK4DPsZ1rByC8PFfBThos=\n"),
             ),
         };
-        for other in ["requirements.txt", "go.sum"] {
+        for other in ["uv.lock", "go.sum"] {
             let _ = fs::remove_file(w.root.join(other));
         }
         fs::write(w.root.join(file), text).unwrap();
@@ -1048,7 +1584,7 @@ fn a_range_with_several_last_affected_events_matches_up_to_the_highest() {
         ("example-la==3.0.0", 3),
         ("example-la==3.0.1", 0),
     ] {
-        fs::write(w.root.join("requirements.txt"), format!("{pin}\n")).unwrap();
+        fs::write(w.root.join("uv.lock"), uv_lock(&[pin])).unwrap();
         let (code, result) = scan_json(&w, &["--offline-db"], &[]);
         assert_eq!(code, expected, "{pin}: {result}");
         let found = result["findings"]
@@ -1092,7 +1628,7 @@ fn events_at_one_version_keep_their_order_and_give_an_answer() {
         ("example-tie==0.23.15", &["PYSEC-test-tie1"][..], 3),
         ("example-tie==0.23.20", &[][..], 0),
     ] {
-        fs::write(w.root.join("requirements.txt"), format!("{pin}\n")).unwrap();
+        fs::write(w.root.join("uv.lock"), uv_lock(&[pin])).unwrap();
         let (code, result) = scan_json(&w, &["--offline-db"], &[]);
         assert_eq!(code, code_wanted, "{pin}: {result}");
         let mut found: Vec<&str> = result["findings"]
@@ -1231,6 +1767,86 @@ fn range_events_are_bounded_per_package_and_per_scan_across_every_lockfile() {
             );
         }
     }
+}
+
+#[test]
+fn advisory_data_is_bounded_per_package_by_records_and_bytes() {
+    let w = world(&lock(&[
+        ("full", "1.0.0"),
+        ("many", "1.0.0"),
+        ("huge", "1.0.0"),
+    ]));
+    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    // 2,000 records is the bound itself; 2,001 is over it.
+    for (name, count) in [("full", 2_000), ("many", 2_001)] {
+        for i in 0..count {
+            let id = format!("GHSA-{name}-{i:04}");
+            let events = json!([{"introduced":"0"},{"fixed":"9.9.9"}]);
+            entries.push((format!("{id}.json"), record(npm(&id, name, events))));
+        }
+    }
+    // Five records of a few MB each: few records, but over the 8 MiB bound.
+    for i in 0..5 {
+        let id = format!("GHSA-huge-{i}");
+        entries.push((format!("{id}.json"), many_events(&id, "huge", 100)));
+    }
+    let named: Vec<(&str, Vec<u8>)> = entries
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.clone()))
+        .collect();
+    publish(&w, "npm", &zip_of(&named));
+    assert_eq!(update(&w).0, 0);
+    let (code, result) = scan_json(&w, &["--offline-db"], &[]);
+    let errors = errors(&result);
+    // `full` is checked (a finding); the other two are unknown with the bound named.
+    assert_eq!(code, 3, "{errors}");
+    let bound =
+        "has more advisory data than the offline lookup bound (2000 records, 8388608 bytes)";
+    assert!(!errors.contains(&format!("full {bound}")), "{errors}");
+    assert!(errors.contains(&format!("many {bound}")), "{errors}");
+    assert!(errors.contains(&format!("huge {bound}")), "{errors}");
+}
+
+#[test]
+fn advisory_data_is_bounded_per_scan_and_by_time() {
+    // Seven packages of three large records each: every package fits its own 8 MiB bound,
+    // but together they pass the 32 MiB a scan may load, so the last few are unknown.
+    let names = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
+    let packages: Vec<(&str, &str)> = names.iter().map(|n| (*n, "1.0.0")).collect();
+    let w = world(&lock(&packages));
+    let mut entries: Vec<(String, Vec<u8>)> = Vec::new();
+    for name in names {
+        for i in 0..3 {
+            let id = format!("GHSA-{name}-{i}");
+            entries.push((format!("{id}.json"), many_events(&id, name, 100)));
+        }
+    }
+    let named: Vec<(&str, Vec<u8>)> = entries
+        .iter()
+        .map(|(n, b)| (n.as_str(), b.clone()))
+        .collect();
+    publish(&w, "npm", &zip_of(&named));
+    assert_eq!(update(&w).0, 0);
+    let (code, result) = scan_json(&w, &["--offline-db"], &[]);
+    let text = errors(&result);
+    assert_eq!(code, 2, "{text}");
+    let over = "this scan reached the offline lookup bound of 33554432 bytes of advisory data";
+    // The packages loaded after the bound are named in one error: "N package(s) not checked".
+    let unknown: usize = text
+        .split(&format!("{over}: "))
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .and_then(|n| n.parse().ok())
+        .unwrap_or(0);
+    assert!((1..=3).contains(&unknown), "{text}");
+    // With no time left, every lookup is unknown with the reason.
+    let (code, result) = scan_json(&w, &["--offline-db"], &[("VORDA_FEED_BUDGET_SECONDS", "0")]);
+    assert_eq!(code, 2, "{}", errors(&result));
+    assert!(
+        errors(&result).contains("the offline lookup time budget ran out"),
+        "{}",
+        errors(&result)
+    );
 }
 
 #[test]
@@ -1649,7 +2265,7 @@ fn every_dashboard_page_shows_the_saved_partial_coverage() {
     let observed = vorda::store::now();
     fs::write(
         &file,
-        json!({"status":"complete","observed":observed,"packages":[package("other", "npm"), package("rack", "RubyGems")]})
+        json!({"status":"complete","observed":observed,"packages":[package("other", "npm"), package("acme-rack", "Bitnami")]})
             .to_string(),
     )
     .unwrap();
@@ -1659,7 +2275,7 @@ fn every_dashboard_page_shows_the_saved_partial_coverage() {
         0
     );
     let [overview, coverage, inventory] = pages(&w);
-    let reason = "1 package not assessed: offline-db:RubyGems";
+    let reason = "1 package not assessed: offline-db:Bitnami";
     assert!(
         overview.contains("Scan coverage is incomplete"),
         "{overview}"
@@ -1760,33 +2376,44 @@ fn the_summary_counts_packages_checked_not_packages_found() {
     publish(&w, "npm", &zip_of(&good_npm()));
     assert_eq!(update(&w).0, 0);
     let root = w.root.to_string_lossy().into_owned();
-    let text = || vorda(&w, &["scan", "--offline-db", "--root", &root], &[]).1;
+    let inventory = w.state.with_extension("inventory.json");
+    let file = inventory.to_string_lossy().into_owned();
+    let text = |extra: &[&str]| {
+        let mut args = vec!["scan", "--offline-db", "--root", &root];
+        args.extend(extra);
+        vorda(&w, &args, &[]).1
+    };
     assert!(
-        text().starts_with("Vorda scan: no-known-findings, 1 package checked\n"),
+        text(&[]).starts_with("Vorda scan: no-known-findings, 1 package checked\n"),
         "{}",
-        text()
+        text(&[])
     );
 
+    // No offline index covers Bitnami, so its package is listed, not checked.
     fs::write(
-        w.root.join("Gemfile.lock"),
-        "GEM\n  specs:\n    rack (2.0.0)\n",
+        &inventory,
+        json!({"status":"complete","observed":vorda::store::now(),"packages":[
+            {"name":"other","version":"2.0.0","ecosystem":"npm","path":"inventory","scope":"installed"},
+            {"name":"acme-rack","version":"2.0.0","ecosystem":"Bitnami","path":"inventory","scope":"installed"}
+        ]})
+        .to_string(),
     )
     .unwrap();
-    let out = text();
+    let out = text(&["--inventory-file", &file]);
     assert!(
-        out.starts_with("Vorda scan: unknown, 1 of 2 packages checked, 1 not assessed\n"),
+        out.starts_with("Vorda scan: no-known-findings, 1 of 2 packages checked, 1 not assessed\n"),
         "{out}"
     );
     assert!(
         out.lines()
-            .any(|l| l.starts_with("Not assessed: RubyGems (1). --online")),
+            .any(|l| l.starts_with("Not assessed: Bitnami (1). --online")),
         "{out}"
     );
-    let (_, result) = scan_json(&w, &["--offline-db"], &[]);
+    let (_, result) = scan_json(&w, &["--offline-db", "--inventory-file", &file], &[]);
     assert_eq!(
         result["ecosystems"],
         json!({
-            "RubyGems": {"found": 1, "assessed": 0, "not_assessed": 1},
+            "Bitnami": {"found": 1, "assessed": 0, "not_assessed": 1},
             "npm": {"found": 1, "assessed": 1, "not_assessed": 0},
         }),
         "{result}"
@@ -1808,7 +2435,7 @@ fn what_offline_mode_cannot_assess_is_listed_and_never_makes_the_scan_unknown() 
         &file,
         json!({"status":"complete","observed":observed,"packages":[
             package("other", "2.0.0", "npm"),
-            package("rack", "2.0.0", "RubyGems"),
+            package("acme-rack", "2.0.0", "Bitnami"),
             package("bash", "5.2.037-1", "Arch Linux"),
             package("tool", "1.0", "Homebrew"),
             package("app", "unknown", "npm"),
@@ -1835,7 +2462,7 @@ fn what_offline_mode_cannot_assess_is_listed_and_never_makes_the_scan_unknown() 
             ("arch", json!([])),
             ("coverage:Homebrew", json!(["tool 1.0"])),
             ("coverage:version", json!(["app"])),
-            ("offline-db:RubyGems", json!(["rack 2.0.0"])),
+            ("offline-db:Bitnami", json!(["acme-rack 2.0.0"])),
         ],
         "{result}"
     );
@@ -1866,7 +2493,7 @@ fn what_offline_mode_cannot_assess_is_listed_and_never_makes_the_scan_unknown() 
 }
 
 #[test]
-fn a_strict_action_fails_and_skips_upload_when_an_ecosystem_was_never_checked() {
+fn a_strict_action_fails_and_skips_upload_when_an_ecosystem_index_is_missing() {
     let w = world(&lock(&[("other", "2.0.0")]));
     publish(&w, "npm", &zip_of(&good_npm()));
     assert_eq!(update(&w).0, 0);
@@ -1902,23 +2529,27 @@ fn a_strict_action_fails_and_skips_upload_when_an_ecosystem_was_never_checked() 
     );
 
     fs::write(
-        w.root.join("Gemfile.lock"),
-        "GEM\n  specs:\n    rack (2.0.0)\n",
+        w.root.join("packages.lock.json"),
+        r#"{"version":1,"dependencies":{"net8.0":{"Acme.Rack":{"type":"Direct","resolved":"2.0.0"}}}}"#,
     )
     .unwrap();
-    // A named project with packages nothing checked is unknown; the annotation names the ecosystem.
+    // A lockfile whose ecosystem index was not downloaded is unknown; the annotation names it.
     let (code, out, written) = action("true");
     assert_eq!(code, 2, "{out}");
     assert!(
         written.starts_with("status=unknown\n")
-            && written.contains("coverage=partial\nnot-assessed=1\n"),
+            && written.contains("coverage=partial\nnot-assessed=0\n"),
         "{written}"
     );
     assert!(
         out.lines()
-            .any(|l| l.starts_with("::error title=vorda::Coverage partial")
-                && l.contains("offline-db:RubyGems")
-                && l.contains("advisories: online")),
+            .any(|l| l.starts_with("::error title=vorda::Scan incomplete")),
+        "{out}"
+    );
+    assert!(
+        out.lines().any(|l| l.starts_with("vorda scan error:")
+            && l.contains("offline-db:NuGet")
+            && l.contains("vorda db update")),
         "{out}"
     );
 
@@ -1928,7 +2559,7 @@ fn a_strict_action_fails_and_skips_upload_when_an_ecosystem_was_never_checked() 
     assert!(out.contains("::warning title=vorda::"), "{out}");
 }
 
-/// The exit-code truth table in README.md, docs/status.md and docs/github-action.md, one row per case.
+/// The exit-code truth table in docs/github-action.md, one row per case.
 #[test]
 fn every_exit_code_row_holds_for_the_cli_and_the_strict_action() {
     let w = world(&lock(&[("other", "2.0.0")]));
@@ -1939,33 +2570,37 @@ fn every_exit_code_row_holds_for_the_cli_and_the_strict_action() {
         w.state.with_extension("sarif"),
         w.state.with_extension("out"),
     );
-    let (lockfile, gemfile, requirements, manifest) = (
+    let (lockfile, nuget, requirements, manifest) = (
         w.root.join("package-lock.json"),
-        w.root.join("Gemfile.lock"),
+        w.root.join("packages.lock.json"),
         w.root.join("requirements.txt"),
         w.root.join("package.json"),
     );
     let (clean, vulnerable) = (lock(&[("other", "2.0.0")]), lock(&[("example", "1.2.3")]));
     let empty = lock(&[]);
-    let gems = Some((&gemfile, "GEM\n  specs:\n    rack (2.0.0)\n"));
+    let dotnet = Some((
+        &nuget,
+        r#"{"version":1,"dependencies":{"net8.0":{"Acme.Rack":{"type":"Direct","resolved":"2.0.0"}}}}"#,
+    ));
     let unpinned = Some((&requirements, "requests\n"));
     let no_dependencies = Some((&manifest, "{\"name\":\"empty\"}"));
     // case, package-lock.json, second file -> scan exit, status, coverage_evidence.status,
     // strict Action exit, Action coverage output, an annotation the strict Action prints
     #[rustfmt::skip]
     let rows = [
+        // First: later, an earlier row's saved finding survives the unreadable "error" row,
+        // so removing its package-lock.json is observed evidence and coverage reads complete.
+        ("nothing to scan", None, None, 0, "no-known-findings", "partial", 2, "partial", "::error title=vorda::Nothing to scan"),
         ("clean", Some(clean.as_str()), None, 0, "no-known-findings", "complete", 0, "complete", "vorda: no-known-findings"),
         ("finding", Some(vulnerable.as_str()), None, 3, "vulnerable", "complete", 1, "complete", "vorda: vulnerable"),
-        ("finding with gaps", Some(vulnerable.as_str()), gems, 3, "vulnerable", "partial", 1, "partial", "::error title=vorda::Coverage partial"),
+        ("finding with gaps", Some(vulnerable.as_str()), dotnet, 3, "vulnerable", "partial", 1, "partial", "::warning title=vorda::Findings reported, but some files"),
         ("finding with an unchecked file", Some(vulnerable.as_str()), unpinned, 3, "vulnerable", "partial", 1, "partial", "::warning title=vorda::Findings reported, but some files"),
-        ("not assessed", Some(clean.as_str()), gems, 2, "unknown", "partial", 2, "partial", "::error title=vorda::Coverage partial"),
         ("error", Some("{"), None, 2, "unknown", "partial", 2, "partial", "::error title=vorda::Scan incomplete"),
-        ("nothing to scan", None, None, 0, "no-known-findings", "partial", 2, "partial", "::error title=vorda::Nothing to scan"),
         // Not a table row: a lockfile that lists no packages was read, so it is not "nothing to scan".
         ("empty lockfile", Some(empty.as_str()), no_dependencies, 0, "no-known-findings", "complete", 0, "complete", "vorda: no-known-findings"),
     ];
     for (case, npm_lock, other, exit, status, evidence, action_exit, coverage, note) in rows {
-        for path in [&lockfile, &gemfile, &requirements, &manifest] {
+        for path in [&lockfile, &nuget, &requirements, &manifest] {
             let _ = fs::remove_file(path);
         }
         if let Some(text) = npm_lock {
@@ -2021,5 +2656,59 @@ fn every_exit_code_row_holds_for_the_cli_and_the_strict_action() {
                 );
             }
         }
+    }
+}
+
+/// FIRST's daily EPSS file as a mirror holds it.
+fn epss_file(rows: &str) -> Vec<u8> {
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(
+        format!("#model_version:v2026.06.15,score_date:2026-11-27T12:00:25Z\ncve,epss,percentile\n{rows}")
+            .as_bytes(),
+    )
+    .unwrap();
+    gz.finish().unwrap()
+}
+
+#[test]
+fn compiled_requirements_are_complete_offline_but_plain_inputs_are_partial() {
+    let w = world(&lock(&[]));
+    fs::remove_file(w.root.join("package-lock.json")).unwrap();
+    let advisory = json!({"id":"PYSEC-test-frozen","modified":"2099-01-01T00:00:00Z","affected":[{"package":{"ecosystem":"PyPI","name":"django"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2"}]}]}]});
+    publish(
+        &w,
+        "PyPI",
+        &zip_of(&[("PYSEC-test-frozen.json", record(advisory))]),
+    );
+    let mirror = w.mirror.to_string_lossy().into_owned();
+    assert_eq!(
+        vorda(
+            &w,
+            &["db", "update", "--ecosystem", "PyPI", "--from", &mirror],
+            &[]
+        )
+        .0,
+        0
+    );
+    for text in [
+        include_str!("fixtures/python-frozen/compiled-hash.txt"),
+        "# compiled\nDjango==2.2 \\\n    --hash=sha256:abc\n",
+    ] {
+        fs::write(w.root.join("requirements.txt"), text).unwrap();
+        let (code, result) = scan_json(&w, &["--offline-db"], &[]);
+        assert_eq!(code, 0, "{result}");
+        assert_eq!(result["errors"], json!([]));
+        assert_eq!(result["coverage_evidence"]["status"], "complete");
+    }
+    for text in [
+        include_str!("fixtures/python-frozen/frozen.txt"),
+        "Django == 2.2\n",
+        "Django>=2.2\n",
+        "--require-hashes\nDjango == 2.2\n",
+    ] {
+        fs::write(w.root.join("requirements.txt"), text).unwrap();
+        let (code, result) = scan_json(&w, &["--offline-db"], &[]);
+        assert_eq!(code, 2, "{result}");
+        assert_eq!(result["coverage_evidence"]["status"], "partial");
     }
 }

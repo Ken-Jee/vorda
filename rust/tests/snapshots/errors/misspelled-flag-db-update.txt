@@ -1,0 +1,2 @@
+error: unrecognized db argument: --delt
+Run 'vorda db --help' for usage.

@@ -1,0 +1,19 @@
+# Pod that sets runAsNonRoot: true but also runAsUser: 0 on the same container
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backup-runner
+  labels:
+    app: backup-runner
+spec:
+  restartPolicy: Never
+  containers:
+    - name: backup
+      image: registry.example.com/ops/backup:2.1.0
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 0
+      resources:
+        limits:
+          cpu: 500m
+          memory: 512Mi

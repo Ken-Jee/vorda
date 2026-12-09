@@ -1,0 +1,44 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "encrypt_data_volumes" {
+  description = "Whether data volumes are encrypted"
+  type        = bool
+  default     = true
+}
+
+variable "restore_snapshot_id" {
+  type    = string
+  default = "snap-0123456789abcdef0"
+}
+
+resource "aws_ebs_volume" "search_index" {
+  availability_zone = "us-east-1c"
+  size              = 300
+  type              = "gp3"
+  encrypted         = var.encrypt_data_volumes
+
+  tags = {
+    Name = "search-index"
+  }
+}
+
+# Restored copy of last night's index for debugging.
+resource "aws_ebs_volume" "search_index_restore" {
+  availability_zone = "us-east-1c"
+  snapshot_id       = var.restore_snapshot_id
+  type              = "gp3"
+
+  tags = {
+    Name = "search-index-restore"
+  }
+}
+
+resource "aws_ebs_snapshot" "nightly" {
+  volume_id = aws_ebs_volume.search_index.id
+
+  tags = {
+    Name = "search-index-nightly"
+  }
+}

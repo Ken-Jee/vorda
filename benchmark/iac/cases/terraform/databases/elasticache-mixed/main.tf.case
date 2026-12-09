@@ -1,0 +1,39 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+locals {
+  encrypt_queue_cache = true
+}
+
+# Rate limiter: TLS was turned off because the old client library could not do it.
+resource "aws_elasticache_replication_group" "rate_limit" {
+  replication_group_id       = "rate-limit"
+  description                = "API rate limiter"
+  engine                     = "redis"
+  node_type                  = "cache.m7g.large"
+  num_cache_clusters         = 2
+  at_rest_encryption_enabled = true
+  transit_encryption_enabled = false
+}
+
+# Leaderboard data is public anyway; the team skipped encryption at rest.
+resource "aws_elasticache_replication_group" "leaderboard" {
+  replication_group_id       = "leaderboard"
+  description                = "Game leaderboard"
+  engine                     = "valkey"
+  node_type                  = "cache.m7g.large"
+  num_cache_clusters         = 2
+  at_rest_encryption_enabled = false
+  transit_encryption_enabled = true
+}
+
+resource "aws_elasticache_replication_group" "job_queue" {
+  replication_group_id       = "job-queue"
+  description                = "Background job queue"
+  engine                     = "redis"
+  node_type                  = "cache.m7g.large"
+  num_cache_clusters         = 2
+  at_rest_encryption_enabled = local.encrypt_queue_cache
+  transit_encryption_enabled = local.encrypt_queue_cache
+}

@@ -1,7 +1,8 @@
 //! `--tools` findings for distro-packaged binaries are labelled upstream only.
 #![cfg(unix)]
+mod program;
 use serde_json::{json, Value};
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+use std::{fs, path::Path, process::Command};
 use vorda::{
     scanner::feeds::{KEV, OSV},
     store::{identity, now},
@@ -9,8 +10,7 @@ use vorda::{
 
 fn script(dir: &Path, name: &str, body: &str) {
     let path = dir.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    program::write(&path, format!("#!/bin/sh\n{body}\n"));
 }
 
 fn seed(cache: &Path, key: Value, url: &str, data: Value) {

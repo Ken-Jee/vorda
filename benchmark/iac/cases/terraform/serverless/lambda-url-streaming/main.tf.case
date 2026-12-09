@@ -1,0 +1,35 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# LLM chat backend that streams responses to the web front end through CloudFront (signed with OAC).
+resource "aws_lambda_function" "chat" {
+  function_name = "chat-stream"
+  role          = "arn:aws:iam::111122223333:role/chat-stream"
+  runtime       = "nodejs20.x"
+  handler       = "stream.handler"
+  filename      = "dist/chat.zip"
+  timeout       = 120
+
+  environment {
+    variables = {
+      MODEL_ENDPOINT   = "https://inference.internal.example.com"
+      API_KEY_PARAM    = "/chat/prod/api-key"
+      MAX_OUTPUT_CHARS = "20000"
+    }
+  }
+}
+
+resource "aws_lambda_function_url" "chat" {
+  function_name      = aws_lambda_function.chat.function_name
+  authorization_type = "AWS_IAM"
+  invoke_mode        = "RESPONSE_STREAM"
+}
+
+resource "aws_lambda_permission" "cloudfront" {
+  statement_id  = "AllowCloudFrontServicePrincipal"
+  action        = "lambda:InvokeFunctionUrl"
+  function_name = aws_lambda_function.chat.function_name
+  principal     = "cloudfront.amazonaws.com"
+  source_arn    = "arn:aws:cloudfront::111122223333:distribution/E1EXAMPLE2345"
+}

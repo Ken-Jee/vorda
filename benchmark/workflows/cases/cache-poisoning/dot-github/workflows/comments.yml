@@ -1,0 +1,14 @@
+name: comment commands
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+jobs:
+  call:
+    uses: ./.github/workflows/ci.yml
+    cache-mode: write
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "comment seen"

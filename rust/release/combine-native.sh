@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Combine packaged native builds (one directory per target from build-native.sh) into one
-# release directory: every executable, install.sh and one SHA256SUMS that lists them all.
+# release directory: every executable, install.sh, install.ps1 and one SHA256SUMS that lists them all.
 # Each executable must match its own package's SHA256SUMS. Sign the result with
 # sign-native.sh, which signs each executable and this SHA256SUMS. Never publishes.
 set -euo pipefail
@@ -33,7 +33,7 @@ for package in "$@"; do
   done
   [[ -n "$found" ]] || { echo "no native executable in package: $package" >&2; exit 2; }
 done
-cp -- "$repo_dir/install.sh" "$output/install.sh"
+cp -- "$repo_dir/install.sh" "$repo_dir/install.ps1" "$output/"
 (
   cd -- "$output"
   export LC_ALL=C

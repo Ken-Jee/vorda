@@ -1,0 +1,48 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+locals {
+  edge_rules = [
+    { port = 443, cidr = "0.0.0.0/0", note = "https" },
+    { port = 80, cidr = "0.0.0.0/0", note = "http redirect" },
+  ]
+
+  ops_rules = [
+    { port = 443, cidr = "0.0.0.0/0", note = "https" },
+    { port = 22, cidr = "0.0.0.0/0", note = "ssh for vendor support" },
+  ]
+}
+
+resource "aws_security_group" "edge" {
+  name   = "edge-web"
+  vpc_id = "vpc-0123456789abcdef0"
+
+  dynamic "ingress" {
+    for_each = local.edge_rules
+    content {
+      description = ingress.value.note
+      from_port   = ingress.value.port
+      to_port     = ingress.value.port
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value.cidr]
+    }
+  }
+}
+
+resource "aws_security_group" "ops" {
+  name   = "ops-console"
+  vpc_id = "vpc-0123456789abcdef0"
+
+  dynamic "ingress" {
+    for_each = local.ops_rules
+    iterator = rule
+    content {
+      description = rule.value.note
+      from_port   = rule.value.port
+      to_port     = rule.value.port
+      protocol    = "tcp"
+      cidr_blocks = [rule.value.cidr]
+    }
+  }
+}

@@ -1,0 +1,1 @@
+A landing bucket that sends object-created notifications to an SQS queue.

@@ -1,0 +1,24 @@
+provider "aws" {
+  region = var.region
+}
+
+resource "aws_db_subnet_group" "app" {
+  name       = "app-db"
+  subnet_ids = var.subnet_ids
+}
+
+resource "aws_db_instance" "app" {
+  identifier                  = "app-db"
+  engine                      = "postgres"
+  engine_version              = "16.3"
+  instance_class              = "db.t4g.medium"
+  allocated_storage           = 50
+  username                    = "app"
+  manage_master_user_password = true
+  db_subnet_group_name        = aws_db_subnet_group.app.name
+  publicly_accessible         = var.db_public
+  storage_encrypted           = var.encrypt_storage
+  skip_final_snapshot         = true
+
+  tags = var.tags
+}

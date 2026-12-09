@@ -1,0 +1,9 @@
+on: issues
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "New issue: ${{ github.event.issue.title }}"
+          echo "Number: ${{ github.event.issue.number }}"

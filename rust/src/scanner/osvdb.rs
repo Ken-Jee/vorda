@@ -3,7 +3,7 @@
 //!
 //! The exports are untrusted input. Every way they can make work grow is bounded below;
 //! over a bound, that ecosystem's answers are "unknown" with the reason, never "clean".
-use super::feeds::{osv_name, FeedSource, KEV, OSV};
+use super::feeds::{osv_name, FeedSource, EPSS, KEV, OSV};
 use super::{array, error, string, versions};
 use crate::{domain::Package, Error, Result};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
@@ -53,10 +53,10 @@ pub const MAX_VERSIONS: usize = 50_000;
 pub const MAX_BUILD_SECONDS: u64 = 1_800;
 /// The built index file.
 pub const MAX_INDEX_BYTES: u64 = 3 << 30;
-/// How the index stores package names (`osv_name`); 1, with no key, kept crates.io
+/// How the index stores package names (`index_name`); 1, with no key, kept crates.io
 /// spellings exact. An index built with another form would miss records, so it is not
-/// used until it is rebuilt.
-const NAMES: u64 = 2;
+/// used until it is rebuilt. (NuGet's lower-cased names came with its first index.)
+pub(super) const NAMES: u64 = 2;
 /// Records and their total size read for one package during a scan.
 pub const MAX_PACKAGE_RECORDS: usize = 2_000;
 pub const MAX_PACKAGE_BYTES: usize = 8 << 20;
@@ -148,15 +148,15 @@ fn max_age_hours() -> f64 {
         .unwrap_or(MAX_AGE_HOURS)
 }
 
-fn index_path(root: &Path, ecosystem: &str) -> PathBuf {
+pub(super) fn index_path(root: &Path, ecosystem: &str) -> PathBuf {
     root.join(format!("{ecosystem}.sqlite"))
 }
-fn marker_path(root: &Path, ecosystem: &str) -> PathBuf {
+pub(super) fn marker_path(root: &Path, ecosystem: &str) -> PathBuf {
     root.join(format!("{ecosystem}.unreadable.json"))
 }
 
 /// Why one ecosystem's refresh did not replace its index.
-enum Failure {
+pub(super) enum Failure {
     /// Network or disk trouble: the previous index stays in use.
     Transient(String),
     /// The export itself is over a bound or malformed: scans report the ecosystem unknown
@@ -166,11 +166,98 @@ enum Failure {
 
 /// Refresh the index for `ecosystems` (empty means every ecosystem Vorda matches offline)
 /// and the KEV list, from OSV's exports or from a mirror folder holding
-/// `<Ecosystem>/all.zip` and `kev.json`. One line of JSON per item.
-pub fn update(ecosystems: &[String], from: Option<&Path>) -> Result<Vec<Value>> {
+/// `<Ecosystem>/all.zip` and `kev.json`. One line of JSON per item. With `delta`, each
+/// index takes only OSV's changes since its last refresh (`osvdelta`); an index that
+/// cannot take a delta reports `needs-full` and is left as it is.
+pub fn update(ecosystems: &[String], from: Option<&Path>, delta: bool) -> Result<Vec<Value>> {
+    run(ecosystems, from, delta, &mut BTreeMap::new(), &mut |_| {})
+}
+
+/// `update`, telling `progress` as each source starts and when its line is done, so a person
+/// watching a download of a minute or more sees it move.
+pub fn update_with(
+    ecosystems: &[String],
+    from: Option<&Path>,
+    delta: bool,
+    progress: &mut dyn FnMut(Step),
+) -> Result<Vec<Value>> {
+    run(ecosystems, from, delta, &mut BTreeMap::new(), progress)
+}
+
+/// One event of an update in progress: a source (ecosystem, `KEV` or `EPSS`) starting, or its
+/// finished line.
+pub enum Step<'a> {
+    Start(&'a str),
+    Done(&'a Value),
+}
+
+/// `update` with `delta`, and per ecosystem the OSV names of the packages its applied
+/// changes touch, before or after the change.
+pub fn update_delta(ecosystems: &[String], from: Option<&Path>) -> Result<(Vec<Value>, Touched)> {
+    let mut touched = BTreeMap::new();
+    let lines = run(ecosystems, from, true, &mut touched, &mut |_| {})?;
+    Ok((lines, touched))
+}
+
+/// Per ecosystem, the OSV package names a delta's applied changes touch.
+pub type Touched = BTreeMap<String, BTreeSet<String>>;
+
+/// Complete OSV `affected` entries for one package, each with the id of its advisory record.
+pub type Entries = Vec<(String, Value)>;
+
+/// For each package with a finding in this process's latest scan, every advisory the offline
+/// database lists for it, by (ecosystem, index name): what a terminal summary needs to prove
+/// that an upgrade leaves the package with none of them. Held outside the result so its JSON,
+/// SARIF and saved findings stay as they were; `feeds::scan` empties it as each scan starts.
+static PACKAGE_INDEX: std::sync::Mutex<BTreeMap<(String, String), Entries>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+fn package_indexes() -> std::sync::MutexGuard<'static, BTreeMap<(String, String), Entries>> {
+    PACKAGE_INDEX
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Every advisory entry the offline database holds for this package, as the latest scan read
+/// it. None unless that scan read the package offline, found it vulnerable, and read every
+/// record the database lists for it: an online scan never has this.
+pub fn package_index(ecosystem: &str, name: &str) -> Option<Entries> {
+    package_indexes()
+        .get(&(ecosystem.to_owned(), index_name(ecosystem, name)))
+        .cloned()
+}
+
+/// As if an offline scan had read `entries` for this package.
+#[cfg(test)]
+pub(crate) fn remember_package_index(ecosystem: &str, name: &str, entries: Entries) {
+    package_indexes().insert((ecosystem.to_owned(), index_name(ecosystem, name)), entries);
+}
+
+/// Forget what the previous scan read; see `package_index`.
+pub(crate) fn forget_package_indexes() {
+    package_indexes().clear();
+}
+
+/// The error `update` returns while another update holds the database.
+pub const BUSY: &str =
+    "another `vorda db update` is running on this advisory database; try again when it finishes";
+
+fn run(
+    ecosystems: &[String],
+    from: Option<&Path>,
+    delta: bool,
+    touched: &mut Touched,
+    progress: &mut dyn FnMut(Step),
+) -> Result<Vec<Value>> {
     let root = root();
     fs::create_dir_all(&root)?;
+    // One refresh at a time: a delta writes the live index, a full refresh replaces it.
+    let lock = File::create(root.join(".update.lock"))?;
+    if fs2::FileExt::try_lock_exclusive(&lock).is_err() {
+        return Err(error(BUSY));
+    }
     sweep(&root);
+    let heartbeat = delta.then(|| super::osvdelta::heartbeat(from));
     let wanted: Vec<String> = if ecosystems.is_empty() {
         versions::ECOSYSTEMS.iter().map(|e| e.to_string()).collect()
     } else {
@@ -192,10 +279,19 @@ pub fn update(ecosystems: &[String], from: Option<&Path>) -> Result<Vec<Value>> 
                 versions::ECOSYSTEMS.join(", ")
             )));
         }
+        progress(Step::Start(&ecosystem));
         let start = Instant::now();
+        if let Some(heartbeat) = &heartbeat {
+            let (mut line, names) = super::osvdelta::refresh(&root, &ecosystem, from, heartbeat);
+            touched.insert(ecosystem.clone(), names);
+            line["seconds"] = json!((start.elapsed().as_secs_f64() * 10.0).round() / 10.0);
+            progress(Step::Done(&line));
+            out.push(line);
+            continue;
+        }
         let outcome = refresh(&root, &ecosystem, from);
         let seconds = (start.elapsed().as_secs_f64() * 10.0).round() / 10.0;
-        out.push(match outcome {
+        let line = match outcome {
             Ok(meta) => {
                 let mut line = json!({"ecosystem":ecosystem,"outcome":"updated","seconds":seconds,"records":meta["records"],"fetched_at":meta["fetched_at"],"source_url":meta["source_url"],"index_bytes":meta["index_bytes"]});
                 let bad = meta["bad_count"].as_u64().unwrap_or(0);
@@ -208,39 +304,67 @@ pub fn update(ecosystems: &[String], from: Option<&Path>) -> Result<Vec<Value>> 
                 } else if let Some(why) = stale(
                     &format!("the {ecosystem} export"),
                     meta["fetched"].as_f64().unwrap_or(0.0),
-                    &ecosystem,
+                    &format!("scans report {ecosystem} unknown"),
                 ) {
                     line["outcome"] = json!("updated-stale");
                     line["error"] = json!(why);
                 }
                 line
             }
-            Err(Failure::Transient(why)) => json!({"ecosystem":ecosystem,"outcome":"kept-previous","seconds":seconds,"error":why}),
+            Err(Failure::Transient(why)) => {
+                json!({"ecosystem":ecosystem,"outcome":"kept-previous","seconds":seconds,"error":why})
+            }
             Err(Failure::Unreadable(why)) => {
                 let marker = json!({"error":why,"at":super::outputs::timestamp()});
                 crate::store::atomic(&marker_path(&root, &ecosystem), &marker.to_string())?;
                 json!({"ecosystem":ecosystem,"outcome":"unreadable","seconds":seconds,"error":why})
             }
-        });
+        };
+        progress(Step::Done(&line));
+        out.push(line);
     }
-    out.push(match refresh_kev(&root, from) {
+    progress(Step::Start("KEV"));
+    let line = match refresh_kev(&root, from) {
         Ok((at, source, checked)) => {
             let mut line =
                 json!({"ecosystem":"KEV","outcome":"updated","fetched_at":at,"source_url":source});
-            if let Some(why) = stale("the KEV list", checked, "KEV") {
+            if let Some(why) = stale("the KEV list", checked, "scans report KEV unknown") {
                 line["outcome"] = json!("updated-stale");
                 line["error"] = json!(why);
             }
             line
         }
         Err(why) => json!({"ecosystem":"KEV","outcome":"kept-previous","error":why}),
-    });
+    };
+    progress(Step::Done(&line));
+    out.push(line);
+    // EPSS publishes once a day: the daily full refresh loads it, not each delta.
+    if !delta {
+        progress(Step::Start("EPSS"));
+        let line = match super::epssdb::refresh(&root, from) {
+            Ok(loaded) => {
+                let mut line = json!({"ecosystem":"EPSS","outcome":"updated","fetched_at":loaded.fetched_at,"source_url":loaded.source_url,"records":loaded.rows,"score_date":loaded.score_date});
+                if let Some(why) = stale(
+                    "the EPSS file",
+                    loaded.checked,
+                    "findings get no EPSS score",
+                ) {
+                    line["outcome"] = json!("updated-stale");
+                    line["error"] = json!(why);
+                }
+                line
+            }
+            Err(why) => json!({"ecosystem":"EPSS","outcome":"kept-previous","error":why}),
+        };
+        progress(Step::Done(&line));
+        out.push(line);
+    }
     Ok(out)
 }
 
 /// An age or limit in hours as words that stay true at small values: "72 hours", "1.5 hours",
 /// "20 minutes", "under a minute".
-fn duration(hours: f64) -> String {
+pub(crate) fn duration(hours: f64) -> String {
     if hours >= 10.0 || hours == 0.0 {
         format!("{hours:.0} hours")
     } else if hours * 60.0 >= 59.5 {
@@ -261,11 +385,11 @@ fn duration(hours: f64) -> String {
 
 /// Why a just-loaded copy is already too old for scans to use, when it is (a mirror whose
 /// sync job stopped).
-fn stale(what: &str, fetched: f64, name: &str) -> Option<String> {
+fn stale(what: &str, fetched: f64, scans: &str) -> Option<String> {
     let max_age = max_age_hours();
     let age = (super::now() - fetched) / 3600.0;
     (age > max_age).then(|| {
-        format!("{what} is {} old, over the limit of {}; it is loaded, but scans report {name} unknown until a fresher copy loads", duration(age), duration(max_age))
+        format!("{what} is {} old, over the limit of {}; it is loaded, but {scans} until a fresher copy loads", duration(age), duration(max_age))
     })
 }
 
@@ -337,6 +461,8 @@ fn refresh(
             "export has {new} entries, fewer than the {floor} a complete {ecosystem} export holds; the current index is kept (set VORDA_ADVISORY_DB_MIN_ENTRIES for a smaller private mirror)"
         )));
     }
+    // A delta killed mid-commit leaves a journal that SQLite would replay into the new file.
+    super::osvdelta::recover(&index_path(root, ecosystem)).map_err(Failure::Transient)?;
     let high = entries(&index_path(root, ecosystem));
     if let Some(old) = high {
         if new * 10 < old * 9 {
@@ -368,22 +494,86 @@ fn refresh(
     Ok(meta)
 }
 
+/// A package name as the index stores it: `osv_name`, and NuGet names in lower case, since
+/// NuGet treats names case-insensitively and OSV.dev's NuGet export files some packages
+/// under more than one letter case. GitHub Actions names (`owner/repo`, then a path inside
+/// the repository) are lower-cased too, as GitHub reads owner and repository names in any
+/// case, and lose a leading `https://github.com/`, which one advisory in OSV.dev's export
+/// has. This can only add matches.
+pub(crate) fn index_name(ecosystem: &str, name: &str) -> String {
+    let name = osv_name(ecosystem, name);
+    match ecosystem {
+        "NuGet" => name.to_ascii_lowercase(),
+        "GitHub Actions" => {
+            let name = name.to_ascii_lowercase();
+            name.strip_prefix("https://github.com/")
+                .map_or(name.clone(), str::to_owned)
+        }
+        _ => name,
+    }
+}
+
+/// The advisories among `records` whose `GIT` range for `name` starts at `commit` or names it
+/// last affected. Those commits are affected by the range's own definition; whether any other
+/// commit is inside a range depends on the repository's history.
+fn commit_row(records: &[(String, String)], name: &str, commit: &str) -> Value {
+    let names = |e: &Value, key: &str| {
+        e[key]
+            .as_str()
+            .is_some_and(|c| c.eq_ignore_ascii_case(commit))
+    };
+    let vulns: Vec<Value> = records
+        .iter()
+        .filter_map(|(id, json)| Some((id, serde_json::from_str::<Value>(json).ok()?)))
+        .filter(|(_, record)| {
+            array(&record["affected"])
+                .iter()
+                .filter(|a| index_name("GitHub Actions", string(&a["package"], "name")) == name)
+                .flat_map(|a| array(&a["ranges"]))
+                .filter(|r| r["type"] == "GIT")
+                .flat_map(|r| array(&r["events"]))
+                .any(|e| names(e, "introduced") || names(e, "last_affected"))
+        })
+        .map(|(id, record)| json!({"id":id,"modified":record["modified"]}))
+        .collect();
+    if vulns.is_empty() {
+        json!({})
+    } else {
+        json!({"vulns":vulns})
+    }
+}
+
+/// Whether an OSV `package` is in `ecosystem`, or in a variant of it named after a colon, as
+/// OSV.dev files Drupal's own advisories under `Packagist:https://packages.drupal.org/8`. OSV.dev
+/// answers a query for the ecosystem with those too.
+fn in_ecosystem(package: &Value, ecosystem: &str) -> bool {
+    let e = string(package, "ecosystem");
+    e.split_once(':').map_or(e, |(base, _)| base) == ecosystem
+}
+
 /// The fewest entries an export may hold: about half of each complete OSV export in late
 /// 2026 (exports only grow, as withdrawn records stay), or `VORDA_ADVISORY_DB_MIN_ENTRIES`.
 fn min_entries(ecosystem: &str) -> u64 {
-    if let Some(n) = std::env::var("VORDA_ADVISORY_DB_MIN_ENTRIES")
-        .ok()
-        .and_then(|v| v.parse().ok())
-    {
-        return n;
-    }
-    match ecosystem {
+    min_rows(match ecosystem {
         "npm" => 115_000,
         "PyPI" => 13_000,
         "crates.io" => 1_500,
         "Go" => 4_800,
+        "RubyGems" => 2_700,
+        "Packagist" => 3_700,
+        "NuGet" => 1_000,
+        "Maven" => 3_600,
+        "GitHub Actions" => 30,
         _ => 1,
-    }
+    })
+}
+
+/// `floor`, or `VORDA_ADVISORY_DB_MIN_ENTRIES` when set (a smaller private mirror).
+pub(super) fn min_rows(floor: u64) -> u64 {
+    std::env::var("VORDA_ADVISORY_DB_MIN_ENTRIES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(floor)
 }
 
 /// The most entries (records, withdrawn and unreadable) a clean export has had across
@@ -407,7 +597,7 @@ fn entries(path: &Path) -> Option<u64> {
 }
 
 /// The file's modification time, never later than now.
-fn modified(meta: &fs::Metadata) -> Option<f64> {
+pub(super) fn modified(meta: &fs::Metadata) -> Option<f64> {
     let at = meta
         .modified()
         .ok()?
@@ -452,7 +642,7 @@ fn copy_bounded(from: &Path, to: &Path) -> std::result::Result<f64, Failure> {
     })
 }
 
-fn client(seconds: u64) -> std::result::Result<reqwest::blocking::Client, Failure> {
+pub(super) fn client(seconds: u64) -> std::result::Result<reqwest::blocking::Client, Failure> {
     reqwest::blocking::Client::builder()
         .min_tls_version(reqwest::tls::Version::TLS_1_2)
         .timeout(Duration::from_secs(seconds))
@@ -500,7 +690,7 @@ fn refresh_kev(
     root: &Path,
     from: Option<&Path>,
 ) -> std::result::Result<(String, String, f64), String> {
-    let (bytes, source, checked) = match from {
+    let (bytes, source, checked, validators) = match from {
         Some(dir) => {
             let path = dir.join("kev.json");
             let bytes = super::input::read_regular(&path, None, MAX_KEV_BYTES, false)
@@ -510,16 +700,49 @@ fn refresh_kev(
                 .ok()
                 .and_then(|m| modified(&m))
                 .ok_or_else(|| format!("{} has no usable modification time", path.display()))?;
-            (bytes, path.to_string_lossy().into_owned(), checked)
+            (
+                bytes,
+                path.to_string_lossy().into_owned(),
+                checked,
+                [None, None],
+            )
         }
         None => {
-            let response = client(120)
+            // Ask only for a newer list than the one saved: CISA answers 304 to
+            // If-Modified-Since when it has not changed (it ignores If-None-Match).
+            let saved = kev_saved(root);
+            let mut request = client(120)
                 .map_err(|_| "cannot build HTTP client".to_owned())?
                 .get(KEV)
                 .header("User-Agent", "vorda/0.1")
-                .header("Accept", "application/json")
-                .send()
-                .map_err(|e| format!("{e}: {KEV}"))?;
+                .header("Accept", "application/json");
+            for (header, key) in [
+                ("If-Modified-Since", "last_modified"),
+                ("If-None-Match", "etag"),
+            ] {
+                if let Some(value) = saved.as_ref().and_then(|row| row[key].as_str()) {
+                    request = request.header(header, value);
+                }
+            }
+            let response = request.send().map_err(|e| format!("{e}: {KEV}"))?;
+            if response.status() == reqwest::StatusCode::NOT_MODIFIED {
+                let mut row = saved.ok_or("KEV answered 304 with no saved list")?;
+                let checked = super::now();
+                let at = super::outputs::timestamp_at(checked);
+                row["fetched_at"] = json!(at);
+                row["checked"] = json!(checked);
+                crate::store::atomic(&root.join("kev.json"), &row.to_string())
+                    .map_err(|e| e.to_string())?;
+                return Ok((at, KEV.to_owned(), checked));
+            }
+            let validators = ["last-modified", "etag"].map(|h| {
+                response
+                    .headers()
+                    .get(h)
+                    .and_then(|v| v.to_str().ok())
+                    .filter(|v| v.len() <= 256)
+                    .map(str::to_owned)
+            });
             if !response.status().is_success() {
                 return Err(format!("HTTP Error {}: {KEV}", response.status().as_u16()));
             }
@@ -531,7 +754,7 @@ fn refresh_kev(
             if bytes.len() as u64 > MAX_KEV_BYTES {
                 return Err("KEV list is over its size bound".into());
             }
-            (bytes, KEV.to_owned(), super::now())
+            (bytes, KEV.to_owned(), super::now(), validators)
         }
     };
     let data: Value = serde_json::from_slice(&bytes).map_err(|e| format!("KEV list: {e}"))?;
@@ -542,9 +765,19 @@ fn refresh_kev(
         return Err("KEV list has an unexpected schema".into());
     }
     let at = super::outputs::timestamp_at(checked);
-    let row = json!({"source_url":source,"fetched_at":at,"checked":checked,"data":data});
+    let [last_modified, etag] = validators;
+    let row = json!({"source_url":source,"fetched_at":at,"checked":checked,"last_modified":last_modified,"etag":etag,"data":data});
     crate::store::atomic(&root.join("kev.json"), &row.to_string()).map_err(|e| e.to_string())?;
     Ok((at, source, checked))
+}
+
+/// The saved KEV list, when it was downloaded (not copied from a mirror) and still reads
+/// as the list `refresh_kev` wrote.
+fn kev_saved(root: &Path) -> Option<Value> {
+    let bytes =
+        super::input::read_regular(&root.join("kev.json"), None, MAX_KEV_BYTES * 2, false).ok()?;
+    let row: Value = serde_json::from_slice(&bytes).ok()?;
+    (row["source_url"] == KEV && row["data"]["vulnerabilities"].is_array()).then_some(row)
 }
 
 /// Read the zip's end-of-central-directory record (and its ZIP64 form) and refuse an
@@ -603,7 +836,7 @@ fn directory_bounds(file: &mut File, len: u64) -> std::result::Result<(), String
     Ok(())
 }
 
-fn depth(value: &Value) -> usize {
+pub(super) fn depth(value: &Value) -> usize {
     let mut deepest = 0;
     let mut stack = vec![(value, 1)];
     while let Some((v, d)) = stack.pop() {
@@ -620,7 +853,7 @@ fn depth(value: &Value) -> usize {
     deepest
 }
 
-fn valid_id(id: &str) -> bool {
+pub(super) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 128
         && id
@@ -630,7 +863,7 @@ fn valid_id(id: &str) -> bool {
 
 /// What one record contributes: the fields the scanner reads, and the package names it
 /// affects in this ecosystem, each with a reason when this record cannot be evaluated.
-fn compact(
+pub(super) fn compact(
     record: &Value,
     ecosystem: &str,
 ) -> std::result::Result<(Value, BTreeMap<String, Option<String>>), String> {
@@ -647,14 +880,14 @@ fn compact(
     let mut names = BTreeMap::new();
     let mut kept = Vec::new();
     for a in affected {
-        if string(&a["package"], "ecosystem") != ecosystem {
+        if !in_ecosystem(&a["package"], ecosystem) {
             continue;
         }
         let name = string(&a["package"], "name");
         if name.is_empty() || name.len() > 1024 {
             return Err(format!("{id}: package name missing or too long"));
         }
-        let name = osv_name(ecosystem, name);
+        let name = index_name(ecosystem, name);
         let ranges = array(&a["ranges"]);
         let listed = array(&a["versions"]);
         let problem = if ranges.len() > MAX_RANGES {
@@ -684,7 +917,12 @@ fn compact(
             *entry = problem;
             continue;
         }
-        kept.push(json!({"package":a["package"],"ranges":ranges.iter().map(|r| json!({"type":r["type"],"events":r["events"]})).collect::<Vec<_>>(),"versions":a["versions"]}));
+        let mut slim = json!({"package":a["package"],"ranges":ranges.iter().map(|r| json!({"type":r["type"],"events":r["events"]})).collect::<Vec<_>>(),"versions":a["versions"]});
+        // GitHub's upper bound for a range OSV leaves open (see `versions::evaluate`).
+        if let Some(bound) = a["database_specific"]["last_known_affected_version_range"].as_str() {
+            slim["database_specific"] = json!({"last_known_affected_version_range": bound});
+        }
+        kept.push(slim);
     }
     let mut out = json!({"id":id,"affected":kept});
     for key in [
@@ -741,6 +979,8 @@ fn build(
     let mut bad: Vec<String> = Vec::new();
     let mut bad_count = 0u64;
     let mut buf = Vec::new();
+    // The newest change in the export: a delta reads OSV's change list from here.
+    let mut newest: Option<String> = None;
     for i in 0..archive.len() {
         if Instant::now() > deadline {
             return Err(format!(
@@ -808,6 +1048,9 @@ fn build(
             reject(format!("entry {i} nests deeper than {MAX_DEPTH} levels"));
             continue;
         }
+        if let Some(key) = super::osvdelta::time_key(string(&record, "modified")) {
+            newest = newest.max(Some(key));
+        }
         if record
             .get("withdrawn")
             .is_some_and(|w| !w.is_null() && w != false)
@@ -841,7 +1084,7 @@ fn build(
         return Err("export holds no advisory records".into());
     }
     let fetched_at = super::outputs::timestamp_at(fetched);
-    let meta = json!({"ecosystem":ecosystem,"source_url":source_url,"fetched_at":fetched_at,"fetched":fetched,"records":records,"withdrawn":withdrawn,"expanded_bytes":total,"zip_bytes":len,"bad_count":bad_count,"bad":bad,"names":NAMES});
+    let meta = json!({"ecosystem":ecosystem,"source_url":source_url,"fetched_at":fetched_at,"fetched":fetched,"records":records,"withdrawn":withdrawn,"expanded_bytes":total,"zip_bytes":len,"bad_count":bad_count,"bad":bad,"names":NAMES,"delta_cursor":newest.map(|n| n.min(super::osvdelta::key_at(fetched)))});
     for (key, value) in meta.as_object().into_iter().flatten() {
         db.execute(
             "INSERT INTO meta(key, value) VALUES(?1, ?2)",
@@ -876,6 +1119,8 @@ fn open(root: &Path, ecosystem: &str, max_age: f64) -> std::result::Result<Index
     }
     let db = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .map_err(|e| format!("local advisory database for {ecosystem} cannot be opened: {e}"))?;
+    // A delta commits into this file; wait for it rather than fail.
+    let _ = db.busy_timeout(Duration::from_secs(10));
     let meta = (|| -> rusqlite::Result<Value> {
         let mut statement = db.prepare("SELECT key, value FROM meta")?;
         let rows =
@@ -927,7 +1172,7 @@ pub fn status() -> Vec<Value> {
     let mut out: Vec<Value> = versions::ECOSYSTEMS
         .iter()
         .map(|e| match open(&root, e, max_age) {
-            Ok(index) => json!({"ecosystem":e,"state":"ready","fetched_at":index.meta["fetched_at"],"source_url":index.meta["source_url"],"records":index.meta["records"]}),
+            Ok(index) => json!({"ecosystem":e,"state":"ready","fetched_at":index.meta["fetched_at"],"source_url":index.meta["source_url"],"records":index.meta["records"],"changes_applied_through":index.meta["delta_fresh"].as_f64().map(super::outputs::timestamp_at)}),
             Err(why) => json!({"ecosystem":e,"state":"unknown","error":why}),
         })
         .collect();
@@ -935,6 +1180,7 @@ pub fn status() -> Vec<Value> {
         Ok(row) => json!({"ecosystem":"KEV","state":"ready","fetched_at":row["fetched_at"],"source_url":row["source_url"]}),
         Err(why) => json!({"ecosystem":"KEV","state":"unknown","error":why}),
     });
+    out.push(super::epssdb::status(&root, max_age));
     out
 }
 
@@ -1017,20 +1263,20 @@ impl LocalDb {
         self.indexes[ecosystem].as_ref().map_err(Clone::clone)
     }
 
-    /// One `querybatch` result row, with `unknown` set when the answer may be incomplete.
-    fn query(&mut self, ecosystem: &str, name: &str, version: &str) -> Value {
-        if Instant::now() > self.deadline {
-            self.exhausted = true;
-            return json!({"unknown":"the offline lookup time budget ran out"});
-        }
-        let index = match self.index(ecosystem) {
-            Ok(index) => index,
-            Err(why) => return json!({"unknown":why}),
-        };
-        if !versions::orderable(ecosystem, version) {
-            return json!({"unknown":format!("version {version:?} cannot be ordered for {ecosystem}")});
-        }
-        let name = osv_name(ecosystem, name);
+    /// Whether `ecosystem`'s index can answer now, and when it was fetched.
+    pub fn ready(&mut self, ecosystem: &str) -> std::result::Result<Value, String> {
+        self.index(ecosystem)
+            .map(|index| index.meta["fetched_at"].clone())
+    }
+
+    /// The `(id, record, problem)` rows the index holds for `name` (already in index form),
+    /// with their bytes counted against the scan's bound.
+    fn records(
+        &mut self,
+        ecosystem: &str,
+        name: &str,
+    ) -> std::result::Result<Vec<(String, String, Option<String>)>, String> {
+        let index = self.index(ecosystem)?;
         let rows = (|| -> rusqlite::Result<Vec<(String, String, Option<String>)>> {
             let mut statement = index.db.prepare_cached(
                 "SELECT p.id, r.json, p.problem FROM package p JOIN record r ON r.id = p.id WHERE p.name = ?1 LIMIT ?2",
@@ -1039,38 +1285,62 @@ impl LocalDb {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
             })?;
             rows.collect()
-        })();
-        let rows = match rows {
-            Ok(rows) => rows,
-            Err(e) => return json!({"unknown":format!("local advisory database read failed: {e}")}),
-        };
+        })()
+        .map_err(|e| format!("local advisory database read failed: {e}"))?;
         let bytes = rows.iter().map(|r| r.1.len()).sum::<usize>();
         if rows.len() > MAX_PACKAGE_RECORDS || bytes > MAX_PACKAGE_BYTES {
-            return json!({"unknown":format!("{name} has more advisory data than the offline lookup bound ({MAX_PACKAGE_RECORDS} records, {MAX_PACKAGE_BYTES} bytes)")});
+            return Err(format!("{name} has more advisory data than the offline lookup bound ({MAX_PACKAGE_RECORDS} records, {MAX_PACKAGE_BYTES} bytes)"));
         }
         if self.loaded + bytes > MAX_SCAN_BYTES {
-            return json!({"unknown":format!("this scan reached the offline lookup bound of {MAX_SCAN_BYTES} bytes of advisory data")});
+            return Err(format!("this scan reached the offline lookup bound of {MAX_SCAN_BYTES} bytes of advisory data"));
         }
         self.loaded += bytes;
+        Ok(rows)
+    }
+
+    /// One `querybatch` result row, with `unknown` set when the answer may be incomplete.
+    fn query(&mut self, ecosystem: &str, name: &str, version: &str) -> Value {
+        if Instant::now() > self.deadline {
+            self.exhausted = true;
+            return json!({"unknown":"the offline lookup time budget ran out"});
+        }
+        if let Err(why) = self.index(ecosystem) {
+            return json!({"unknown":why});
+        }
+        if !versions::orderable(ecosystem, version) {
+            return json!({"unknown":format!("version {version:?} cannot be ordered for {ecosystem}")});
+        }
+        let name = index_name(ecosystem, name);
+        let rows = match self.records(ecosystem, &name) {
+            Ok(rows) => rows,
+            Err(why) => return json!({"unknown":why}),
+        };
         let (mut vulns, mut unknown, mut unmatched) = (Vec::new(), Vec::new(), Vec::new());
         // Range events of matched advisories: each is copied into the findings.
         let mut events = 0;
+        // Every record listed for the package, while all of them can be read.
+        let mut index: Option<Entries> = Some(Vec::new());
         for (id, record, problem) in rows {
             if let Some(problem) = problem {
                 unknown.push(problem);
+                index = None;
                 continue;
             }
             let Ok(record) = serde_json::from_str::<Value>(&record) else {
                 unknown.push(format!("{id} cannot be read from the local index"));
+                index = None;
                 continue;
             };
             let (mut reasons, mut notes) = (Vec::new(), Vec::new());
             let (mut hit, mut own) = (false, 0);
             for a in array(&record["affected"]) {
-                if string(&a["package"], "ecosystem") != ecosystem
-                    || osv_name(ecosystem, string(&a["package"], "name")) != name
+                if !in_ecosystem(&a["package"], ecosystem)
+                    || index_name(ecosystem, string(&a["package"], "name")) != name
                 {
                     continue;
+                }
+                if let Some(index) = index.as_mut() {
+                    index.push((id.clone(), a.clone()));
                 }
                 own += array(&a["ranges"])
                     .iter()
@@ -1102,6 +1372,9 @@ impl LocalDb {
             return json!({"unknown":format!("{name}: matched advisories carry more range events than the offline lookup bound ({MAX_PACKAGE_EVENTS} per package, {MAX_SCAN_EVENTS} per scan counting every place a package is installed)")});
         }
         self.events += copied;
+        if let Some(index) = index.filter(|_| !vulns.is_empty()) {
+            package_indexes().insert((ecosystem.to_owned(), name.clone()), index);
+        }
         let mut row = if vulns.is_empty() {
             json!({})
         } else {
@@ -1120,6 +1393,90 @@ impl LocalDb {
             row["unmatched"] = json!(unmatched);
         }
         row
+    }
+
+    /// What the index says about one GitHub Actions `uses:` value, `owner/repo[/path]@ref`, as
+    /// a `querybatch` result row: `vulns`, `unknown` with the reason when the answer may be
+    /// incomplete, and `unmatched` warnings for advisories no version can match. GitHub's
+    /// advisories mostly name the repository, so an action at a path inside it is checked
+    /// under both names. An action no advisory names is clear at any ref. A commit SHA is
+    /// affected when an advisory's `GIT` range starts at it or names it last affected; otherwise
+    /// it stays unknown, as the database holds no map from commits to versions. Each vuln also
+    /// carries the advisory's `summary`, GitHub's `severity` and the `fixed` versions.
+    pub fn action(&mut self, uses: &str) -> Value {
+        const ACTIONS: &str = "GitHub Actions";
+        // GitHub refuses a `uses:` value with more than one `@`.
+        let Some((name, reference)) = uses.split_once('@').filter(|(_, r)| !r.contains('@')) else {
+            return json!({"unknown":format!("{uses:?} names no version")});
+        };
+        let commit = reference.len() == 40 && reference.bytes().all(|b| b.is_ascii_hexdigit());
+        let mut names = vec![index_name(ACTIONS, name)];
+        if let [owner, repo, _] = names[0].splitn(3, '/').collect::<Vec<_>>()[..] {
+            names.push(format!("{owner}/{repo}"));
+        }
+        let mut records = Vec::new();
+        for name in &names {
+            match self.records(ACTIONS, name) {
+                Ok(rows) => records.extend(rows.into_iter().map(|(id, json, _)| (id, json))),
+                Err(why) => return json!({"unknown":why}),
+            }
+        }
+        if records.is_empty() {
+            return json!({});
+        }
+        let mut out = json!({});
+        for name in &names {
+            let row = if commit {
+                commit_row(&records, name, reference)
+            } else {
+                self.query(ACTIONS, name, reference)
+            };
+            for vuln in array(&row["vulns"]) {
+                match out["vulns"].as_array_mut() {
+                    Some(v) if v.iter().any(|seen| seen["id"] == vuln["id"]) => {}
+                    Some(v) => v.push(vuln.clone()),
+                    None => out["vulns"] = json!([vuln]),
+                }
+            }
+            for note in array(&row["unmatched"]) {
+                match out["unmatched"].as_array_mut() {
+                    Some(notes) => notes.push(note.clone()),
+                    None => out["unmatched"] = json!([note]),
+                }
+            }
+            if let Some(why) = row["unknown"].as_str() {
+                out["unknown"] = match out["unknown"].as_str() {
+                    Some(before) => json!(format!("{before}; {why}")),
+                    None => json!(why),
+                };
+            }
+        }
+        // A commit is known only for the advisories whose commit range names it.
+        let decided = |id: &str| array(&out["vulns"]).iter().any(|v| v["id"] == id);
+        if commit && records.iter().any(|(id, _)| !decided(id)) {
+            out["unknown"] = json!(format!("{uses} is pinned to a commit, and the offline database cannot tell which version that commit is"));
+        }
+        for vuln in out["vulns"].as_array_mut().into_iter().flatten() {
+            let Some(record) = records
+                .iter()
+                .find(|(id, _)| vuln["id"] == id.as_str())
+                .and_then(|(_, json)| serde_json::from_str::<Value>(json).ok())
+            else {
+                continue;
+            };
+            let fixed: Vec<&Value> = array(&record["affected"])
+                .iter()
+                .filter(|a| names.contains(&index_name(ACTIONS, string(&a["package"], "name"))))
+                .flat_map(|a| array(&a["ranges"]))
+                .filter(|r| r["type"] != "GIT")
+                .flat_map(|r| array(&r["events"]))
+                .filter_map(|e| e.get("fixed"))
+                .collect();
+            vuln["summary"] = record["summary"].clone();
+            vuln["severity"] = record["database_specific"]["severity"].clone();
+            vuln["fixed"] = json!(fixed);
+        }
+        out
     }
 
     fn querybatch(&mut self, body: Option<&Value>) -> Result<Value> {
@@ -1189,7 +1546,7 @@ impl LocalDb {
                 let ecosystem = string(&a["package"], "ecosystem");
                 self.packages.contains(&(
                     ecosystem.into(),
-                    osv_name(ecosystem, string(&a["package"], "name")),
+                    index_name(ecosystem, string(&a["package"], "name")),
                 ))
             });
             for a in affected.iter_mut().filter_map(Value::as_object_mut) {
@@ -1210,6 +1567,9 @@ impl FeedSource for LocalDb {
         if let Some(id) = url.strip_prefix(&format!("{OSV}/vulns/")) {
             return self.detail(id);
         }
+        if url.starts_with(EPSS) {
+            return super::epssdb::lookup(&self.root, self.max_age, url).map_err(error);
+        }
         if url == KEV {
             let mut row = kev(&self.root, self.max_age).map_err(error)?;
             row["source_url"] = json!(format!("offline-db:{}", string(&row, "source_url")));
@@ -1226,7 +1586,7 @@ impl FeedSource for LocalDb {
             .map(|p| {
                 (
                     p.ecosystem.clone(),
-                    osv_name(&p.ecosystem, super::source_name(p)),
+                    index_name(&p.ecosystem, super::source_name(p)),
                 )
             })
             .collect();
@@ -1234,7 +1594,7 @@ impl FeedSource for LocalDb {
         for p in packages {
             let key = (
                 p.ecosystem.clone(),
-                osv_name(&p.ecosystem, super::source_name(p)),
+                index_name(&p.ecosystem, super::source_name(p)),
                 super::source_version(p).to_owned(),
             );
             *self.copies.entry(key).or_default() += 1;

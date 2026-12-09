@@ -1,0 +1,19 @@
+# Pod with AppArmor RuntimeDefault at pod level and a Localhost profile on one container
+apiVersion: v1
+kind: Pod
+metadata:
+  name: hardened-web
+  namespace: web
+spec:
+  securityContext:
+    appArmorProfile:
+      type: RuntimeDefault
+  containers:
+    - name: web
+      image: registry.example.com/apps/web:4.0.1
+    - name: shipper
+      image: registry.example.com/tools/shipper:1.1.0
+      securityContext:
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k8s-log-shipper

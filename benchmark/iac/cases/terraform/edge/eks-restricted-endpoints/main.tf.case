@@ -1,0 +1,37 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+variable "role_arn" {
+  type    = string
+  default = "arn:aws:iam::111122223333:role/platform-eks"
+}
+
+variable "office_cidrs" {
+  type    = list(string)
+  default = ["203.0.113.0/24", "198.51.100.32/28"]
+}
+
+# Payments cluster: private API endpoint only, reached through the VPN.
+resource "aws_eks_cluster" "payments" {
+  name     = "payments"
+  role_arn = var.role_arn
+
+  vpc_config {
+    subnet_ids              = ["subnet-0a0a0a0a0a0a0a0a0", "subnet-0b0b0b0b0b0b0b0b0"]
+    endpoint_private_access = true
+    endpoint_public_access  = false
+  }
+}
+
+# Tools cluster: public endpoint limited to the office ranges.
+resource "aws_eks_cluster" "tools" {
+  name     = "tools"
+  role_arn = var.role_arn
+
+  vpc_config {
+    subnet_ids              = ["subnet-0c0c0c0c0c0c0c0c0", "subnet-0d0d0d0d0d0d0d0d0"]
+    endpoint_private_access = true
+    public_access_cidrs     = var.office_cidrs
+  }
+}

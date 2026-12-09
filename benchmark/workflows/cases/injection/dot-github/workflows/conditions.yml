@@ -1,0 +1,11 @@
+on: pull_request
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "wip=${{ contains(github.event.pull_request.title, 'WIP') }}"
+          echo "main=${{ github.head_ref == 'main' }}"
+          echo "draft=${{ !github.event.pull_request.draft }}"
+          echo "skip=${{ startsWith(github.event.pull_request.title, '[skip]') }}"

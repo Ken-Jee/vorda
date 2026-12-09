@@ -1,0 +1,1 @@
+Three Redis and Valkey replication groups with different at-rest and in-transit encryption settings, one set through a local.

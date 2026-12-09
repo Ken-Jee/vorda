@@ -1,0 +1,21 @@
+# Pod whose regular container has full limits; an attached ephemeral debug container has none
+apiVersion: v1
+kind: Pod
+metadata:
+  name: search-api-5d8f7c9b4-q7nrm
+  labels:
+    app: search-api
+spec:
+  containers:
+    - name: api
+      image: registry.example.com/search/api:3.0.0
+      resources:
+        limits:
+          cpu: 500m
+          memory: 512Mi
+  ephemeralContainers:
+    - name: debugger-z9c4m
+      image: busybox:1.37
+      targetContainerName: api
+      stdin: true
+      tty: true

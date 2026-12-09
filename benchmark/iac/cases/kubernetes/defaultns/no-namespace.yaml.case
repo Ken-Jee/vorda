@@ -1,0 +1,24 @@
+# Deployment and Service with no namespace field
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+spec:
+  selector:
+    matchLabels: {app: worker}
+  template:
+    metadata:
+      labels: {app: worker}
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/jobs/worker:5.0.3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: worker-metrics
+spec:
+  selector: {app: worker}
+  ports:
+    - port: 9090

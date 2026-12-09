@@ -1,5 +1,5 @@
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, fs, path::Path, process::Command};
+use std::{collections::BTreeMap, fs, io::Write, path::Path, process::Command};
 use vorda::{
     repair::{commands, Repairs},
     store::Store,
@@ -545,6 +545,11 @@ fn repair_uses_the_saved_offline_database_to_verify_a_fix() {
             let mirror = temp.path().join("mirror");
             fs::create_dir_all(mirror.join("npm")).unwrap();
             fs::write(mirror.join("kev.json"), r#"{"vulnerabilities":[]}"#).unwrap();
+            fs::write(
+                mirror.join("epss_scores-current.csv.gz"),
+                epss_file("CVE-2099-0001,0.1,0.5\n"),
+            )
+            .unwrap();
             let mut zip =
                 zip::ZipWriter::new(fs::File::create(mirror.join("npm/all.zip")).unwrap());
             zip.start_file(
@@ -1118,4 +1123,15 @@ fn repairs_shows_waiting_drafts_under_needs_review_and_policy_shows_the_fleet_mo
     for protected in ["Kernel", "sshd", "Bootloader", "Package manager"] {
         assert!(policy.contains(&format!("<b>{protected}</b>")), "{policy}");
     }
+}
+
+/// FIRST's daily EPSS file as a mirror holds it.
+fn epss_file(rows: &str) -> Vec<u8> {
+    let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    gz.write_all(
+        format!("#model_version:v2026.06.15,score_date:2026-11-27T12:00:25Z\ncve,epss,percentile\n{rows}")
+            .as_bytes(),
+    )
+    .unwrap();
+    gz.finish().unwrap()
 }

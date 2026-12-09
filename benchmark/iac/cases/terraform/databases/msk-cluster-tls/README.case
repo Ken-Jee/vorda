@@ -1,0 +1,1 @@
+A production MSK cluster with IAM client auth and a dev cluster that sets no encryption_info.

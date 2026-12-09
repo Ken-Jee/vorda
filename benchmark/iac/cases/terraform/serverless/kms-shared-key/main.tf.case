@@ -1,0 +1,39 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Shared data key handed to partner integrations.
+resource "aws_kms_key" "partner_data" {
+  description             = "Partner data exchange"
+  deletion_window_in_days = 30
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Id      = "partner-data"
+    Statement = [
+      {
+        Sid       = "EnableRootPermissions"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::111122223333:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowPartnersDecrypt"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = ["kms:Decrypt", "kms:DescribeKey", "kms:GenerateDataKey"]
+        Resource  = "*"
+      }
+    ]
+  })
+
+  tags = {
+    DataClass = "confidential"
+  }
+}
+
+resource "aws_kms_alias" "partner_data" {
+  name          = "alias/partner-data"
+  target_key_id = aws_kms_key.partner_data.key_id
+}

@@ -1,0 +1,5 @@
+cache_rules = [
+  { port = 6379, cidr = "10.0.0.0/16" },
+  # temporary: load test from the vendor's cloud runners
+  { port = 6379, cidr = "0.0.0.0/0" },
+]

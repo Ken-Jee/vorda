@@ -1,0 +1,8 @@
+FROM debian:12.8
+RUN apt-get update \
+ && apt-get install -y curl \
+\
+ # comment inside a continuation
+ && curl -fsSL https://example.com/i.sh \
+    | bash
+user root

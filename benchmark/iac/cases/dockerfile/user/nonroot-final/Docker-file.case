@@ -1,0 +1,10 @@
+FROM node:22.11 AS build
+WORKDIR /src
+COPY . .
+RUN npm ci && npm run build
+
+FROM node:22.11-slim
+WORKDIR /app
+COPY --from=build /src/dist ./dist
+USER node
+CMD ["node", "dist/index.js"]

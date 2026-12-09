@@ -1,0 +1,12 @@
+exit: 3
+--- stdout
+Vorda check: vulnerable, 5 packages checked
+Advisories: local offline database (no network).
+7 findings in 4 packages (1 critical, 1 high, 2 medium, 3 unrated):
+  [critical] html-janitor 0.0.1 (O'Brien app/package-lock.json): 2 advisories, 1 known exploited; fixed in 2.0.3
+  [high] github.com/phires/go-guerrilla v1.6.0 (O'Brien app/go.mod): 2 advisories; fixed in 1.6.7-1, 1.6.7
+  [unrated] example 1.2.3 (O'Brien app/package-lock.json): 1 advisory; fixed in 1.2.4
+  [unrated] listed 1.0.0 (O'Brien app/package-lock.json): 2 advisories; fixed in 1.1.0, 1.2.0
+Findings saved locally: vorda dashboard (browser) or vorda mail list --reader NAME (JSON for scripts/AI agents; any label like claude, tracks what each read).
+Full result: vorda check --json
+--- stderr

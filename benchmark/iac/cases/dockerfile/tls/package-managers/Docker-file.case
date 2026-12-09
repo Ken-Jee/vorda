@@ -1,0 +1,5 @@
+FROM debian:12.8
+RUN apt-get update && apt-get install -y --allow-unauthenticated example-pkg
+RUN pip install --trusted-host pypi.example.com --index-url http://pypi.example.com/simple app
+RUN git -c http.sslVerify=false clone https://git.example.com/team/repo.git /src
+USER nobody

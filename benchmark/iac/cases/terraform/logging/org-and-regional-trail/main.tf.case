@@ -1,0 +1,41 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_kms_key" "trail" {
+  description         = "organization trail key"
+  enable_key_rotation = true
+}
+
+# Organization trail owned by the management account
+resource "aws_cloudtrail" "org" {
+  name                       = "organization"
+  s3_bucket_name             = "acme-org-trail"
+  is_organization_trail      = true
+  is_multi_region_trail      = true
+  enable_log_file_validation = true
+  kms_key_id                 = aws_kms_key.trail.arn
+}
+
+# Regional data-events trail for the ML bucket, kept in this region only
+resource "aws_cloudtrail" "ml_data" {
+  name                          = "ml-data-events"
+  s3_bucket_name                = "acme-org-trail"
+  s3_key_prefix                 = "ml"
+  include_global_service_events = false
+  is_multi_region_trail         = false
+  enable_log_file_validation    = true
+  kms_key_id                    = aws_kms_key.trail.arn
+
+  advanced_event_selector {
+    name = "ML bucket object writes"
+    field_selector {
+      field  = "eventCategory"
+      equals = ["Data"]
+    }
+    field_selector {
+      field  = "resources.type"
+      equals = ["AWS::S3::Object"]
+    }
+  }
+}

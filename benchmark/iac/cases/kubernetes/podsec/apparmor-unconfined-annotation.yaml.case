@@ -1,0 +1,21 @@
+# Deployment using the beta AppArmor annotations: unconfined for one container, runtime/default for the other
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sidecar-app
+  namespace: observability
+spec:
+  selector:
+    matchLabels: {app: sidecar-app}
+  template:
+    metadata:
+      labels: {app: sidecar-app}
+      annotations:
+        container.apparmor.security.beta.kubernetes.io/profiler: unconfined
+        container.apparmor.security.beta.kubernetes.io/app: runtime/default
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/apps/app:1.2.0
+        - name: profiler
+          image: registry.example.com/tools/profiler:0.9.1

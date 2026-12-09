@@ -106,14 +106,16 @@ fn help_and_version_answer_as_words_and_flags() {
     let (exit, help, _) = vorda(state, &["--help"]);
     assert_eq!(exit, 0);
     assert!(
-        help.contains("scan          Check this machine (OS packages, tools, "),
+        help.contains(
+            "scan          Check this machine, projects or images for known vulnerabilities"
+        ),
         "{help}"
     );
     assert_eq!(vorda(state, &["help"]), (0, help, String::new()));
     let (exit, scan_help, _) = vorda(state, &["help", "scan"]);
     assert_eq!(exit, 0);
     assert!(
-        scan_help.contains("--offline makes no network request"),
+        scan_help.contains("--offline                No lookups: list packages; always unknown"),
         "{scan_help}"
     );
     assert_eq!(
@@ -223,6 +225,37 @@ fn a_missing_root_is_refused_and_never_saved_as_a_project() {
 }
 
 #[test]
+fn everyday_help_is_short_enough_to_read_in_a_terminal() {
+    let temp = tempfile::tempdir().unwrap();
+    for command in ["", "setup", "scan", "check", "secrets", "workflows", "iac"] {
+        let args: Vec<&str> = [command, "--help"]
+            .into_iter()
+            .filter(|a| !a.is_empty())
+            .collect();
+        let (exit, help, _) = vorda(temp.path(), &args);
+        assert_eq!(exit, 0, "{command}");
+        let wide: Vec<&str> = help.lines().filter(|l| l.chars().count() > 80).collect();
+        assert!(
+            wide.is_empty(),
+            "vorda {command} --help has lines over 80 columns: {wide:#?}"
+        );
+        assert!(
+            help.contains("\nExamples:\n"),
+            "vorda {command} --help: {help}"
+        );
+        assert!(
+            help.contains("https://github.com/Ken-Jee/vorda/blob/main/docs/cli.md"),
+            "vorda {command} --help: {help}"
+        );
+        assert!(
+            help.len() < 3500,
+            "vorda {command} --help is {} characters",
+            help.len()
+        );
+    }
+}
+
+#[test]
 fn docs_cli_md_shows_each_commands_own_help() {
     let docs = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/cli.md")).unwrap();
     let temp = tempfile::tempdir().unwrap();
@@ -230,6 +263,7 @@ fn docs_cli_md_shows_each_commands_own_help() {
         "",
         "setup",
         "scan",
+        "check",
         "db",
         "inventory",
         "mail",
@@ -245,7 +279,12 @@ fn docs_cli_md_shows_each_commands_own_help() {
         "mode",
         "can",
         "agentbom",
+        "scan-code",
+        "secrets",
+        "workflows",
+        "iac",
         "link",
+        "capture",
         "hub-mcp",
         "snapshot-read",
         "update",

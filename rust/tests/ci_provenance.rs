@@ -4,6 +4,24 @@ use std::{fs, process::Command};
 fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
+fn repo() -> &'static std::path::Path {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+}
+/// The checkout's HEAD, or a fixed id when the tree was copied without `.git` (as CI bodies get it).
+fn source_sha() -> String {
+    if !repo().join(".git").exists() {
+        return "0123456789abcdef0123456789abcdef01234567".into();
+    }
+    let head = Command::new("git")
+        .args(["rev-parse", "HEAD"])
+        .current_dir(repo())
+        .output()
+        .unwrap();
+    assert!(head.status.success());
+    String::from_utf8(head.stdout).unwrap().trim().to_owned()
+}
 #[test]
 fn manifest_records_exact_source_packages_and_package_bytes() {
     let tmp = tempfile::tempdir().unwrap();
@@ -23,6 +41,7 @@ fn manifest_records_exact_source_packages_and_package_bytes() {
     .unwrap();
     let status = Command::new(env!("CARGO_BIN_EXE_ci_helper"))
         .args(["provenance", package.to_str().unwrap()])
+        .env("GITHUB_SHA", source_sha())
         .env("GITHUB_RUN_ID", "123")
         .env("GITHUB_RUN_ATTEMPT", "2")
         .status()
@@ -30,18 +49,8 @@ fn manifest_records_exact_source_packages_and_package_bytes() {
     assert!(status.success());
     let manifest_bytes = fs::read(package.join("BUILD-MANIFEST.json")).unwrap();
     let manifest: Value = serde_json::from_slice(&manifest_bytes).unwrap();
-    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap();
-    let head = Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(repo)
-        .output()
-        .unwrap();
-    assert_eq!(
-        manifest["source_commit"],
-        String::from_utf8(head.stdout).unwrap().trim()
-    );
+    let repo = repo();
+    assert_eq!(manifest["source_commit"], source_sha());
     let rustc = Command::new("rustc").arg("-Vv").output().unwrap();
     assert_eq!(
         manifest["rustc"],
@@ -92,6 +101,7 @@ fn release_checksums_reject_artifact_and_manifest_tampering() {
     assert!(Command::new(env!("CARGO_BIN_EXE_ci_helper"))
         .arg("provenance")
         .arg(package)
+        .env("GITHUB_SHA", source_sha())
         .status()
         .unwrap()
         .success());
@@ -123,7 +133,13 @@ fn release_checksums_reject_artifact_and_manifest_tampering() {
 
 #[test]
 fn provenance_refuses_existing_metadata_and_other_targets_without_mutation() {
-    for case in ["manifest", "checksum", "windows", "aarch64", "repeat"] {
+    let mut cases = vec![
+        "manifest", "checksum", "windows", "aarch64", "repeat", "bad-sha",
+    ];
+    if repo().join(".git").exists() {
+        cases.push("other-sha");
+    }
+    for case in cases {
         let tmp = tempfile::tempdir().unwrap();
         let package = tmp.path();
         let name = match case {
@@ -140,10 +156,16 @@ fn provenance_refuses_existing_metadata_and_other_targets_without_mutation() {
         if case == "manifest" {
             fs::write(package.join("BUILD-MANIFEST.json"), b"old").unwrap();
         }
+        let sha = match case {
+            "bad-sha" => "main".to_owned(),
+            "other-sha" => "f".repeat(40),
+            _ => source_sha(),
+        };
         let invoke = |attempt: &str| {
             Command::new(env!("CARGO_BIN_EXE_ci_helper"))
                 .arg("provenance")
                 .arg(package)
+                .env("GITHUB_SHA", &sha)
                 .env("GITHUB_RUN_ATTEMPT", attempt)
                 .output()
                 .unwrap()

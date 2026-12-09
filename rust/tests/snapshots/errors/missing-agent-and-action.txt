@@ -1,0 +1,3 @@
+error: missing arguments
+usage: vorda can AGENT ACTION [options]
+Run 'vorda can --help' for details.

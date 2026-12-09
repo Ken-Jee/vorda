@@ -49,7 +49,7 @@ protect them from an untrusted agent with shell access.
 Repo plan flags: `--repo ROOT --package NAME --old 1.2.3 --new 1.2.4`.
 The host must preconfigure the repo and exact test argv. Only exact npm patch
 bumps in clean package.json repos are supported, plus reviewed npm lockfile
-v2/v3 candidates in the [native locked workflow](locked-repair-contract.md).
+v2/v3 candidates in the native locked workflow.
 Unsupported lockfiles, version ranges, other ecosystems and major/minor bumps
 refuse instead of leaving a bad lockfile. Tests run bounded with no shell, but
 they are trusted host commands that can run repo code, write files or reach the
@@ -122,8 +122,7 @@ Draft clones stay on disk for human review.
 
 Planning and drafting never edit the source repo, but they write local state or
 scratch files. Locked planning queries the public npm registry and advisory feeds
-in an isolated clone; see the [locked workflow](locked-repair-contract.md) for
-runtime and source limits. Apt drafting checks installed and available versions;
+in an isolated clone. Apt drafting checks installed and available versions;
 apt apply and rollback can reach configured repos. Apply rescans vulnerability
 feeds. None of these promise offline runs, and host checks have their own network
 and write behavior.
@@ -135,8 +134,7 @@ current quorum with an eligible human, fleet permission and repair policy. Locke
 drafts and OS plans cannot be published. Publishing does not apply the repair
 locally, close its finding, merge PRs or delete branches. If PR creation fails,
 it can leave a pushed branch and a `pr-pushed` claim; delete the branch by hand
-and run `repair recover`. See the [publication contract](repair-pr-contract.md)
-for destination and auth rules.
+and run `repair recover`.
 
 Unsupported: config/browser draft adapters, timed auto-apply, non-apt OS changes,
 non-npm repo repair and locked-draft PR publishing. Platform acceptance covers
@@ -153,7 +151,7 @@ cargo test --locked --manifest-path rust/Cargo.toml --test surfaces_repair
 cargo test --locked --manifest-path rust/Cargo.toml --test npm_preflight
 ```
 
-The real registry and feed check is opt-in; see the [locked workflow](locked-repair-contract.md).
+The real registry and feed check is opt-in.
 Native code: [CLI and reviewer identity](../rust/src/surfaces/mod.rs),
 [MCP schemas and identity binding](../rust/src/surfaces/mcp.rs),
 [repair state, approvals and apply](../rust/src/repair/mod.rs),

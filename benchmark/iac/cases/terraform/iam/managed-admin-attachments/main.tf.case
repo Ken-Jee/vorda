@@ -1,0 +1,49 @@
+provider "aws" {
+  region = "us-east-1"
+
+  default_tags {
+    tags = {
+      repo = "infra-iam"
+    }
+  }
+}
+
+resource "aws_iam_role" "terraform_runner" {
+  name = "terraform-runner"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:aws:iam::111122223333:root" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "terraform_runner_admin" {
+  role       = aws_iam_role.terraform_runner.name
+  policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+
+resource "aws_iam_user" "auditor" {
+  name = "external-auditor"
+}
+
+resource "aws_iam_user_policy_attachment" "auditor_read" {
+  user       = aws_iam_user.auditor.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+resource "aws_iam_user_policy_attachment" "auditor_security" {
+  user       = aws_iam_user.auditor.name
+  policy_arn = "arn:aws:iam::aws:policy/SecurityAudit"
+}
+
+resource "aws_iam_group" "identity_admins" {
+  name = "identity-admins"
+}
+
+resource "aws_iam_group_policy_attachment" "identity_admins" {
+  group      = aws_iam_group.identity_admins.name
+  policy_arn = "arn:aws:iam::aws:policy/IAMFullAccess"
+}

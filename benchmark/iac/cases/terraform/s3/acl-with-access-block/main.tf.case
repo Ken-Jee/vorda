@@ -1,0 +1,38 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+locals {
+  name = "acme-marketing-assets"
+  tags = {
+    Team = "marketing"
+  }
+}
+
+resource "aws_s3_bucket" "assets" {
+  bucket = local.name
+  tags   = local.tags
+}
+
+resource "aws_s3_bucket_ownership_controls" "assets" {
+  bucket = aws_s3_bucket.assets.id
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+# Someone asked for public-read years ago; the access block below was added later.
+resource "aws_s3_bucket_acl" "assets" {
+  depends_on = [aws_s3_bucket_ownership_controls.assets]
+  bucket     = aws_s3_bucket.assets.id
+  acl        = "public-read"
+}
+
+resource "aws_s3_bucket_public_access_block" "assets" {
+  bucket = aws_s3_bucket.assets.id
+
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+}

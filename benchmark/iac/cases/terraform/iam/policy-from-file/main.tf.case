@@ -1,0 +1,36 @@
+provider "aws" {
+  region = "eu-west-2"
+}
+
+# Policies are kept as JSON next to the configuration
+resource "aws_iam_policy" "ingest" {
+  name   = "ingest-worker"
+  policy = file("${path.module}/policies/ingest.json")
+}
+
+resource "aws_iam_policy" "notifier" {
+  name   = "notifier"
+  policy = file("policies/notifier.json")
+}
+
+resource "aws_iam_role" "ingest" {
+  name = "ingest-worker"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "ingest" {
+  role       = aws_iam_role.ingest.name
+  policy_arn = aws_iam_policy.ingest.arn
+}
+
+resource "aws_iam_role_policy_attachment" "notifier" {
+  role       = aws_iam_role.ingest.name
+  policy_arn = aws_iam_policy.notifier.arn
+}

@@ -1,0 +1,24 @@
+# Nightly CronJob that inspects node processes, sharing the host PID and IPC namespaces
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: node-audit
+spec:
+  schedule: "15 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          hostPID: true
+          hostIPC: true
+          containers:
+            - name: audit
+              image: registry.example.com/ops/node-audit:2.0.0
+              command: ["/usr/bin/node-audit", "--all-processes"]
+              resources:
+                limits:
+                  cpu: 200m
+                  memory: 128Mi

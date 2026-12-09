@@ -1,0 +1,31 @@
+All findings 7
+Known exploited 1
+Needs review 7
+Uncertain coverage 2
+Prioritized findings
+nodejs-goof uses 4 libraries with known flaws
+jquery 2.2.4 → 3.5.0, 1 known exploited; lodash 4.17.4 → 4.17.12; and 2 more packages · HOST
+On the CISA known exploited list
+---
+nodejs-goof uses 4 libraries with known flaws
+Why it matters
+Attackers are using this right now (CISA known exploited list).
+Evidence
+Advisory
+CVE-2020-11023 · Known exploited · Critical · jquery 2.2.4
+CVE-2019-10744 · Critical · lodash 4.17.4
+CVE-2022-37601 · Critical · loader-utils 1.2.3, loader-utils 2.0.0
+CVE-2019-11358 · High · jquery 2.2.4
+GHSA-aaaa-bbbb-cccc · Low · @snyk/cocoapods 1.0.0
+Also known as
+Show 5 aliases GHSA-6c3j-c64m-qhgq, GHSA-76p3-8jx3-jpfq, GHSA-jf85-cpcp-j695, GHSA-jpcq-cgw6-v4j6, SNYK-JS-LODASH-450202
+Installed
+ROOT/package-lock.json
+Exploit signal
+On the CISA known exploited list
+EPSS
+50.0%
+Recommended action
+Update jquery to 3.5.0 in package-lock.json, and 3 more
+After a change
+Rescan the project to confirm the finding is resolved. Copy scan command

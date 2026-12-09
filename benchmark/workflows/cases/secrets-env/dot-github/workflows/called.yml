@@ -1,0 +1,18 @@
+name: called
+on:
+  workflow_call:
+    secrets:
+      CALL_TOKEN:
+        required: true
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./publish.sh
+        env:
+          CALL_TOKEN: ${{ secrets.CALL_TOKEN }}

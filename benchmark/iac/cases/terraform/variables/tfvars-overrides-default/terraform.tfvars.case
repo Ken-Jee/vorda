@@ -1,0 +1,7 @@
+# Staging: the BI vendor connects from their office.
+region    = "us-east-2"
+db_public = true
+tags = {
+  App         = "orders"
+  Environment = "staging"
+}

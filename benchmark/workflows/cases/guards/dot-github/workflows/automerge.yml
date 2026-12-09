@@ -1,0 +1,40 @@
+name: dependabot auto-merge
+on: pull_request_target
+permissions:
+  contents: read
+jobs:
+  automerge:
+    if: github.actor == 'dependabot[bot]' && github.repository == github.event.pull_request.head.repo.full_name
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge --auto --squash "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  approve:
+    if: ${{ github.actor == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - if: github.triggering_actor == 'renovate[bot]'
+        run: gh pr review --approve "$PR_URL"
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+      - if: github['ACTOR'] == 'dependabot[bot]'
+        run: echo index style
+      - if: github.actor_id == 49699333
+        run: echo by id
+      - if: github.actor == 'dependabot[bot]' || github.actor == 'renovate[bot]'
+        run: echo either bot
+      - if: github.event.pull_request.user.login == 'dependabot[bot]'
+        run: echo pull request author
+      - if: github.actor == 'octocat'
+        run: echo a person
+      - if: github.actor != 'dependabot[bot]'
+        run: echo not the bot
+      - if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' && github.repository_owner == 'prometheus' }}
+        run: echo prometheus style

@@ -1,0 +1,15 @@
+Vorda scan: [1;33munknown[0m, 2 packages checked
+Advisories: local offline database (no network).
+Not a clean result (exit 2): some files or lookups could not be checked (listed below).
+[1;33mErrors (29):[0m
+  app/fixtures/case-01/uv.lock and 25 others: no readable package entries; regenerate the lockfile with a supported tool version
+  kev: catalog is older than 14 days; run vorda db update
+  epss: scores are older than 72 hours; run vorda db update
+  ... and 1 more (--json lists them all)
+[1mNot checked (7):[0m
+  app/package-lock.json, 4 entries: name or version fails validation; regenerate the lockfile or check this dependency by hand
+    entries: "@angular/animations-12", "@angular/common-12", "@angular/core-12" and "@angular/forms-12"
+  app/pom.xml, 2 entries: not checked because its version is set by a parent POM or BOM outside the scanned project
+    entries: org.springframework.boot:spring-boot-starter-web and com.fasterxml.jackson.core:jackson-databind
+  app/package-lock.json: Uncheckable package entry "ui", version/source "file:ui": not an exact registry name@version, so it was not checked; check this dependency by hand
+Full result as JSON: vorda scan 'web app' --json

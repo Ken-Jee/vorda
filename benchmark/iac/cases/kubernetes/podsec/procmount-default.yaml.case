@@ -1,0 +1,13 @@
+# Pod with procMount Default set explicitly
+apiVersion: v1
+kind: Pod
+metadata:
+  name: builder-default
+  namespace: ci
+spec:
+  containers:
+    - name: app
+      image: registry.example.com/tools/app:1.8.2
+      securityContext:
+        procMount: Default
+        allowPrivilegeEscalation: false

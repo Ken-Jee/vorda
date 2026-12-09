@@ -3,7 +3,7 @@
     python3 -I score.py repos-union OUT.json      # union of packages seen in repos, for label.py inventory
     python3 -I score.py score REPO_LABELS.json OUT.json OUT.md
 
-Scoring rules (also in README.md):
+Scoring rules:
 - An advisory is hit when a tool reports any of its ids or aliases on the same package.
 - An extra is an advisory a tool reports on a labelled package that matches no label. It is a
   false alarm when OSV has that record for the package (so OSV says this version is not affected,

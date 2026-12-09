@@ -14,11 +14,13 @@
   "status": "vulnerable"
  },
  "clean-only": {
-  "exit": 0,
+  "exit": 2,
   "findings": [],
   "osv_groups": 0,
-  "refused": [],
-  "status": "no-known-findings"
+  "refused": [
+   "requirements.txt: Coverage: transitive Python dependencies are incomplete"
+  ],
+  "status": "unknown"
  },
  "empty-requirements": {
   "exit": 0,
@@ -38,14 +40,20 @@
   "status": "vulnerable"
  },
  "gradle-lock": {
-  "exit": 2,
-  "findings": [],
-  "osv_groups": 8,
-  "refused": [
-   "build.gradle: Vorda does not read this dependency format (build.gradle); it is not supported.",
-   "gradle.lockfile: Vorda does not read this dependency format (gradle.lockfile); it is not supported."
+  "exit": 3,
+  "findings": [
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-44228 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:H kev epss=0.99999",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-44832 CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:H epss=0.97906",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-45046 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H kev epss=0.99978",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-45105 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H epss=0.99999",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2025-68161 CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00791",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34477 CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00521",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34479 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00945",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34480 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.01233"
   ],
-  "status": "unknown"
+  "osv_groups": 8,
+  "refused": [],
+  "status": "vulnerable"
  },
  "malformed-json": {
   "exit": 2,
@@ -64,25 +72,44 @@
   "status": "unknown"
  },
  "maven-pom": {
-  "exit": 2,
-  "findings": [],
+  "exit": 3,
+  "findings": [
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-44228 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:H kev epss=0.99999",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-44832 CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:H epss=0.97906",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-45046 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H kev epss=0.99978",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-45105 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H epss=0.99999",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2025-68161 CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00791",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34477 CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00521",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34479 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00945",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34480 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.01233"
+  ],
   "osv_groups": 9,
   "refused": [
-   "pom.xml: Vorda does not read this dependency format (pom.xml); it is not supported."
+   "pom.xml: Coverage: Vorda could not read what org.apache.logging.log4j:log4j-core:2.14.1 depends on (the download failed), so those transitive dependencies are not checked"
   ],
-  "status": "unknown"
+  "status": "vulnerable"
  },
  "mixed2-clean-plus-unsup": {
   "exit": 3,
   "findings": [
    "github.com/gin-gonic/gin@v1.6.0 CVE-2020-28483 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N epss=0.01332",
-   "github.com/gin-gonic/gin@v1.6.0 CVE-2023-26125 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L epss=0.00905",
-   "github.com/gin-gonic/gin@v1.6.0 CVE-2023-29401 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N epss=0.00482"
+   "github.com/gin-gonic/gin@v1.6.0 CVE-2023-26125 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L epss=0.00981",
+   "github.com/gin-gonic/gin@v1.6.0 CVE-2023-29401 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:N epss=0.00529",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-44228 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H/E:H kev epss=0.99999",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-44832 CVSS:3.1/AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:H epss=0.97906",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-45046 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:H/I:H/A:H kev epss=0.99978",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2021-45105 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:H epss=0.99999",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2025-68161 CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00791",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34477 CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00521",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34479 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.00945",
+   "org.apache.logging.log4j:log4j-core@2.14.1 CVE-2026-34480 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N epss=0.01233"
   ],
   "osv_groups": 12,
   "refused": [
-   "java/pom.xml: Vorda does not read this dependency format (pom.xml); it is not supported.",
-   "web/package.json: No supported lockfile found for package.json"
+   "java/pom.xml: Coverage: Vorda could not read what org.apache.logging.log4j:log4j-core:2.14.1 depends on (the download failed), so those transitive dependencies are not checked",
+   "requirements.txt: Coverage: transitive Python dependencies are incomplete",
+   "web/package.json: Coverage: npm dependencies resolved from ranges, may differ from your install; scan a supported lockfile to verify the installed versions",
+   "web/package.json: Entry-level: npm dependency \"lodash\" was not checked: the npm registry request failed"
   ],
   "status": "vulnerable"
  },
@@ -118,7 +145,9 @@
   "findings": [],
   "osv_groups": 0,
   "refused": [
-   "package.json: No supported lockfile found for package.json"
+   "package.json: Coverage: npm dependencies resolved from ranges, may differ from your install; scan a supported lockfile to verify the installed versions",
+   "package.json: Entry-level: npm dependency \"lodash\" was not checked: the npm registry request failed",
+   "package.json: Entry-level: npm dependency \"minimist\" was not checked: the npm registry request failed"
   ],
   "status": "unknown"
  },
@@ -199,6 +228,61 @@
    "System.Text.Encodings.Web@4.7.1 CVE-2021-26701 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H epss=0.30096"
   ],
   "osv_groups": 2,
+  "refused": [],
+  "status": "vulnerable"
+ },
+ "pdm-lock": {
+  "exit": 3,
+  "findings": [
+   "Django@2.2 CVE-2019-11358 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N epss=0.8682",
+   "Django@2.2 CVE-2019-12308 CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02402",
+   "Django@2.2 CVE-2019-12781 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.01711",
+   "Django@2.2 CVE-2019-14232 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.03531",
+   "Django@2.2 CVE-2019-14233 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.03172",
+   "Django@2.2 CVE-2019-14234 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.47694",
+   "Django@2.2 CVE-2019-14235 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.03073",
+   "Django@2.2 CVE-2019-19118 CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N epss=0.0167",
+   "Django@2.2 CVE-2019-19844 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.5419",
+   "Django@2.2 CVE-2020-13254 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.0609",
+   "Django@2.2 CVE-2020-13596 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02669",
+   "Django@2.2 CVE-2020-24583 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.03297",
+   "Django@2.2 CVE-2020-24584 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N epss=0.03297",
+   "Django@2.2 CVE-2020-7471 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.65575",
+   "Django@2.2 CVE-2020-9402 CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.21889",
+   "Django@2.2 CVE-2021-28658 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.03367",
+   "Django@2.2 CVE-2021-31542 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.04733",
+   "Django@2.2 CVE-2021-32052 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02715",
+   "Django@2.2 CVE-2021-3281 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N epss=0.07605",
+   "Django@2.2 CVE-2021-33203 CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.02492",
+   "Django@2.2 CVE-2021-33571 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N epss=0.0526",
+   "Django@2.2 CVE-2021-44420 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N epss=0.02088",
+   "Django@2.2 CVE-2021-45115 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.02186",
+   "Django@2.2 CVE-2021-45116 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.01978",
+   "Django@2.2 CVE-2021-45452 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.02588",
+   "Django@2.2 CVE-2022-22818 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02762",
+   "Django@2.2 CVE-2022-23833 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.02877",
+   "Django@2.2 CVE-2022-28346 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.14807",
+   "Django@2.2 CVE-2022-28347 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.02594",
+   "Django@2.2 CVE-2022-36359 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H epss=0.00789",
+   "Django@2.2 CVE-2024-45231 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.01093",
+   "Django@2.2 CVE-2025-48432 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:L/A:N epss=0.01098",
+   "Django@2.2 CVE-2025-57833 CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:L/A:N epss=0.00836",
+   "Django@2.2 CVE-2025-64458 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H epss=0.01125",
+   "Django@2.2 CVE-2025-64459 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N epss=0.01417",
+   "Django@2.2 CVE-2026-15307 CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.01167",
+   "Django@2.2 CVE-2026-15830 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N/E:X/CR:X/IR:X/AR:X/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X/S:X/AU:X/R:X/V:X/RE:X/U:X epss=0.01113",
+   "Django@2.2 CVE-2026-48587 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00429",
+   "Django@2.2 CVE-2026-48588 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00429",
+   "Django@2.2 CVE-2026-53877 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:L,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N epss=0.00527",
+   "Django@2.2 CVE-2026-53878 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.00327",
+   "Django@2.2 CVE-2026-6873 CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00281",
+   "Django@2.2 CVE-2026-8404 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00429",
+   "requests@2.19.0 CVE-2018-18074 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N epss=0.06925",
+   "requests@2.19.0 CVE-2023-32681 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N epss=0.0257",
+   "requests@2.19.0 CVE-2024-35195 CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N,CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N epss=0.00379",
+   "requests@2.19.0 CVE-2024-47081 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N,CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N epss=0.01311",
+   "requests@2.19.0 CVE-2026-25645 CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:H/A:N,CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N epss=0.00223"
+  ],
   "refused": [],
   "status": "vulnerable"
  },
@@ -405,14 +489,57 @@
  "py-req-spaces": {
   "exit": 3,
   "findings": [
+   "Django@2.2 CVE-2019-11358 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N epss=0.8682",
+   "Django@2.2 CVE-2019-12308 CVSS:3.0/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02402",
+   "Django@2.2 CVE-2019-12781 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.01711",
+   "Django@2.2 CVE-2019-14232 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.03531",
+   "Django@2.2 CVE-2019-14233 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.03172",
+   "Django@2.2 CVE-2019-14234 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.47694",
+   "Django@2.2 CVE-2019-14235 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.03073",
+   "Django@2.2 CVE-2019-19118 CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N epss=0.0167",
+   "Django@2.2 CVE-2019-19844 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.5419",
+   "Django@2.2 CVE-2020-13254 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.0609",
+   "Django@2.2 CVE-2020-13596 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02669",
+   "Django@2.2 CVE-2020-24583 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.03297",
+   "Django@2.2 CVE-2020-24584 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N epss=0.03297",
+   "Django@2.2 CVE-2020-7471 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.65575",
+   "Django@2.2 CVE-2020-9402 CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.21889",
+   "Django@2.2 CVE-2021-28658 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.03367",
+   "Django@2.2 CVE-2021-31542 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.04733",
+   "Django@2.2 CVE-2021-32052 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02715",
+   "Django@2.2 CVE-2021-3281 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N epss=0.07605",
+   "Django@2.2 CVE-2021-33203 CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.02492",
+   "Django@2.2 CVE-2021-33571 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N epss=0.0526",
+   "Django@2.2 CVE-2021-44420 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:L,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:L/VA:L/SC:N/SI:N/SA:N epss=0.02088",
+   "Django@2.2 CVE-2021-45115 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.02186",
+   "Django@2.2 CVE-2021-45116 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.01978",
+   "Django@2.2 CVE-2021-45452 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.02588",
+   "Django@2.2 CVE-2022-22818 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.02762",
+   "Django@2.2 CVE-2022-23833 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N epss=0.02877",
+   "Django@2.2 CVE-2022-28346 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.14807",
+   "Django@2.2 CVE-2022-28347 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.02594",
+   "Django@2.2 CVE-2022-36359 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H epss=0.00789",
+   "Django@2.2 CVE-2024-45231 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.01093",
+   "Django@2.2 CVE-2025-48432 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:C/C:N/I:L/A:N epss=0.01098",
+   "Django@2.2 CVE-2025-57833 CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:C/C:H/I:L/A:N epss=0.00836",
+   "Django@2.2 CVE-2025-64458 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H epss=0.01125",
+   "Django@2.2 CVE-2025-64459 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N epss=0.01417",
+   "Django@2.2 CVE-2026-15307 CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N epss=0.01167",
+   "Django@2.2 CVE-2026-15830 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N/E:X/CR:X/IR:X/AR:X/MAV:X/MAC:X/MAT:X/MPR:X/MUI:X/MVC:X/MVI:X/MVA:X/MSC:X/MSI:X/MSA:X/S:X/AU:X/R:X/V:X/RE:X/U:X epss=0.01113",
+   "Django@2.2 CVE-2026-48587 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00429",
+   "Django@2.2 CVE-2026-48588 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00429",
+   "Django@2.2 CVE-2026-53877 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:L,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N epss=0.00527",
+   "Django@2.2 CVE-2026-53878 CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N epss=0.00327",
+   "Django@2.2 CVE-2026-6873 CVSS:3.1/AV:N/AC:H/PR:L/UI:N/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00281",
+   "Django@2.2 CVE-2026-8404 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:L/I:N/A:N,CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N epss=0.00429",
    "requests@2.19.0 CVE-2018-18074 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N epss=0.06925",
-   "requests@2.19.0 CVE-2023-32681 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N epss=0.02974",
-   "requests@2.19.0 CVE-2024-35195 CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N,CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N epss=0.0034",
-   "requests@2.19.0 CVE-2024-47081 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N,CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N epss=0.01022",
-   "requests@2.19.0 CVE-2026-25645 CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:H/A:N,CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N epss=0.00194"
+   "requests@2.19.0 CVE-2023-32681 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N epss=0.0257",
+   "requests@2.19.0 CVE-2024-35195 CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N,CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N epss=0.00379",
+   "requests@2.19.0 CVE-2024-47081 CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N,CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:U/C:H/I:N/A:N epss=0.01311",
+   "requests@2.19.0 CVE-2026-25645 CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:H/A:N,CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N epss=0.00223"
   ],
   "refused": [
-   "requirements.txt: Entry-level: Uncheckable package entry \"line 1\", version/source \"Django == 2.2\": not an exact registry name@version, so it was not checked; check this dependency by hand"
+   "requirements.txt: Coverage: transitive Python dependencies are incomplete"
   ],
   "status": "vulnerable"
  },
@@ -458,7 +585,9 @@
    "requests@2.19.0.dev1 CVE-2026-25645 CVSS:3.1/AV:L/AC:H/PR:L/UI:R/S:U/C:N/I:H/A:N,CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:H/A:N epss=0.00194"
   ],
   "osv_groups": 37,
-  "refused": [],
+  "refused": [
+   "requirements.txt: Coverage: transitive Python dependencies are incomplete"
+  ],
   "status": "vulnerable"
  },
  "py-setup-only": {
@@ -557,12 +686,12 @@
  "rust": {
   "exit": 3,
   "findings": [
-   "openssl@0.10.30 CVE-2023-53159 CVSS:3.1/AV:L/AC:H/PR:N/UI:N/S:C/C:L/I:N/A:L epss=0.00228",
+   "openssl@0.10.30 CVE-2023-53159 CVSS:3.1/AV:L/AC:H/PR:N/UI:N/S:C/C:L/I:N/A:L epss=0.00233",
    "openssl@0.10.30 CVE-2025-24898 CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N epss=0.00676",
-   "openssl@0.10.30 CVE-2026-41676 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:U epss=0.00285",
-   "openssl@0.10.30 CVE-2026-41677 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N/E:U epss=0.00294",
-   "openssl@0.10.30 CVE-2026-41678 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:U epss=0.00251",
-   "openssl@0.10.30 CVE-2026-41898 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:L/SC:N/SI:N/SA:N epss=0.0028",
+   "openssl@0.10.30 CVE-2026-41676 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:U epss=0.00296",
+   "openssl@0.10.30 CVE-2026-41677 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:L/SC:N/SI:N/SA:N/E:U epss=0.00305",
+   "openssl@0.10.30 CVE-2026-41678 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/E:U epss=0.00261",
+   "openssl@0.10.30 CVE-2026-41898 CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:L/SC:N/SI:N/SA:N epss=0.00291",
    "openssl@0.10.30 CVE-2026-42327 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:H/VA:N/SC:N/SI:N/SA:N epss=0.00211",
    "openssl@0.10.30 CVE-2026-44662 CVSS:4.0/AV:L/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N epss=0.00172",
    "openssl@0.10.30 GHSA-3gxf-9r58-2ghg no-severity",
@@ -570,15 +699,16 @@
    "openssl@0.10.30 GHSA-9qwg-crg9-m2vc no-severity",
    "openssl@0.10.30 GHSA-q445-7m23-qrmw CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
    "openssl@0.10.30 GHSA-xphf-cx8h-7q9g no-severity",
-   "regex@1.5.4 CVE-2022-24713 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H epss=0.1446",
    "smallvec@0.6.9 CVE-2018-25023 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:N epss=0.01423",
    "smallvec@0.6.9 CVE-2019-15551 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H epss=0.01862",
    "smallvec@0.6.9 CVE-2019-15554 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H epss=0.02144",
    "smallvec@0.6.9 CVE-2021-25900 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H,CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H epss=0.0172",
-   "time@0.1.43 CVE-2020-26235 CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H epss=0.02085"
+   "time@0.1.43 CVE-2020-26235 CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H,CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H epss=0.02003"
   ],
   "osv_groups": 19,
-  "refused": [],
+  "refused": [
+   "Cargo.lock: Entry-level: Uncheckable package entry \"regex\", version/source \"git+https://github.com/someone/private-regex-fork?rev=abc\": not an exact registry name@version, so it was not checked; check this dependency by hand"
+  ],
   "status": "vulnerable"
  },
  "unsup-deno": {
@@ -599,15 +729,6 @@
   ],
   "status": "unknown"
  },
- "unsup-pdm": {
-  "exit": 2,
-  "findings": [],
-  "osv_groups": 43,
-  "refused": [
-   "pdm.lock: Vorda does not read this dependency format (pdm.lock); it is not supported."
-  ],
-  "status": "unknown"
- },
  "unsup-pubspec": {
   "exit": 2,
   "findings": [],
@@ -618,13 +739,20 @@
   "status": "unknown"
  },
  "unsup-shrinkwrap": {
-  "exit": 2,
-  "findings": [],
-  "osv_groups": 8,
-  "refused": [
-   "npm-shrinkwrap.json: Vorda does not read this dependency format (npm-shrinkwrap.json); it is not supported."
+  "exit": 3,
+  "findings": [
+   "lodash@4.17.20 CVE-2020-28500 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L epss=0.07424",
+   "lodash@4.17.20 CVE-2021-23337 CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H epss=0.20158",
+   "lodash@4.17.20 CVE-2025-13465 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:L/A:L,CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:L/VA:L/SC:H/SI:H/SA:H/E:P epss=0.01823",
+   "lodash@4.17.20 CVE-2026-4800 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H epss=0.02808",
+   "minimist@0.0.8 CVE-2020-7598 CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:L/A:L epss=0.01931",
+   "minimist@0.0.8 CVE-2021-44906 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H epss=0.04581",
+   "ms@0.7.0 CVE-2015-8315 CVSS:3.0/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H epss=0.06954",
+   "ms@0.7.0 CVE-2017-20162 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:L epss=0.01056"
   ],
-  "status": "unknown"
+  "osv_groups": 8,
+  "refused": [],
+  "status": "vulnerable"
  },
  "yarn-berry": {
   "exit": 3,

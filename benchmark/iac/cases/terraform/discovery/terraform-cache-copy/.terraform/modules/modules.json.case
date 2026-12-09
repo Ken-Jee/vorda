@@ -1,0 +1,1 @@
+{"Modules":[{"Key":"","Source":"","Dir":"."},{"Key":"web_sg","Source":"registry.terraform.io/example-org/web-sg/aws","Version":"3.1.0","Dir":".terraform/modules/web_sg"}]}

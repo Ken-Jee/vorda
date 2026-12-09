@@ -1,0 +1,107 @@
+terraform {
+  required_version = ">= 1.5"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.region
+}
+
+locals {
+  azs = ["${var.region}a", "${var.region}b"]
+  tags = {
+    Stack     = var.name
+    ManagedBy = "terraform"
+  }
+}
+
+################################################################################
+# Primary VPC
+################################################################################
+
+resource "aws_vpc" "this" {
+  cidr_block           = var.cidr
+  enable_dns_hostnames = true
+  tags                 = merge(local.tags, { Name = var.name })
+}
+
+resource "aws_internet_gateway" "this" {
+  vpc_id = aws_vpc.this.id
+  tags   = local.tags
+}
+
+resource "aws_subnet" "public" {
+  count                   = length(local.azs)
+  vpc_id                  = aws_vpc.this.id
+  cidr_block              = cidrsubnet(var.cidr, 8, count.index)
+  availability_zone       = local.azs[count.index]
+  map_public_ip_on_launch = true
+  tags                    = merge(local.tags, { Tier = "public" })
+}
+
+resource "aws_subnet" "private" {
+  count             = length(local.azs)
+  vpc_id            = aws_vpc.this.id
+  cidr_block        = cidrsubnet(var.cidr, 8, count.index + 10)
+  availability_zone = local.azs[count.index]
+  tags              = merge(local.tags, { Tier = "private" })
+}
+
+resource "aws_eip" "nat" {
+  domain = "vpc"
+}
+
+resource "aws_nat_gateway" "this" {
+  allocation_id = aws_eip.nat.id
+  subnet_id     = aws_subnet.public[0].id
+  tags          = local.tags
+}
+
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+  tags   = merge(local.tags, { Name = "${var.name}-default" })
+}
+
+resource "aws_s3_bucket" "flow_logs" {
+  bucket = "${var.name}-vpc-flow-logs"
+  tags   = local.tags
+}
+
+resource "aws_flow_log" "this" {
+  vpc_id               = aws_vpc.this.id
+  traffic_type         = "ALL"
+  log_destination_type = "s3"
+  log_destination      = aws_s3_bucket.flow_logs.arn
+}
+
+################################################################################
+# Shared services VPC (peered)
+################################################################################
+
+resource "aws_vpc" "shared" {
+  cidr_block = var.shared_cidr
+  tags       = merge(local.tags, { Name = "${var.name}-shared" })
+}
+
+resource "aws_default_security_group" "shared" {
+  vpc_id = aws_vpc.shared.id
+
+  ingress {
+    description = "ssh for the shared jump box"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_vpc_peering_connection" "shared" {
+  vpc_id      = aws_vpc.this.id
+  peer_vpc_id = aws_vpc.shared.id
+  auto_accept = true
+}

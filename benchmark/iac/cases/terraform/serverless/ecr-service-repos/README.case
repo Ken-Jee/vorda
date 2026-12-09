@@ -1,0 +1,1 @@
+Per-service ECR repositories created with for_each plus a builder image repository.

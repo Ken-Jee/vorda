@@ -162,7 +162,7 @@ fn terminal_setup_explains_coverage_and_allows_cancel_or_online_once() {
         let text = String::from_utf8_lossy(&bytes);
         if piped {
             assert!(text.contains("cannot prompt"), "{text}");
-            assert!(!text.contains("Select [1]"), "{text}");
+            assert!(!text.contains("Choose [1/2"), "{text}");
             continue;
         }
         for fact in [

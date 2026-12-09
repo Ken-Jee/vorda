@@ -1,0 +1,43 @@
+provider "aws" {
+  region = "ap-southeast-2"
+}
+
+# Shared scratch space used by the batch fleet in several accounts.
+resource "aws_s3_bucket" "scratch" {
+  bucket = "acme-batch-scratch"
+
+  tags = {
+    Team = "data-platform"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "scratch" {
+  bucket = aws_s3_bucket.scratch.id
+
+  rule {
+    id     = "expire"
+    status = "Enabled"
+    filter {}
+    expiration {
+      days = 7
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "scratch" {
+  bucket = aws_s3_bucket.scratch.id
+  policy = <<-EOT
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        {
+          "Sid": "FleetReadWrite",
+          "Effect": "Allow",
+          "Principal": { "AWS": "*" },
+          "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+          "Resource": "arn:aws:s3:::acme-batch-scratch/*"
+        }
+      ]
+    }
+  EOT
+}

@@ -1,0 +1,18 @@
+name: bot comments
+on: issue_comment
+permissions:
+  contents: read
+jobs:
+  react:
+    runs-on: ubuntu-latest
+    steps:
+      - if: startsWith(github.actor, 'dependabot')
+        run: echo starts with
+      - if: contains(github.actor, '[bot]')
+        run: echo any bot
+      - if: endsWith(github.triggering_actor, '[bot]')
+        run: echo ends with
+      - if: github.event.comment.user.login == 'github-actions[bot]'
+        run: echo comment author
+      - if: contains(github.event.comment.body, '/retest')
+        run: echo command

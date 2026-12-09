@@ -497,11 +497,6 @@ fn ordinary_lockfile_fields_and_extra_packages_are_captured() {
             1,
         ),
         (
-            "linked",
-            r#"{"lockfileVersion":3,"packages":{"node_modules/samepackage":{"version":"1.0.0","link":true}}}"#,
-            1,
-        ),
-        (
             "workspace",
             r#"{"lockfileVersion":3,"packages":{"node_modules/samepackage":{"version":"1.0.0","workspaces":[]}}}"#,
             1,
@@ -516,6 +511,14 @@ fn ordinary_lockfile_fields_and_extra_packages_are_captured() {
         assert_eq!(rows.len(), 3 + packages, "{name}");
         assert_eq!(l.export(&a1), b1);
     }
+    // A link is local code, never a registry release: the scanner names it uncheckable, so
+    // capture refuses the input rather than record a package it would look up by name.
+    l.put(
+        "bad",
+        r#"{"lockfileVersion":3,"packages":{"node_modules/samepackage":{"version":"1.0.0","link":true}}}"#,
+    );
+    let out = l.cap(&l.request("linked", &["one", "bad"]));
+    assert_eq!(out["status"], "unsuccessful", "{out}");
 }
 #[test]
 fn case_9_producer_refuses_forged_saved_view() {

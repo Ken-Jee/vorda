@@ -1,0 +1,26 @@
+# Older manifest that sets seccomp through the alpha pod annotation
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-gateway
+  labels:
+    app: legacy-gateway
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: legacy-gateway
+  template:
+    metadata:
+      labels:
+        app: legacy-gateway
+      annotations:
+        seccomp.security.alpha.kubernetes.io/pod: runtime/default
+    spec:
+      containers:
+        - name: gateway
+          image: registry.example.com/net/legacy-gateway:2.9.4
+          resources:
+            limits:
+              cpu: 300m
+              memory: 256Mi

@@ -1,0 +1,49 @@
+provider "aws" {
+  region = "us-west-1"
+}
+
+resource "aws_s3_bucket" "firmware" {
+  bucket = "acme-device-firmware"
+
+  tags = {
+    Product = "thermostat"
+  }
+}
+
+# Devices in the field download updates anonymously.
+resource "aws_s3_bucket_public_access_block" "firmware" {
+  bucket                  = aws_s3_bucket.firmware.id
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = false
+  restrict_public_buckets = false
+}
+
+data "aws_iam_policy_document" "firmware" {
+  statement {
+    sid       = "AnonymousDownload"
+    actions   = ["s3:GetObject"]
+    resources = ["${aws_s3_bucket.firmware.arn}/releases/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+
+  statement {
+    sid       = "CiUpload"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.firmware.arn}/releases/*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::111122223333:role/firmware-ci"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "firmware" {
+  bucket = aws_s3_bucket.firmware.id
+  policy = data.aws_iam_policy_document.firmware.json
+}

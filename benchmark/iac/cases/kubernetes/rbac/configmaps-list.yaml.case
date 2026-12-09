@@ -1,0 +1,13 @@
+# Role listing and watching configmaps for a config reloader
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: config-reloader
+  namespace: reloader
+  labels:
+    app.kubernetes.io/name: config-reloader
+    app.kubernetes.io/managed-by: platform
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list", "watch"]

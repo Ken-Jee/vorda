@@ -1,0 +1,1 @@
+Region-level EBS default encryption settings alongside a standalone volume and an instance whose block devices set no encryption argument.

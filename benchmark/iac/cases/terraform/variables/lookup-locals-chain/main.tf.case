@@ -1,0 +1,56 @@
+provider "aws" {
+  region = "ca-central-1"
+}
+
+variable "tier" {
+  type    = string
+  default = "standard"
+}
+
+variable "trail_kms_key" {
+  type    = string
+  default = ""
+}
+
+locals {
+  imds_mode = {
+    hardened = "required"
+    standard = "optional"
+  }
+
+  tokens       = lookup(local.imds_mode, var.tier, "required")
+  rotate_keys  = coalesce(var.tier == "hardened", false)
+  trail_key_id = var.trail_kms_key == "" ? null : var.trail_kms_key
+}
+
+resource "aws_instance" "app" {
+  ami           = "ami-0abcdef1234567890"
+  instance_type = "t3.small"
+
+  metadata_options {
+    http_endpoint = "enabled"
+    http_tokens   = local.tokens
+  }
+
+  root_block_device {
+    encrypted   = true
+    volume_size = 30
+  }
+
+  tags = {
+    Name = "app-${var.tier}"
+  }
+}
+
+resource "aws_kms_key" "app" {
+  description         = "app data"
+  enable_key_rotation = local.rotate_keys
+}
+
+resource "aws_cloudtrail" "app" {
+  name                       = "app-trail"
+  s3_bucket_name             = "example-trail-logs-111122223333"
+  is_multi_region_trail      = true
+  enable_log_file_validation = true
+  kms_key_id                 = local.trail_key_id
+}

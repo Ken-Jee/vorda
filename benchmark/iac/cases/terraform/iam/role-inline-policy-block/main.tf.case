@@ -1,0 +1,80 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_iam_role" "migration" {
+  name = "db-migration-runner"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "codebuild.amazonaws.com" }
+    }]
+  })
+
+  # Scoped later, see ticket OPS-412
+  inline_policy {
+    name = "migration-everything"
+    policy = jsonencode({
+      Version = "2012-10-17"
+      Statement = [{
+        Effect   = "Allow"
+        Action   = ["*"]
+        Resource = ["*"]
+      }]
+    })
+  }
+
+  tags = {
+    owner = "data-platform"
+  }
+}
+
+resource "aws_iam_role" "keys_rotation" {
+  name = "access-key-rotation"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  inline_policy {
+    name = "rotate-keys"
+    policy = jsonencode({
+      Version = "2012-10-17"
+      Statement = [{
+        Effect   = "Allow"
+        Action   = ["iam:CreateAccessKey", "iam:DeleteAccessKey", "iam:ListAccessKeys"]
+        Resource = "*"
+      }]
+    })
+  }
+}
+
+resource "aws_iam_role" "reader" {
+  name = "metrics-reader"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+
+  inline_policy {
+    name = "read-metrics"
+    policy = jsonencode({
+      Version = "2012-10-17"
+      Statement = [{
+        Effect   = "Allow"
+        Action   = ["cloudwatch:GetMetricData", "cloudwatch:ListMetrics"]
+        Resource = "*"
+      }]
+    })
+  }
+}

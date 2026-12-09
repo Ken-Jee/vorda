@@ -1,0 +1,37 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+resource "aws_cloudtrail" "management" {
+  name                          = "management-events"
+  s3_bucket_name                = "acme-use2-trails"
+  include_global_service_events = true
+  is_multi_region_trail         = true
+  enable_log_file_validation    = true
+  kms_key_id                    = "arn:aws:kms:us-east-2:111122223333:key/9a9a9a9a-8b8b-7c7c-6d6d-5e5e5e5e5e5e"
+  tags = {
+    owner = "security"
+  }
+}
+
+# Added by the app team for Lambda invoke auditing
+resource "aws_cloudtrail" "lambda_data" {
+  name                  = "lambda-invokes"
+  s3_bucket_name        = "acme-use2-trails"
+  s3_key_prefix         = "lambda"
+  is_multi_region_trail = true
+
+  event_selector {
+    read_write_type           = "All"
+    include_management_events = false
+
+    data_resource {
+      type   = "AWS::Lambda::Function"
+      values = ["arn:aws:lambda"]
+    }
+  }
+
+  tags = {
+    owner = "app-team"
+  }
+}

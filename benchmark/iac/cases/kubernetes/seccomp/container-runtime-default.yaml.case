@@ -1,0 +1,28 @@
+# No pod-level seccomp profile; the single container sets RuntimeDefault itself
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ledger
+  labels:
+    app: ledger
+spec:
+  serviceName: ledger
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ledger
+  template:
+    metadata:
+      labels:
+        app: ledger
+    spec:
+      containers:
+        - name: ledger
+          image: registry.example.com/finance/ledger:1.8.0
+          securityContext:
+            seccompProfile:
+              type: RuntimeDefault
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi

@@ -1,0 +1,38 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+variable "environment" {
+  type    = string
+  default = "prod"
+}
+
+variable "encrypt_volumes" {
+  type    = bool
+  default = true
+}
+
+locals {
+  is_prod = var.environment == "prod"
+}
+
+resource "aws_rds_cluster" "app" {
+  cluster_identifier          = "app-${var.environment}"
+  engine                      = "aurora-postgresql"
+  engine_version              = "15.4"
+  master_username             = "app"
+  manage_master_user_password = true
+  storage_encrypted           = local.is_prod
+  skip_final_snapshot         = !local.is_prod
+}
+
+resource "aws_efs_file_system" "shared" {
+  creation_token = "shared-${var.environment}"
+  encrypted      = local.is_prod ? true : false
+}
+
+resource "aws_ebs_volume" "data" {
+  availability_zone = "us-east-2a"
+  size              = 100
+  encrypted         = var.encrypt_volumes
+}

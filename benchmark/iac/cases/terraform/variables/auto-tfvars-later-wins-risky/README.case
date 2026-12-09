@@ -1,0 +1,1 @@
+A batch-worker launch template whose IMDS token mode is set by a default and two *.auto.tfvars files.

@@ -1,0 +1,34 @@
+provider "aws" {
+  region = "us-west-2"
+
+  default_tags {
+    tags = {
+      ManagedBy = "terraform"
+      Stack     = "inventory-api"
+    }
+  }
+}
+
+resource "aws_lambda_function" "inventory" {
+  function_name = "inventory-api"
+  role          = "arn:aws:iam::111122223333:role/inventory-api"
+  runtime       = "go1.x"
+  handler       = "bootstrap"
+  filename      = "dist/inventory.zip"
+  memory_size   = 256
+}
+
+resource "aws_lambda_function_url" "inventory" {
+  function_name      = aws_lambda_function.inventory.function_name
+  qualifier          = "live"
+  authorization_type = "NONE"
+}
+
+# Invoke rights only for accounts in our organization.
+resource "aws_lambda_permission" "org_invoke" {
+  statement_id     = "AllowOrgInvoke"
+  action           = "lambda:InvokeFunction"
+  function_name    = aws_lambda_function.inventory.function_name
+  principal        = "*"
+  principal_org_id = "o-a1b2c3d4e5"
+}

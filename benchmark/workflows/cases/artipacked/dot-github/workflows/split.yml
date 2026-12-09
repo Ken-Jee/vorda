@@ -1,0 +1,33 @@
+name: split jobs
+on: push
+permissions:
+  contents: read
+jobs:
+  checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make
+  upload:
+    needs: checkout
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir out && echo ok > out/result
+      - uses: actions/upload-artifact@v4.3.6
+        with:
+          name: result
+          path: .
+  second-checkout-off:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: octo-org/tools
+          path: tools
+      - uses: actions/upload-artifact@v4.3.6
+        with:
+          name: tools
+          path: tools/

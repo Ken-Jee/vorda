@@ -40,6 +40,19 @@ fn usage_errors_are_distinct_from_scan_unknown() {
         vec!["update", "--typo"],
         vec!["update", "--version"],
         vec!["update", "--version", "../x"],
+        vec!["secrets", "--typo"],
+        vec!["workflows", "--typo"],
+        vec!["workflows", "--baseline"],
+        vec![
+            "workflows",
+            "--baseline",
+            "a.json",
+            "--write-baseline",
+            "b.json",
+        ],
+        vec!["iac", "--typo"],
+        vec!["iac", "--baseline"],
+        vec!["iac", "--json", "--sarif"],
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_vorda"))
             .arg("--state")

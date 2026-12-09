@@ -1,0 +1,38 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+data "aws_secretsmanager_secret_version" "docdb" {
+  secret_id = "prod/profiles/docdb-master"
+}
+
+resource "aws_docdb_subnet_group" "profiles" {
+  name       = "profiles"
+  subnet_ids = ["subnet-0a9b8c7d6e5f4a3b2", "subnet-0b9c8d7e6f5a4b3c2"]
+}
+
+resource "aws_docdb_cluster" "profiles" {
+  cluster_identifier      = "profiles"
+  engine                  = "docdb"
+  master_username         = "profiles_admin"
+  master_password         = jsondecode(data.aws_secretsmanager_secret_version.docdb.secret_string)["password"]
+  db_subnet_group_name    = aws_docdb_subnet_group.profiles.name
+  storage_encrypted       = true
+  backup_retention_period = 7
+  skip_final_snapshot     = false
+}
+
+resource "aws_docdb_cluster_instance" "profiles" {
+  count              = 2
+  identifier         = "profiles-${count.index}"
+  cluster_identifier = aws_docdb_cluster.profiles.id
+  instance_class     = "db.r6g.large"
+}
+
+# Throwaway cluster for the schema migration spike.
+resource "aws_docdb_cluster" "spike" {
+  cluster_identifier  = "profiles-spike"
+  master_username     = "spike"
+  master_password     = "Sup3rS3cret-example"
+  skip_final_snapshot = true
+}

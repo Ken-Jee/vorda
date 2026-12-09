@@ -1,0 +1,10 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+module "docs_site" {
+  source = "./modules/site"
+
+  site_name  = "docs"
+  bucket_acl = "public-read"
+}

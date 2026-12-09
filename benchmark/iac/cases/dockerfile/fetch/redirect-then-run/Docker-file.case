@@ -1,0 +1,3 @@
+FROM debian:12.8
+RUN curl -fsSL https://example.com/install.sh > /tmp/i.sh && sh /tmp/i.sh
+USER nobody

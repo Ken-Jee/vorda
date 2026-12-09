@@ -1,0 +1,19 @@
+name: legacy-path
+description: adds a tool to PATH the old way
+runs:
+  using: composite
+  steps:
+    - name: run step
+      shell: bash
+      run: echo "::add-path::${{ github.action_path }}/bin"
+      env:
+        ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    - name: action step
+      uses: example/old-setup@0123456789abcdef0123456789abcdef01234567 # v1.0.0
+      env:
+        ACTIONS_ALLOW_UNSECURE_COMMANDS: true
+    - name: off
+      shell: bash
+      run: echo off
+      env:
+        ACTIONS_ALLOW_UNSECURE_COMMANDS: False

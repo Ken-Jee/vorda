@@ -1,0 +1,5 @@
+FROM rockylinux:9.3
+RUN sed -i 's/gpgcheck=0/gpgcheck=1/' /etc/yum.repos.d/example.repo
+RUN dnf install -y curl && curl -fsSL --cacert /etc/pki/ca.pem https://example.com/x -o /tmp/x
+ENV NODE_TLS_REJECT_UNAUTHORIZED=1
+USER nobody

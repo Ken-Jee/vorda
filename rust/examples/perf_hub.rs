@@ -1,5 +1,5 @@
 //! Builds and measures a hub of 10 devices and tens of thousands of stored observations.
-//! Synthetic data only; see `docs/performance.md` for what the numbers do and do not show.
+//! Synthetic data only: the numbers show this build on this host, not fleet capacity.
 //!
 //! * `perf_hub admit DB WORKDIR [TARGET_ROWS [MAX_DB_MIB [change-log] [lockfile]]]` enrolls 10
 //!   devices and delivers, through the real trusted-local admission path, authority by authority

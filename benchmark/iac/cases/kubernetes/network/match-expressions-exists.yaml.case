@@ -1,0 +1,57 @@
+# NetworkPolicy using a matchExpressions Exists selector on owner, with one Deployment that has an owner label and one that does not
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: has-owner
+  namespace: np-match-expr-exists
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: owner, operator: Exists}
+  policyTypes: ["Ingress"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: batch
+  namespace: np-match-expr-exists
+spec:
+  selector:
+    matchLabels: {app: batch, owner: data-team}
+  template:
+    metadata:
+      labels: {app: batch, owner: data-team}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: batch
+          image: registry.example.com/apps/batch@sha256:3f6c1e0b9a7d4c2e8f5b1a0d9c7e6f4b3a2918d7c6b5a4f3e2d1c0b9a8f7e6d5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: {limits: {cpu: 250m, memory: 128Mi}, requests: {cpu: 50m, memory: 64Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: scratch
+  namespace: np-match-expr-exists
+spec:
+  selector:
+    matchLabels: {app: scratch}
+  template:
+    metadata:
+      labels: {app: scratch}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: scratch
+          image: registry.example.com/apps/scratch@sha256:3f6c1e0b9a7d4c2e8f5b1a0d9c7e6f4b3a2918d7c6b5a4f3e2d1c0b9a8f7e6d5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: {limits: {cpu: 250m, memory: 128Mi}, requests: {cpu: 50m, memory: 64Mi}}

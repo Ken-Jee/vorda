@@ -125,7 +125,11 @@ fn generated_folders_without_a_lockfile_are_skipped_and_named() {
         "target/CACHEDIR.TAG",
         "Signature: 8a477f597d28d172789f06886806bc55\n",
     );
-    write(root, "target/debug/out/pom.xml", "<project/>");
+    write(
+        root,
+        "target/debug/out/build.gradle",
+        "plugins { id 'java' }",
+    );
     let (exit, result, _) = inventory(root);
     assert_complete(exit, &result);
     let skipped: Vec<_> = result["input_evidence"]["observations"]
@@ -284,15 +288,9 @@ fn nested_members_an_ancestor_lock_lists_stay_complete() {
         ),
         (
             "uv.lock",
-            "version = 1\n\n[[package]]\nname = \"py\"\nversion = \"0.1.0\"\nsource = { editable = \"services/py\" }\n\n[[package]]\nname = \"requests\"\nversion = \"2.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n".into(),
+            "version = 1\n\n[manifest]\nmembers = [\"py\"]\n\n[[package]]\nname = \"py\"\nversion = \"0.1.0\"\nsource = { editable = \"services/py\" }\n\n[[package]]\nname = \"requests\"\nversion = \"2.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n".into(),
             "services/py/pyproject.toml",
             "[project]\nname = \"py\"\nversion = \"0.1.0\"\ndependencies = [\"requests\"]\n",
-        ),
-        (
-            "poetry.lock",
-            "[[package]]\nname = \"member\"\nversion = \"0.1.0\"\n\n[package.source]\ntype = \"directory\"\nurl = \"packages/member\"\n\n[[package]]\nname = \"example\"\nversion = \"1.2.3\"\n\n[metadata]\nlock-version = \"2.1\"\n".into(),
-            "packages/member/setup.cfg",
-            "[options]\ninstall_requires = example==1.2.3\n",
         ),
         (
             "Cargo.lock",
@@ -302,13 +300,13 @@ fn nested_members_an_ancestor_lock_lists_stay_complete() {
         ),
         (
             "Cargo.lock",
-            "version = 3\n\n[[package]]\nname = \"member\"\nversion = \"0.1.0\"".into(),
+            "version = 3\n\n[[package]]\nname = \"member\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"itoa\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n".into(),
             "crates/member/Cargo.toml",
             "[package]\nname = \"member\"\nversion = \"0.1.0\"\n",
         ),
         (
             "uv.lock",
-            "version = 1\n\n[[package]]\nname = \"x\"\nversion = \"0.1.0\"\nsource = { directory = \"libs/x\" }\n".into(),
+            "version = 1\n\n[manifest]\nmembers = [\"x\"]\n\n[[package]]\nname = \"x\"\nversion = \"0.1.0\"\nsource = { editable = \"libs/x\" }\n\n[[package]]\nname = \"requests\"\nversion = \"2.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n".into(),
             "libs/x/pyproject.toml",
             "[project]\nname = \"x\"\nversion = \"0.1.0\"\ndependencies = [\"requests\"]\n",
         ),
@@ -316,9 +314,24 @@ fn nested_members_an_ancestor_lock_lists_stay_complete() {
         let root = tempfile::tempdir().unwrap();
         write(root.path(), lock, &lock_text);
         write(root.path(), manifest, manifest_text);
+        // Cargo proves a path crate first-party only through the root's workspace members.
+        if lock == "Cargo.lock" {
+            write(root.path(), "Cargo.toml", "[workspace]\nmembers = [\"crates/*\"]\n");
+        }
         let (exit, result, _) = inventory(root.path());
         assert_complete(exit, &result);
     }
+    // Poetry has no workspaces: a path package is never proven first-party, so the lock that
+    // lists it stays unknown even though it covers the folder.
+    let root = tempfile::tempdir().unwrap();
+    write(root.path(), "poetry.lock", "[[package]]\nname = \"member\"\nversion = \"0.1.0\"\n\n[package.source]\ntype = \"directory\"\nurl = \"packages/member\"\n\n[[package]]\nname = \"example\"\nversion = \"1.2.3\"\n\n[metadata]\nlock-version = \"2.1\"\n");
+    write(
+        root.path(),
+        "packages/member/setup.cfg",
+        "[options]\ninstall_requires = example==1.2.3\n",
+    );
+    let (exit, result, _) = inventory(root.path());
+    assert_unknown(exit, &result, &["directory:packages/member"]);
 }
 
 #[test]

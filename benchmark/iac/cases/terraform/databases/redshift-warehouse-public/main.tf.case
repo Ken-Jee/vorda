@@ -1,0 +1,29 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_redshift_subnet_group" "dw" {
+  name       = "marketing-dw"
+  subnet_ids = ["subnet-0f0f0f0f0f0f0f0f0", "subnet-0e0e0e0e0e0e0e0e0"]
+}
+
+# Marketing warehouse: the agency's BI tool connects from its own office.
+resource "aws_redshift_cluster" "marketing" {
+  cluster_identifier        = "marketing-dw"
+  database_name             = "marketing"
+  master_username           = "dwadmin"
+  manage_master_password    = true
+  node_type                 = "ra3.xlplus"
+  cluster_type              = "multi-node"
+  number_of_nodes           = 2
+  cluster_subnet_group_name = aws_redshift_subnet_group.dw.name
+
+  publicly_accessible = true
+  encrypted           = false
+
+  skip_final_snapshot = true
+
+  tags = {
+    Team = "marketing"
+  }
+}

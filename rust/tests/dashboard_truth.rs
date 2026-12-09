@@ -98,8 +98,8 @@ fn dashboard_reports_nonurgent_open_findings_instead_of_all_clear() {
     let snapshot = snapshot(&dev_findings(), "ok");
     let page = views::overview_screen(&snapshot);
     assert!(!page.contains("Nothing needs attention"), "{page}");
-    assert!(page.contains("3 items need attention"), "{page}");
-    assert!(page.contains("3 are likely dev only"), "{page}");
+    assert!(page.contains("3 findings need attention"), "{page}");
+    assert!(page.contains("All 3 are likely dev only"), "{page}");
     assert!(page.contains("href=\"/findings\""), "{page}");
 }
 
@@ -122,7 +122,7 @@ fn nonurgent_open_counts_remain_visible_when_scan_is_unknown() {
     let snapshot = snapshot(&dev_findings(), "unknown");
     let page = views::overview_screen(&snapshot);
     assert!(!page.contains("Nothing needs attention"), "{page}");
-    assert!(page.contains("3 items need attention"), "{page}");
+    assert!(page.contains("3 findings need attention"), "{page}");
     assert!(page.contains("Scan failed"), "{page}");
     assert!(
         page.contains("A clean result cannot be confirmed"),
@@ -141,7 +141,7 @@ fn low_severity_runtime_findings_are_open_without_dev_folder_claims() {
     let page = views::overview_screen(&snapshot);
     assert!(!page.contains("likely dev only"), "{page}");
     assert!(!page.contains("Nothing needs attention"), "{page}");
-    assert!(page.contains("3 items need attention"), "{page}");
+    assert!(page.contains("3 findings need attention"), "{page}");
     assert_eq!(snapshot["hosts"][0]["health"], "warning");
 }
 
@@ -215,7 +215,7 @@ fn offline_feed_errors_are_unknown_instead_of_open_findings() {
     );
     assert!(home.contains("Scan coverage is incomplete"), "{home}");
     assert!(home.contains("Coverage is partial on"), "{home}");
-    assert!(!home.contains("items need attention"), "{home}");
+    assert!(!home.contains("findings need attention"), "{home}");
     assert!(!home.contains("Nothing needs attention"), "{home}");
 }
 
@@ -228,7 +228,7 @@ fn saved_findings_and_offline_errors_have_the_same_open_count_on_both_pages() {
         findings.contains("All findings<span class=\"n\">4</span>"),
         "{findings}"
     );
-    assert!(home.contains("4 items need attention"), "{home}");
+    assert!(home.contains("4 findings need attention"), "{home}");
     assert!(home.contains("Coverage is partial on"), "{home}");
     assert!(!home.contains("6 items"), "{home}");
     assert!(!home.contains("Nothing needs attention"), "{home}");

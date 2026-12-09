@@ -1,0 +1,1 @@
+error: unrecognized db action "statue"; use update or status (see vorda db --help)

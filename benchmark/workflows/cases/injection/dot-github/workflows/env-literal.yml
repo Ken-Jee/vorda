@@ -1,0 +1,9 @@
+on: pull_request
+env:
+  GREETING: hello
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ env.GREETING }}"

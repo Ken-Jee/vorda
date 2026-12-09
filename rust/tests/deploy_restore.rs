@@ -1,7 +1,9 @@
 //! Deployment contract exercised at the shell boundary without building a product.
+mod program;
 #[cfg(unix)]
 mod unix {
-    use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+    use crate::program;
+    use std::{fs, path::Path, process::Command};
     fn run(mode: &str, previous: bool) -> (i32, Option<Vec<u8>>, String) {
         let tmp = tempfile::tempdir().unwrap();
         let deploy = tmp.path().join("installed prefix");
@@ -12,7 +14,9 @@ mod unix {
         let binary = tmp.path().join("new binary");
         fs::write(&binary, b"accepted-new").unwrap();
         let smoke = tmp.path().join("smoke");
-        fs::write(&smoke, r#"#!/bin/sh
+        program::write(
+            &smoke,
+            r#"#!/bin/sh
 binary=$2
 value=$(cat "$binary")
 if [ "$value" = accepted-old ]; then
@@ -23,8 +27,8 @@ if [ "$value" = accepted-old ]; then
 fi
 if [ "$DEPLOY_TEST_MODE" = candidate-fails ] && [ "${binary##*/}" = candidate ]; then exit 8; fi
 if [ "$DEPLOY_TEST_MODE" = installed-fails ] && [ "${binary##*/}" = current ] && [ "$value" = accepted-new ]; then exit 9; fi
-"#).unwrap();
-        fs::set_permissions(&smoke, fs::Permissions::from_mode(0o755)).unwrap();
+"#,
+        );
         let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("ci/deploy.sh");
         let output = Command::new("bash")
             .args([

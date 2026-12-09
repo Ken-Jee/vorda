@@ -1,0 +1,3 @@
+Vorda scan: unknown, 1 package found, none checked
+Not a clean result (exit 2): --offline lists packages without looking up advisories. Drop --offline to check them against the local database.
+Full result as JSON: vorda scan 'web app' --json

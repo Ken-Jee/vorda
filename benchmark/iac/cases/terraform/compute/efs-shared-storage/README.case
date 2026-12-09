@@ -1,0 +1,1 @@
+Two EFS file systems, one for a WordPress site with a mount target and one CI cache with an access point.

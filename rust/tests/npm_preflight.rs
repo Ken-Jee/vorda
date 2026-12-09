@@ -1,4 +1,5 @@
 #![cfg(unix)]
+mod program;
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
 use vorda::{
@@ -47,12 +48,10 @@ fn unsupported_resolution_is_refused_before_any_runtime_execution() {
     let address = listener.local_addr().unwrap();
     let url = format!("http://{address}/nonregistry.tgz");
     // Even npm --version must wait until the input is safe to interpret.
-    fs::write(&npm, format!("#!/bin/bash\n: > '{}'\nexec 3<>/dev/tcp/127.0.0.1/{}\nprintf 'GET /nonregistry.tgz HTTP/1.0\\r\\n\\r\\n' >&3\nexec 3>&-\nexit 93\n", marker.display(), address.port())).unwrap();
+    program::write_with_mode(&npm, format!("#!/bin/bash\n: > '{}'\nexec 3<>/dev/tcp/127.0.0.1/{}\nprintf 'GET /nonregistry.tgz HTTP/1.0\\r\\n\\r\\n' >&3\nexec 3>&-\nexit 93\n", marker.display(), address.port()), 0o700);
     use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&npm, fs::Permissions::from_mode(0o700)).unwrap();
     let node = t.path().join("node-probe");
-    fs::copy("/bin/bash", &node).unwrap();
-    fs::set_permissions(&node, fs::Permissions::from_mode(0o700)).unwrap();
+    program::copy_with_mode("/bin/bash".as_ref(), &node, 0o700);
     let runtime = json!({"node":node,"npm":npm});
     let policy = Policy::new(json!({"allow":["patch"]})).unwrap();
     let mut cases = Vec::new();

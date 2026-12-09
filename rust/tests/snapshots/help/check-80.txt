@@ -1,0 +1,64 @@
+Usage: vorda check [PATH ...] [options]
+
+Check for known vulnerabilities. With no PATH, checks this machine: OS packages,
+tools, browsers, installed apps (Windows only) and project lockfiles under your
+home folder (skipping caches, toolchains, downloads, app data and trash). With
+PATHs, checks only those folders or lockfiles. Prints a short summary; --json
+prints the full result with the same exit code.
+
+What to check:
+  PATH ...                 Folders or lockfiles to check (same as --root PATH)
+  --root DIR               A folder to check (repeatable)
+  --os-packages            Installed OS packages (experimental on Ubuntu)
+  --tools                  Tools found on PATH
+  --browsers               Browser builds in Puppeteer and Playwright caches
+  --installed-apps         Registered apps (Windows only)
+  --installed-root PATH    An app metadata file or .app bundle (repeatable)
+  --oci ARCHIVE            A local OCI image archive, read without running it
+  --inventory-file FILE    A saved read-only JSON package inventory
+  --exclude PATH           Leave a folder or file out on purpose (repeatable);
+                           excluded paths are listed and not checked, and the
+                           scan is saved apart from full scans
+
+Advisories (default: --offline-db, or the mode saved by vorda setup):
+  --offline-db             Local advisory database; nothing leaves this machine
+  --online                 Ask OSV.dev this once (sends package names, versions)
+  --offline                No lookups: list packages; always unknown (exit 2)
+
+Output and alerts:
+  --format FORMAT          Print text (default) or json (the full result)
+  --json                   Same as --format json
+  --scheduled              Unattended: a tool missing from PATH stays unknown
+  --webhook URL            Send an alert to your own endpoint
+  --ntfy URL               Send an alert to your own ntfy topic
+  --desktop                Show a desktop notification
+
+Scheduled runs (check only):
+  --new-advisories         Update the database with OSV's latest changes, then
+                           check only the packages they name against the
+                           inventory the last full check saved
+  --from DIR               Read --new-advisories changes from a mirror folder
+
+Examples:
+  vorda check                   Check this machine
+  vorda check .                 Check the project in this folder
+  vorda check . --online        Check it with OSV.dev, not the local database
+  vorda check --oci image.tar   Check a saved container image
+  vorda check . --json          The full result, for scripts and agents
+  vorda check --new-advisories
+                                Check the last inventory against OSV's newest
+                                changes
+
+Mode precedence: flags, then VORDA_ADVISORIES, then config.json, then
+--offline-db. With no local database yet, a terminal offers to download it or
+scan online once; other runs exit 2 and never fall back to the network.
+
+--os-packages on Ubuntu (host or --oci image) is experimental: OSV-decided
+findings miss Canonical's not-affected or won't-fix status, causing false
+alarms; kernel-header packages (linux-libc-dev) add many findings; a scan can
+end unknown when a Canonical record has no entry for this release.
+
+Exit codes: 0 no known findings, 3 vulnerable, 2 not a clean result (unknown or
+incomplete), 64 usage error.
+Details:
+  https://github.com/Ken-Jee/vorda/blob/main/docs/cli.md#vorda-scan-vorda-check

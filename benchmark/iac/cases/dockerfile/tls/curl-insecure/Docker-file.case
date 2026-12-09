@@ -1,0 +1,4 @@
+FROM alpine:3.21
+RUN apk add --no-cache curl && curl -fsSLk https://internal.example.com/ca.pem -o /usr/local/share/ca.pem
+RUN wget --no-check-certificate -O /tmp/x.tgz https://example.com/x.tgz
+USER nobody

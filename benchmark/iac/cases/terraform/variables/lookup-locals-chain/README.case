@@ -1,0 +1,1 @@
+An instance, KMS key and trail whose settings pass through lookup, coalesce and conditional locals driven by a tier variable.

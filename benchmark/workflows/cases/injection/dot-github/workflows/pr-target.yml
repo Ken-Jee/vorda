@@ -1,0 +1,10 @@
+on: pull_request_target
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "${{ github.event.pull_request.body }}" > body.txt
+          git log --oneline "${{ github.event.pull_request.head.ref }}" || true
+          echo "sha ${{ github.event.pull_request.head.sha }}"

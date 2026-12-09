@@ -1,0 +1,35 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_elasticache_subnet_group" "sessions" {
+  name       = "sessions"
+  subnet_ids = ["subnet-0aa0aa0aa0aa0aa0a", "subnet-0bb0bb0bb0bb0bb0b"]
+}
+
+# Session cache, created from the console defaults.
+resource "aws_elasticache_replication_group" "sessions" {
+  replication_group_id = "sessions"
+  description          = "Web session store"
+  engine               = "redis"
+  engine_version       = "7.1"
+  node_type            = "cache.t4g.medium"
+  num_cache_clusters   = 2
+  port                 = 6379
+  subnet_group_name    = aws_elasticache_subnet_group.sessions.name
+
+  automatic_failover_enabled = true
+  transit_encryption_enabled = false
+
+  tags = {
+    Service = "web"
+  }
+}
+
+resource "aws_elasticache_cluster" "page_cache" {
+  cluster_id      = "page-cache"
+  engine          = "memcached"
+  node_type       = "cache.t4g.small"
+  num_cache_nodes = 2
+  port            = 11211
+}

@@ -1,0 +1,1 @@
+An internet-facing application load balancer stack with a single port 80 listener forwarding to a target group.

@@ -1,0 +1,1 @@
+Two Lambda functions triggered by an S3 bucket notification and an SNS subscription.

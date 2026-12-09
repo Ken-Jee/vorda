@@ -1,0 +1,35 @@
+# CI build agent that mounts the node's Docker socket
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ci-agent
+  labels:
+    app: ci-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ci-agent
+  template:
+    metadata:
+      labels:
+        app: ci-agent
+    spec:
+      containers:
+        - name: agent
+          image: registry.example.com/ci/agent:4.2.0
+          env:
+            - name: DOCKER_HOST
+              value: unix:///var/run/docker.sock
+          volumeMounts:
+            - name: docker-sock
+              mountPath: /var/run/docker.sock
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+      volumes:
+        - name: docker-sock
+          hostPath:
+            path: /var/run/docker.sock
+            type: Socket

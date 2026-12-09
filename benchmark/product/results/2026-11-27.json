@@ -1,0 +1,922 @@
+{
+ "schema": "vorda-product-score/v1",
+ "versions": [
+  "vorda 0.2.1",
+  "trivy 0.76.2",
+  "gitleaks 8.30.1",
+  "zizmor 1.33.1",
+  "osv-scanner 2.7.1",
+  "checkov 3.4.11",
+  "semgrep-ce 1.187.0"
+ ],
+ "own_code": {
+  "benchmark_java": {
+   "semgrep": {
+    "categories": {
+     "cmdi": {
+      "tp": 117,
+      "fp": 109,
+      "tn": 16,
+      "fn": 9,
+      "tpr": 92.9,
+      "fpr": 87.2,
+      "score": 5.7
+     },
+     "crypto": {
+      "tp": 130,
+      "tn": 116,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "hash": {
+      "fn": 40,
+      "tn": 107,
+      "tp": 89,
+      "tpr": 69.0,
+      "fpr": 0.0,
+      "score": 69.0
+     },
+     "ldapi": {
+      "tp": 26,
+      "fp": 28,
+      "tn": 4,
+      "fn": 1,
+      "tpr": 96.3,
+      "fpr": 87.5,
+      "score": 8.8
+     },
+     "pathtraver": {
+      "tp": 120,
+      "fn": 13,
+      "fp": 106,
+      "tn": 29,
+      "tpr": 90.2,
+      "fpr": 78.5,
+      "score": 11.7
+     },
+     "securecookie": {
+      "tn": 31,
+      "tp": 36,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "sqli": {
+      "tp": 253,
+      "tn": 62,
+      "fn": 19,
+      "fp": 170,
+      "tpr": 93.0,
+      "fpr": 73.3,
+      "score": 19.7
+     },
+     "trustbound": {
+      "fn": 40,
+      "tp": 43,
+      "tn": 25,
+      "fp": 18,
+      "tpr": 51.8,
+      "fpr": 41.9,
+      "score": 9.9
+     },
+     "weakrand": {
+      "tn": 275,
+      "tp": 218,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "xpathi": {
+      "tn": 7,
+      "fp": 13,
+      "tp": 14,
+      "fn": 1,
+      "tpr": 93.3,
+      "fpr": 65.0,
+      "score": 28.3
+     },
+     "xss": {
+      "tp": 202,
+      "fn": 44,
+      "tn": 101,
+      "fp": 108,
+      "tpr": 82.1,
+      "fpr": 51.7,
+      "score": 30.4
+     }
+    },
+    "tpr": 88.1,
+    "fpr": 44.1,
+    "score": 44.0
+   },
+   "vorda": {
+    "offered": false,
+    "score": 0.0
+   }
+  },
+  "juice_shop": {
+   "total": 40,
+   "semgrep": {
+    "found": 6,
+    "findings": 71,
+    "found_challenges": [
+     "accessLogDisclosureChallenge",
+     "dbSchemaChallenge",
+     "directoryListingChallenge",
+     "loginAdminChallenge",
+     "loginBenderChallenge",
+     "loginJimChallenge",
+     "unionSqlInjectionChallenge"
+    ]
+   },
+   "vorda": {
+    "offered": false,
+    "found": 0
+   }
+  }
+ },
+ "secrets": {
+  "total": {
+   "plain": 10,
+   "encoded": 14
+  },
+  "vorda": {
+   "found": {},
+   "challenges": [],
+   "findings": 7,
+   "files_flagged": 4
+  },
+  "gitleaks": {
+   "found": {
+    "plain": 1,
+    "encoded": 2
+   },
+   "challenges": [
+    41,
+    59,
+    72
+   ],
+   "findings": 77,
+   "files_flagged": 58
+  },
+  "trivy": {
+   "found": {
+    "plain": 1
+   },
+   "challenges": [
+    75
+   ],
+   "findings": 12,
+   "files_flagged": 11
+  }
+ },
+ "workflows": {
+  "zizmor_expectations": 212,
+  "in_vorda_scope": 75,
+  "online_only": 12,
+  "vorda": {
+   "found_all": 63,
+   "found_in_scope": 63,
+   "by_audit": {
+    "bot-conditions": 12,
+    "dangerous-triggers": 1,
+    "cache-poisoning": 16,
+    "unpinned-uses": 14,
+    "template-injection": 6,
+    "unsound-condition": 9,
+    "unsound-contains": 4,
+    "unsound-ternary": 1
+   },
+   "extras_vs_zizmor_tests": 10,
+   "kics_found": 19,
+   "kics_total": 29
+  },
+  "checkov": {
+   "found_all": 1,
+   "found_in_scope": 0,
+   "by_audit": {
+    "insecure-commands": 1
+   },
+   "extras_vs_zizmor_tests": null,
+   "kics_found": 12,
+   "kics_total": 29
+  },
+  "zizmor": {
+   "found_all": 201,
+   "found_in_scope": 75,
+   "by_audit": {
+    "adhoc-packages": 22,
+    "archived-uses": 5,
+    "artipacked": 1,
+    "bot-conditions": 12,
+    "dangerous-triggers": 1,
+    "cache-poisoning": 17,
+    "unsafe-checkout": 4,
+    "dependabot-cooldown": 1,
+    "github-app": 6,
+    "github-env": 5,
+    "insecure-commands": 1,
+    "misfeature": 1,
+    "obfuscation": 21,
+    "overprovisioned-secrets": 2,
+    "unpinned-uses": 14,
+    "secrets-inherit": 1,
+    "self-repository": 3,
+    "template-injection": 10,
+    "typosquat-uses": 9,
+    "unpinned-images": 1,
+    "unpinned-tools": 8,
+    "unredacted-secrets": 2,
+    "unsound-condition": 9,
+    "unsound-contains": 4,
+    "unsound-ternary": 1,
+    "use-trusted-publishing": 40
+   },
+   "extras_vs_zizmor_tests": 1,
+   "kics_found": 28,
+   "kics_total": 29
+  }
+ },
+ "iac": {
+  "vorda": {
+   "dockerfile": {
+    "total": 88,
+    "found": 65,
+    "found_strict": 65,
+    "unscannable": 0,
+    "queries": 13,
+    "files_flagged": 45,
+    "queries_found": 10,
+    "high_total": 16,
+    "high_found": 16
+   },
+   "k8s": {
+    "total": 249,
+    "found": 124,
+    "found_strict": 124,
+    "unscannable": 0,
+    "queries": 83,
+    "files_flagged": 115,
+    "queries_found": 49,
+    "high_total": 89,
+    "high_found": 44
+   },
+   "terraform": {
+    "total": 1607,
+    "found": 0,
+    "found_strict": 0,
+    "unscannable": 0,
+    "queries": 522,
+    "files_flagged": 0,
+    "queries_found": 0,
+    "high_total": 523,
+    "high_found": 0
+   }
+  },
+  "trivy": {
+   "dockerfile": {
+    "total": 88,
+    "found": 76,
+    "found_strict": 76,
+    "unscannable": 0,
+    "queries": 13,
+    "files_flagged": 45,
+    "queries_found": 12,
+    "high_total": 16,
+    "high_found": 16
+   },
+   "k8s": {
+    "total": 249,
+    "found": 179,
+    "found_strict": 45,
+    "unscannable": 0,
+    "queries": 83,
+    "files_flagged": 113,
+    "queries_found": 63,
+    "high_total": 89,
+    "high_found": 61
+   },
+   "terraform": {
+    "total": 1607,
+    "found": 590,
+    "found_strict": 406,
+    "unscannable": 1,
+    "queries": 522,
+    "files_flagged": 438,
+    "queries_found": 247,
+    "high_total": 523,
+    "high_found": 187
+   }
+  },
+  "checkov": {
+   "dockerfile": {
+    "total": 88,
+    "found": 88,
+    "found_strict": 42,
+    "unscannable": 0,
+    "queries": 13,
+    "files_flagged": 45,
+    "queries_found": 13,
+    "high_total": 16,
+    "high_found": 16
+   },
+   "k8s": {
+    "total": 249,
+    "found": 217,
+    "found_strict": 0,
+    "unscannable": 0,
+    "queries": 83,
+    "files_flagged": 126,
+    "queries_found": 76,
+    "high_total": 89,
+    "high_found": 79
+   },
+   "terraform": {
+    "total": 1607,
+    "found": 1161,
+    "found_strict": 318,
+    "unscannable": 0,
+    "queries": 522,
+    "files_flagged": 773,
+    "queries_found": 386,
+    "high_total": 523,
+    "high_found": 387
+   }
+  }
+ },
+ "deps": {
+  "fetched_at": "2026-11-27T19:47:19Z",
+  "juice-shop": {
+   "labelled": 0,
+   "packages": 0,
+   "vorda": {
+    "found": 0,
+    "status": "unknown",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.456736744
+   },
+   "vorda-online": {
+    "found": 0,
+    "status": "unknown",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.229724393
+   },
+   "osv-scanner": {
+    "found": 0,
+    "status": "unknown",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.240437466
+   },
+   "trivy": {
+    "found": 0,
+    "status": "clean",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.322926302
+   }
+  },
+  "nodegoat": {
+   "labelled": 311,
+   "packages": 1091,
+   "vorda": {
+    "found": 311,
+    "status": "vulnerable",
+    "packages_seen": 1091,
+    "ecosystems": {
+     "npm": 1091
+    },
+    "seconds": 0.455282401
+   },
+   "vorda-online": {
+    "found": 311,
+    "status": "vulnerable",
+    "packages_seen": 1091,
+    "ecosystems": {
+     "npm": 1091
+    },
+    "seconds": 0.443565206
+   },
+   "osv-scanner": {
+    "found": 311,
+    "status": "vulnerable",
+    "packages_seen": 1091,
+    "ecosystems": {
+     "npm": 1091
+    },
+    "seconds": 3.125092511
+   },
+   "trivy": {
+    "found": 89,
+    "status": "vulnerable",
+    "packages_seen": 380,
+    "ecosystems": {
+     "npm": 380
+    },
+    "seconds": 0.202416598
+   }
+  },
+  "nodejs-goof": {
+   "labelled": 315,
+   "packages": 980,
+   "vorda": {
+    "found": 315,
+    "status": "vulnerable",
+    "packages_seen": 980,
+    "ecosystems": {
+     "npm": 980
+    },
+    "seconds": 0.424695811
+   },
+   "vorda-online": {
+    "found": 315,
+    "status": "vulnerable",
+    "packages_seen": 980,
+    "ecosystems": {
+     "npm": 980
+    },
+    "seconds": 0.435459066
+   },
+   "osv-scanner": {
+    "found": 315,
+    "status": "vulnerable",
+    "packages_seen": 980,
+    "ecosystems": {
+     "npm": 980
+    },
+    "seconds": 3.21473952
+   },
+   "trivy": {
+    "found": 235,
+    "status": "vulnerable",
+    "packages_seen": 565,
+    "ecosystems": {
+     "npm": 565
+    },
+    "seconds": 0.237286141
+   }
+  },
+  "pygoat": {
+   "labelled": 395,
+   "packages": 96,
+   "vorda": {
+    "found": 369,
+    "status": "vulnerable",
+    "packages_seen": 119,
+    "ecosystems": {
+     "PyPI": 119
+    },
+    "seconds": 0.713961869
+   },
+   "vorda-online": {
+    "found": 369,
+    "status": "vulnerable",
+    "packages_seen": 119,
+    "ecosystems": {
+     "PyPI": 119
+    },
+    "seconds": 0.6911475
+   },
+   "osv-scanner": {
+    "found": 395,
+    "status": "vulnerable",
+    "packages_seen": 330,
+    "ecosystems": {
+     "PyPI": 330
+    },
+    "seconds": 16.694405307
+   },
+   "trivy": {
+    "found": 360,
+    "status": "vulnerable",
+    "packages_seen": 119,
+    "ecosystems": {
+     "PyPI": 119
+    },
+    "seconds": 0.327270413
+   }
+  },
+  "railsgoat": {
+   "labelled": 114,
+   "packages": 167,
+   "vorda": {
+    "found": 0,
+    "status": "unknown",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 0.360719066
+   },
+   "vorda-online": {
+    "found": 114,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 0.417780943
+   },
+   "osv-scanner": {
+    "found": 114,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 1.211319101
+   },
+   "trivy": {
+    "found": 114,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 0.20777982
+   }
+  },
+  "webgoat": {
+   "labelled": 37,
+   "packages": 244,
+   "vorda": {
+    "found": 0,
+    "status": "unknown",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.425182814
+   },
+   "vorda-online": {
+    "found": 0,
+    "status": "unknown",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.339881095
+   },
+   "osv-scanner": {
+    "found": 37,
+    "status": "vulnerable",
+    "packages_seen": 267,
+    "ecosystems": {
+     "Maven": 267
+    },
+    "seconds": 40.456454981
+   },
+   "trivy": {
+    "found": 0,
+    "status": "error",
+    "packages_seen": 0,
+    "ecosystems": {},
+    "seconds": 0.302527489
+   }
+  }
+ },
+ "kics_skipped": [
+  "dockerfile/changing_default_shell_using_run_command",
+  "dockerfile/changing_default_shell_using_run_command",
+  "dockerfile/changing_default_shell_using_run_command",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/authorization_mode_node_not_set",
+  "k8s/authorization_mode_node_not_set",
+  "k8s/authorization_mode_rbac_not_set",
+  "k8s/authorization_mode_rbac_not_set",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/insecure_port_not_properly_set",
+  "k8s/insecure_port_not_properly_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_not_managing_ip_tables",
+  "k8s/kubelet_not_managing_ip_tables",
+  "k8s/kubelet_not_managing_ip_tables",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_streaming_connection_timeout_disabled",
+  "k8s/kubelet_streaming_connection_timeout_disabled",
+  "k8s/kubelet_streaming_connection_timeout_disabled",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/token_auth_file_is_set",
+  "k8s/token_auth_file_is_set",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/weak_tls_cipher_suites",
+  "k8s/weak_tls_cipher_suites",
+  "k8s/weak_tls_cipher_suites",
+  "k8s/weak_tls_cipher_suites",
+  "terraform/aws/alb_is_not_integrated_with_waf",
+  "terraform/aws/alb_is_not_integrated_with_waf",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/aurora_with_disabled_at_rest_encryption",
+  "terraform/aws/aurora_with_disabled_at_rest_encryption",
+  "terraform/aws/certificate_has_expired",
+  "terraform/aws/cloudtrail_log_files_s3_bucket_is_publicly_accessible",
+  "terraform/aws/cloudtrail_log_files_s3_bucket_is_publicly_accessible",
+  "terraform/aws/cloudtrail_log_files_s3_bucket_is_publicly_accessible",
+  "terraform/aws/default_vpc_exists",
+  "terraform/aws/default_vpc_exists",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/elasticache_replication_group_not_encrypted_at_transit",
+  "terraform/aws/elasticache_replication_group_not_encrypted_at_transit",
+  "terraform/aws/elasticsearch_logs_disabled",
+  "terraform/aws/elasticsearch_logs_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/global_accelerator_flow_logs_disabled",
+  "terraform/aws/global_accelerator_flow_logs_disabled",
+  "terraform/aws/global_accelerator_flow_logs_disabled",
+  "terraform/aws/iam_policies_attached_to_user",
+  "terraform/aws/iam_policies_attached_to_user",
+  "terraform/aws/iam_policies_attached_to_user",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/public_and_private_ec2_share_role",
+  "terraform/aws/public_and_private_ec2_share_role",
+  "terraform/aws/s3_bucket_acl_grants_write_acp_permission",
+  "terraform/aws/s3_bucket_acl_grants_write_acp_permission",
+  "terraform/aws/s3_bucket_allows_get_action_from_all_principals",
+  "terraform/aws/s3_bucket_allows_get_action_from_all_principals",
+  "terraform/aws/s3_bucket_allows_get_action_from_all_principals",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_public_acl_overridden_by_public_access_block",
+  "terraform/aws/s3_bucket_public_acl_overridden_by_public_access_block",
+  "terraform/aws/s3_bucket_public_acl_overridden_by_public_access_block",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_restriction_of_public_bucket",
+  "terraform/aws/s3_bucket_without_restriction_of_public_bucket",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sns_topic_publicity_has_allow_and_not_action_simultaneously",
+  "terraform/aws/sns_topic_publicity_has_allow_and_not_action_simultaneously",
+  "terraform/aws/sqs_policy_allows_all_actions",
+  "terraform/aws/sqs_policy_allows_all_actions",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/azure/default_azure_storage_account_network_access_is_too_permissive",
+  "terraform/azure/default_azure_storage_account_network_access_is_too_permissive",
+  "terraform/azure/mssql_server_database_with_alerts_disabled",
+  "terraform/azure/mssql_server_database_with_alerts_disabled",
+  "terraform/azure/mssql_server_database_with_alerts_disabled",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/disk_encryption_disabled",
+  "terraform/gcp/disk_encryption_disabled",
+  "terraform/gcp/disk_encryption_disabled",
+  "terraform/gcp/disk_encryption_disabled"
+ ]
+}

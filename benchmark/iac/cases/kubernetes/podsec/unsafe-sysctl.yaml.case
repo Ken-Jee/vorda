@@ -1,0 +1,16 @@
+# Pod setting kernel message-size and socket backlog sysctls
+apiVersion: v1
+kind: Pod
+metadata:
+  name: mq-tuned
+  namespace: messaging
+spec:
+  securityContext:
+    sysctls:
+      - name: kernel.msgmax
+        value: "65536"
+      - name: net.core.somaxconn
+        value: "1024"
+  containers:
+    - name: app
+      image: registry.example.com/tools/app:1.8.2

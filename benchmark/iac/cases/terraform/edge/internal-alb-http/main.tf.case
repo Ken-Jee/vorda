@@ -1,0 +1,47 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "private_subnets" {
+  type    = list(string)
+  default = ["subnet-0c1c2c3c4c5c6c7c8", "subnet-0d1d2d3d4d5d6d7d8"]
+}
+
+# Service-to-service traffic inside the VPC; TLS terminates in the mesh.
+resource "aws_lb" "internal" {
+  name               = "billing-internal"
+  internal           = true
+  load_balancer_type = "application"
+  subnets            = var.private_subnets
+}
+
+resource "aws_lb_target_group" "billing" {
+  name     = "billing"
+  port     = 8080
+  protocol = "HTTP"
+  vpc_id   = "vpc-0e0e0e0e0e0e0e0e0"
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.internal.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.billing.arn
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.internal.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-1-2021-06"
+  certificate_arn   = "arn:aws:acm:us-east-1:111122223333:certificate/99998888-7777-6666-5555-444433332222"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.billing.arn
+  }
+}

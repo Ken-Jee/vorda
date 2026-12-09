@@ -1,0 +1,1 @@
+A git server security group using the newer aws_vpc_security_group_ingress_rule resources with IPv4 and IPv6 sources.

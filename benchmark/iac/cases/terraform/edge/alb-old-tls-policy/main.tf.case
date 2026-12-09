@@ -1,0 +1,54 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+variable "subnets" {
+  type    = list(string)
+  default = ["subnet-0f0e0d0c0b0a09080", "subnet-0102030405060708a"]
+}
+
+resource "aws_lb" "portal" {
+  name     = "customer-portal"
+  subnets  = var.subnets
+  internal = false
+
+  tags = {
+    App = "portal"
+  }
+}
+
+resource "aws_lb_target_group" "portal" {
+  name     = "portal"
+  port     = 443
+  protocol = "HTTPS"
+  vpc_id   = "vpc-0aabbccddeeff0011"
+}
+
+# Some old kiosks only speak TLS 1.0, so we kept the 2016 policy.
+resource "aws_lb_listener" "https" {
+  load_balancer_arn = aws_lb.portal.arn
+  port              = "443"
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-2016-08"
+  certificate_arn   = "arn:aws:acm:us-west-2:111122223333:certificate/12345678-90ab-cdef-1234-567890abcdef"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.portal.arn
+  }
+}
+
+resource "aws_lb_listener" "http" {
+  load_balancer_arn = aws_lb.portal.arn
+  port              = "80"
+  protocol          = "HTTP"
+
+  default_action {
+    type = "redirect"
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_302"
+    }
+  }
+}

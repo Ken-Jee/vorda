@@ -1,0 +1,51 @@
+provider "aws" {
+  region = "ap-south-1"
+}
+
+variable "cache_rules" {
+  type = list(object({
+    port = number
+    cidr = string
+  }))
+  default = [
+    { port = 6379, cidr = "10.0.0.0/16" },
+  ]
+}
+
+# Supplied by the calling pipeline; no default.
+variable "search_rules" {
+  type = list(object({
+    port = number
+    cidr = string
+  }))
+}
+
+resource "aws_security_group" "cache" {
+  name   = "redis-cache"
+  vpc_id = "vpc-0aaaabbbbccccdddd"
+
+  dynamic "ingress" {
+    for_each = var.cache_rules
+    content {
+      from_port   = ingress.value.port
+      to_port     = ingress.value.port
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value.cidr]
+    }
+  }
+}
+
+resource "aws_security_group" "search" {
+  name   = "opensearch"
+  vpc_id = "vpc-0aaaabbbbccccdddd"
+
+  dynamic "ingress" {
+    for_each = var.search_rules
+    content {
+      from_port   = ingress.value.port
+      to_port     = ingress.value.port
+      protocol    = "tcp"
+      cidr_blocks = [ingress.value.cidr]
+    }
+  }
+}

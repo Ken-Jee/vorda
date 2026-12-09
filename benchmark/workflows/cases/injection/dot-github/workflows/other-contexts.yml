@@ -1,0 +1,15 @@
+on: pull_request
+permissions: {}
+jobs:
+  a:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - id: s
+        run: echo "x=1" >> "$GITHUB_OUTPUT"
+      - run: |
+          echo "${{ secrets.DEPLOY_TOKEN }}" | wc -c
+          echo "${{ vars.REGION }} ${{ matrix.os }} ${{ runner.os }}"
+          echo "${{ steps.s.outputs.x }} ${{ github.repository }}"

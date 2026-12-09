@@ -1,0 +1,31 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+variable "share_with" {
+  description = "Accounts the nightly cluster snapshot is shared with"
+  type        = list(string)
+  default     = ["all"]
+}
+
+resource "aws_db_cluster_snapshot" "nightly" {
+  db_cluster_identifier          = "billing-aurora"
+  db_cluster_snapshot_identifier = "billing-aurora-nightly"
+  shared_accounts                = var.share_with
+
+  tags = {
+    Schedule = "nightly"
+  }
+}
+
+resource "aws_db_cluster_snapshot" "audit" {
+  db_cluster_identifier          = "billing-aurora"
+  db_cluster_snapshot_identifier = "billing-aurora-audit-q4"
+  shared_accounts                = ["777788889999"]
+}
+
+resource "aws_db_snapshot_copy" "dr" {
+  source_db_snapshot_identifier = "arn:aws:rds:eu-west-1:111122223333:snapshot:billing-standalone"
+  target_db_snapshot_identifier = "billing-standalone-dr"
+  kms_key_id                    = "arn:aws:kms:eu-west-1:111122223333:key/5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
+}

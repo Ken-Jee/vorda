@@ -1,0 +1,27 @@
+# owner/repo commit (pinned 2026-11-27, before any tool ran), for fetch-real.py.
+# Chosen by a rule fixed before the first run: (1) the image repositories named in the plan
+# (official images, distro and vendor images); (2) ordinary application repositories with
+# their own Dockerfiles (large open-source apps, not image maintainers); (3) one repository with
+# Windows images, one that names its files Containerfile and one that uses RUN heredocs.
+# fetch-real.py takes up to 25 build files per repository, evenly spaced over the sorted paths
+# (for dotnet-docker, only its Windows image files).
+docker-library/python 3a144d79062aa1f59d2e4e99fc96aec3b5871e72
+docker-library/postgres 431640c75318610961eabb6417cd3ea8140c643f
+nodejs/docker-node 3250455e58a5941a0aa9ce54153564570625d5cd
+nginx/docker-nginx d6e8ee84e5fa87b7279a3a25b0b6de7d55c24f3e
+bitnami/containers 6a1ecf9482f89c44a06d54e0ce813437704ae45b
+jupyter/docker-stacks 899bb1616a1ab37c82d8a574f426bc6dcb0adb18
+linuxserver/docker-baseimage-alpine 9c57374c226ebb6cb2f88257a8fbb320327c9bdc
+grafana/grafana 6486611a084a79f39d4e933dd94b5af045842439
+hashicorp/vault b996f58fa69463d5582d6924b4c68cb7c88c78d5
+apache/airflow d944b20775cb3d5e1bee2354d9e44677b233f851
+home-assistant/core 581e2ff2e2eee60c7a95ff2d79cd1089f234fd32
+kubernetes/kubernetes ce9710e510979a14cdbe27f70fd695cf5a703db7
+mastodon/mastodon e63927367d716dc3b5db9beffb2fa1c91ff2e44a
+getsentry/sentry 76a71b50c43c86377d00fc8b40f42a366d7dd717
+n8n-io/n8n 94448a23b2df106b248cd20f757acf5697a35738
+open-webui/open-webui 926f826eaef6179c092a936eede6c7363e425975
+immich-app/immich a608f8fe2440dca3f1ada0d434e0554a3dc17719
+dotnet/dotnet-docker 5ed61a0dd1427bd0c260af493f45e6f0d074b402 (?i)nanoserver|windowsservercore
+containers/podman e1dd7371a5fcf847428a803d10bef45e97a5a0ef
+moby/buildkit ad25d4b2af8e4e3230ec3178ea0d121129e8650d

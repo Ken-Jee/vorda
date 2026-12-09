@@ -1,0 +1,11 @@
+name: setup
+description: composite action used by this repository's workflows
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+    - uses: actions/cache@0123456789abcdef0123456789abcdef01234567
+    - uses: third-party/installer@v2
+    - uses: ./.github/actions/inner
+    - run: echo done
+      shell: bash

@@ -1,0 +1,81 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_ecs_cluster" "main" {
+  name = "orders"
+
+  setting {
+    name  = "containerInsights"
+    value = "enabled"
+  }
+}
+
+resource "aws_cloudwatch_log_group" "orders" {
+  name              = "/ecs/orders"
+  retention_in_days = 30
+}
+
+resource "aws_ecs_task_definition" "orders_api" {
+  family                   = "orders-api"
+  requires_compatibilities = ["EC2"]
+  network_mode             = "bridge"
+  cpu                      = 512
+  memory                   = 1024
+
+  container_definitions = jsonencode([
+    {
+      name       = "orders-api"
+      image      = "111122223333.dkr.ecr.us-east-1.amazonaws.com/orders-api:1.14.2"
+      essential  = true
+      privileged = false
+      portMappings = [
+        { containerPort = 8080, hostPort = 0 }
+      ]
+      environment = [
+        { name = "LOG_LEVEL", value = "info" }
+      ]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.orders.name
+          awslogs-region        = "us-east-1"
+          awslogs-stream-prefix = "api"
+        }
+      }
+    }
+  ])
+}
+
+# Node-level packet capture agent, runs on every container instance.
+resource "aws_ecs_task_definition" "netmon" {
+  family       = "netmon-agent"
+  network_mode = "host"
+
+  container_definitions = jsonencode([
+    {
+      name       = "netmon"
+      image      = "public.ecr.aws/example/netmon:3.2"
+      essential  = true
+      privileged = true
+      memory     = 256
+      linuxParameters = {
+        capabilities = { add = ["NET_ADMIN", "NET_RAW"] }
+      }
+    }
+  ])
+}
+
+resource "aws_ecs_service" "orders_api" {
+  name            = "orders-api"
+  cluster         = aws_ecs_cluster.main.id
+  task_definition = aws_ecs_task_definition.orders_api.arn
+  desired_count   = 3
+}
+
+resource "aws_ecs_service" "netmon" {
+  name                = "netmon"
+  cluster             = aws_ecs_cluster.main.id
+  task_definition     = aws_ecs_task_definition.netmon.arn
+  scheduling_strategy = "DAEMON"
+}

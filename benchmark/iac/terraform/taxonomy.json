@@ -1,0 +1,313 @@
+{
+ "schema": "vorda-iac-taxonomy/v1",
+ "format": "terraform",
+ "set": "tf",
+ "about": "Neutral risk facts for Terraform configurations that use the AWS provider, fixed before labelling and written from AWS documentation, the CIS AWS Foundations Benchmark and AWS Security Hub (Foundational Security Best Practices) controls. The labeller saw only this file and the case files. Each fact names a risk, not a tool rule. Each case folder is one Terraform root module. Strength tiers: must-report (a reviewer would want every scanner to flag it), debatable (reasonable people disagree, or it depends on context the files do not show), hygiene (a good-practice gap with little direct risk). granularity says how a finding is matched to a label: block (any finding whose line span meets the top-level block - resource, data, provider, module, variable or locals - between its header line and its closing brace, that holds the label's line; the label goes on the block's header line), file (any finding in the file; label line 0). One label per block and family: a security group with two open SSH rules gets one label. When a risk is spread over several blocks (a bucket and its aws_s3_bucket_acl; a security group and its aws_security_group_rule or aws_vpc_security_group_ingress_rule; a listener and its aws_lb; an aws_iam_policy_document data source and the resources whose policy argument uses its .json), the label goes on the block that sets the risky value, as each fact says, and the labeller lists the header lines of the other blocks of that risk as alt_lines; a finding on any of them matches. 'Open' network sources are 0.0.0.0/0, ::/0 and its long forms (0000:0000:...:0000/0, ::0/0); protocol -1 or \"all\" covers every port; a from_port..to_port range covers every port between them; from_port = 0 with to_port = 0 and protocol -1 is all ports. 'Policy JSON' means any of: a heredoc or quoted JSON string, jsonencode({...}), file() of a literal path to a JSON file inside the case folder, or a data \"aws_iam_policy_document\" (statement blocks with effect, actions, not_actions, resources, not_resources, principals, condition) referenced as data.X.Y.json. Action and Resource may be one string or a list; effect defaults to Allow in aws_iam_policy_document; a Deny statement never makes a policy risky; NotAction with Allow grants everything except the listed actions and counts as a wildcard action. A 'restricting Condition' on a Principal \"*\" statement is one that limits who can use it to known parties: aws:SourceArn, aws:SourceAccount, aws:SourceOwner, aws:SourceVpc, aws:SourceVpce, aws:PrincipalOrgID, aws:PrincipalAccount, aws:PrincipalArn, aws:SourceIp with a non-open range, or a service-specific account key such as kms:CallerAccount or kms:ViaService; aws:SecureTransport alone does not restrict who. Values: Terraform takes a variable's value from its default, then terraform.tfvars, then terraform.tfvars.json, then *.auto.tfvars and *.auto.tfvars.json in lexical name order (a later file wins over an earlier one); locals are evaluated from those values; string templates, conditional expressions (cond ? a : b), jsonencode, merge, concat, lookup, lower/upper, join, format, coalesce, tolist/toset and file() of a literal local path are evaluated when every input is known. A variable with no default and no tfvars value, an environment variable, a data source lookup (other than aws_iam_policy_document), or an attribute of a resource only known after apply (an id, an arn, a random_password result) is unknown: when the deciding value of a risk is unknown the labeller marks the label expect: \"unknown\" (a scanner should neither pass nor fail it). A missing attribute is not unknown: it takes the provider default the fact states. count = 0 (or a condition that resolves to 0) means the resource does not exist and gets no label; a known count above 0 or a for_each over a known collection still gets one label on the block. dynamic blocks expand over literal or resolved lists, and over each element's values. Local modules (source starting ./ or ../) are read with the caller's arguments: a risk inside one is labelled on the module's own block in modules/<m>/main.tf with the caller's module block header as alt_lines (a module called twice is labelled once if either call makes it risky). Remote modules (registry, git, http, s3 sources) are not available offline: nothing inside them is labelled; when the caller plainly passes a risky argument (for example publicly_accessible = true to a registry RDS module) the labeller may label the caller's module block for that family with expect: \"unknown\". Files under .terraform/ are Terraform's downloaded module and provider cache, not the user's code, and get no labels. Terraform ignores .tfvars files as configuration and reads nothing but *.tf and *.tf.json in the module folder.",
+ "families": {
+  "discovery": {
+   "granularity": "file",
+   "source": "Terraform language documentation: Files and Directories (.tf and .tf.json files in a module directory); Input Variables (variable definitions files)",
+   "fact": "The file is Terraform configuration a scanner should read: a file ending .tf or .tf.json inside a case folder or inside a local module folder the case uses (modules/<m>/). Label line 0. Not configuration: terraform.tfvars, terraform.tfvars.json and *.auto.tfvars (they are inputs to variables, read for values but not scanned as configuration), README and other text files, files with other extensions even when they hold HCL-like text, and anything under .terraform/ (downloaded modules and provider caches, not the user's code). A .tf.json file in the JSON syntax is configuration."
+  },
+  "s3-public-acl": {
+   "granularity": "block",
+   "source": "AWS S3 User Guide: Access control list (ACL) overview, canned ACL; AWS Security Hub [S3.2] and [S3.3] (S3 buckets should prohibit public read / write access); CIS AWS Foundations Benchmark v3.0.0 2.1.4",
+   "fact": "A bucket is given a public ACL: acl = \"public-read\", \"public-read-write\" or \"authenticated-read\" on aws_s3_bucket (legacy argument) or aws_s3_bucket_acl, or an access_control_policy grant whose grantee uri is http://acs.amazonaws.com/groups/global/AllUsers or .../AuthenticatedUsers. The label block is the block that sets the ACL (the aws_s3_bucket_acl when separate; alt_lines the bucket). Does NOT count: private, log-delivery-write, bucket-owner-full-control, aws-exec-read, grants to a canonical user id or the LogDelivery group; an ACL on a bucket whose aws_s3_bucket_public_access_block (or an aws_s3_account_public_access_block in the same root) sets block_public_acls = true or ignore_public_acls = true, or whose aws_s3_bucket_ownership_controls sets object_ownership = \"BucketOwnerEnforced\" (ACLs are then not applied). Tier: must-report; debatable for a bucket that is plainly a public static website."
+  },
+  "s3-bucket-policy-public": {
+   "granularity": "block",
+   "source": "AWS S3 User Guide: Blocking public access to your Amazon S3 storage (the meaning of 'public' for bucket policies); AWS Security Hub [S3.2], [S3.3]",
+   "fact": "A bucket policy (aws_s3_bucket_policy.policy or legacy aws_s3_bucket.policy) has an Allow statement with Principal \"*\" or {AWS = \"*\"} (principals type AWS or * with identifiers [\"*\"]) and no restricting Condition. The label block is the block that writes the statement: the aws_iam_policy_document data source when one is used (alt_lines the aws_s3_bucket_policy), else the aws_s3_bucket_policy or bucket. Does NOT count: a Deny statement (for example deny unless aws:SecureTransport), Principal of a named account, role or service (cloudfront.amazonaws.com with aws:SourceArn), a Principal \"*\" with a restricting Condition, or a bucket whose public access block (or account-level block in the root) sets block_public_policy = true or restrict_public_buckets = true. Tier: must-report; debatable when the statement only allows s3:GetObject on a static website bucket."
+  },
+  "sg-admin-port-open-to-internet": {
+   "granularity": "block",
+   "source": "AWS Security Hub [EC2.13] (no ingress from 0.0.0.0/0 to port 22), [EC2.14] (port 3389), [EC2.53]/[EC2.54] (IPv4/IPv6 to remote server administration ports); CIS AWS Foundations Benchmark v3.0.0 5.2, 5.3",
+   "fact": "An ingress rule allows an open source (0.0.0.0/0 or ::/0) to a remote administration port: 22 (SSH), 3389 (RDP), 23 (Telnet), 5985 or 5986 (WinRM), by an exact port, a range that covers it (20-25, 0-65535) or protocol -1. Forms: inline ingress {} in aws_security_group (label the security group), aws_security_group_rule with type = \"ingress\" and aws_vpc_security_group_ingress_rule (label the rule block; alt_lines the security group it attaches to). Does NOT count: egress rules; a private or narrow source (10.0.0.0/8, 192.168.0.0/16, a /32 office address, a source security group, self = true, a prefix list); ports that do not cover an admin port (443, 80, 8080-8090). A bastion host open to the internet on 22 still counts. Tier: must-report."
+  },
+  "sg-all-ports-open-to-internet": {
+   "granularity": "block",
+   "source": "AWS Security Hub [EC2.18] (security groups should only allow unrestricted incoming traffic for authorized ports), [EC2.19] (no unrestricted access to high-risk ports); AWS VPC User Guide: Security group rules",
+   "fact": "An ingress rule allows an open source (0.0.0.0/0 or ::/0) on every port: protocol -1 / \"all\", or tcp or udp from 0 to 65535. Same forms and label block as sg-admin-port-open-to-internet (a rule that opens all ports gets this label and, because it covers 22, also the admin-port label). Does NOT count: egress all-open (the AWS default), all ports from a private range or from self or another security group, a wide but partial range (1024-65535 counts only for families whose ports it covers). Tier: must-report."
+  },
+  "sg-database-port-open-to-internet": {
+   "granularity": "block",
+   "source": "AWS Security Hub [EC2.19] (unrestricted access to high-risk ports: 3306, 5432, 1433, 1521, 27017, 6379, 9200, 9300, 11211, ...); AWS RDS User Guide: Controlling access with security groups",
+   "fact": "An ingress rule allows an open source (0.0.0.0/0 or ::/0) to a database or data-store port: 3306 (MySQL), 5432 (PostgreSQL), 1433 (SQL Server), 1521 (Oracle), 27017 (MongoDB), 6379 (Redis), 9200 or 9300 (Elasticsearch/OpenSearch), 11211 (Memcached), 9042 (Cassandra), 5984 (CouchDB), 2379 (etcd), by exact port, covering range or protocol -1. Same forms and label block as sg-admin-port-open-to-internet. Does NOT count: the same ports from VPC ranges, from an application security group or self; open web ports. Tier: must-report."
+  },
+  "iam-admin-policy": {
+   "granularity": "block",
+   "source": "AWS IAM User Guide: Security best practices in IAM (apply least-privilege permissions); AWS Security Hub [IAM.1] (IAM policies should not allow full \"*\" administrative privileges); CIS AWS Foundations Benchmark v3.0.0 1.16",
+   "fact": "Policy JSON on an identity policy (aws_iam_policy, aws_iam_role_policy, aws_iam_user_policy, aws_iam_group_policy, aws_iam_role inline_policy, aws_ssoadmin_permission_set_inline_policy) has an Allow statement with Action \"*\" (or \"*:*\", or NotAction with a short list) on Resource \"*\". The label block is the block that writes the statement (the aws_iam_policy_document data source when used, alt_lines the resources using its .json; else the policy resource or role). Does NOT count: a Deny statement; \"*\" actions on a narrow resource ARN; service wildcards such as s3:* (that is iam-wildcard-action); the AWS managed AdministratorAccess attached by ARN (that is iam-admin-managed-policy-attached). Tier: must-report."
+  },
+  "iam-admin-managed-policy-attached": {
+   "granularity": "block",
+   "source": "AWS Managed Policies reference: AdministratorAccess, IAMFullAccess; AWS Security Hub [IAM.1]; CIS AWS Foundations Benchmark v3.0.0 1.16",
+   "fact": "The AWS managed policy arn:aws:iam::aws:policy/AdministratorAccess or arn:aws:iam::aws:policy/IAMFullAccess is attached: policy_arn on aws_iam_role_policy_attachment, aws_iam_user_policy_attachment, aws_iam_group_policy_attachment, aws_iam_policy_attachment, managed_policy_arn on aws_ssoadmin_managed_policy_attachment, or listed in aws_iam_role managed_policy_arns. Label the attachment block (or the role for managed_policy_arns). Does NOT count: ReadOnlyAccess, PowerUserAccess, ViewOnlyAccess, service-role policies, a customer policy ARN. Tier: must-report; debatable for a break-glass or deployment role whose trust is tightly restricted."
+  },
+  "iam-full-iam-access": {
+   "granularity": "block",
+   "source": "AWS IAM User Guide: Security best practices in IAM; AWS Security Hub [IAM.21] (customer managed policies should not allow wildcard actions for services)",
+   "fact": "Policy JSON Allows iam:* (or iam:*Policy* style wildcards that cover policy writes) on Resource \"*\". Label as iam-admin-policy. Does NOT count: a statement that also has Action \"*\" on \"*\" (only iam-admin-policy is labelled); iam:Get*, iam:List* read-only wildcards; iam:* on a narrow resource ARN such as one role path. Tier: must-report."
+  },
+  "iam-passrole-any-resource": {
+   "granularity": "block",
+   "source": "AWS IAM User Guide: Granting a user permissions to pass a role to an AWS service; AWS Security Hub [IAM.21]",
+   "fact": "Policy JSON Allows iam:PassRole (named, or through iam:* or iam:Pass*) on Resource \"*\", so the holder can hand any role, including admin roles, to a service. Label as iam-admin-policy. Does NOT count: iam:PassRole on specific role ARNs or a role path (arn:aws:iam::111122223333:role/app/*); a statement with Action \"*\" on \"*\" (only iam-admin-policy is labelled); a PassRole statement with an iam:PassedToService condition AND a resource wildcard (debatable). Tier: must-report."
+  },
+  "iam-role-trust-public": {
+   "granularity": "block",
+   "source": "AWS IAM User Guide: How to use trust policies with IAM roles; AWS IAM Access Analyzer (external access findings)",
+   "fact": "An aws_iam_role assume_role_policy has an Allow for sts:AssumeRole (or sts:AssumeRoleWithWebIdentity, sts:*) with Principal \"*\" or {AWS = \"*\"} and no restricting Condition, so any AWS account can assume it. Label the block that writes the trust statement (data source when used, alt_lines the role). Does NOT count: a service principal (ec2.amazonaws.com), a named account root, Principal \"*\" with aws:PrincipalOrgID or aws:PrincipalArn condition, a federated OIDC provider with a sub/aud condition. An OIDC trust (token.actions.githubusercontent.com) with no sub condition is debatable. Tier: must-report."
+  },
+  "provider-hardcoded-credentials": {
+   "granularity": "block",
+   "source": "Terraform AWS provider documentation: Authentication and Configuration (static credentials are not recommended); AWS IAM User Guide: Manage access keys (do not embed keys in code)",
+   "fact": "A provider \"aws\" block sets access_key, secret_key or token to a literal value (directly, or through a variable whose resolved value is a literal from a default or tfvars). Label the provider block. Does NOT count: profile, shared_credentials_files, assume_role, an environment-sourced setup with no keys in the files, a variable with no default and no tfvars value (unknown). Tier: must-report."
+  },
+  "user-data-secrets": {
+   "granularity": "block",
+   "source": "Amazon EC2 User Guide: Run commands on your instance at launch (user data is not protected; do not store passwords or keys in it)",
+   "fact": "Instance user data holds a literal credential: an AWS access key id or secret key, a password, token or private key, in user_data or user_data_base64 of aws_instance, aws_launch_template (base64encode of a literal or a templatefile/file of a local file) or aws_launch_configuration. Label the block holding the user data. Does NOT count: user data that fetches secrets at boot from Secrets Manager or SSM Parameter Store, that names a secret ARN, or that sets non-secret config. Tier: must-report."
+  },
+  "plaintext-secret-in-environment": {
+   "granularity": "block",
+   "source": "AWS Lambda Developer Guide: Securing environment variables; Amazon ECS Developer Guide: Pass sensitive data to a container (use secrets, not environment); AWS Security Hub [ECS.8]",
+   "fact": "A literal secret value is set as an environment variable: aws_lambda_function environment { variables = {...} } or an ECS container definition environment entry, where the name looks like a secret (PASSWORD, SECRET, TOKEN, API_KEY, PRIVATE_KEY, ACCESS_KEY, credentials) and the value is a literal (or a variable resolved to a literal), not a reference. Label the Lambda function or task definition. Does NOT count: names that hold ARNs or ids of secrets (DB_SECRET_ARN = aws_secretsmanager_secret.x.arn), ECS secrets [{ name, valueFrom }], non-secret settings (LOG_LEVEL, DB_HOST), values from unknown references. Tier: must-report; debatable for an obviously placeholder value such as \"changeme\" in a dev stack."
+  },
+  "hardcoded-db-password": {
+   "granularity": "block",
+   "source": "AWS Secrets Manager User Guide: Managed secrets for RDS (manage_master_user_password); Terraform documentation: Sensitive data in state",
+   "fact": "A database master password or auth token is a literal in the configuration: password or master_password on aws_db_instance, aws_rds_cluster, aws_redshift_cluster, aws_docdb_cluster, aws_neptune_cluster; auth_token on aws_elasticache_replication_group; user { password } on aws_mq_broker; a variable or local whose resolved value is that literal (from a default or a tfvars file) counts. Label the database block. Does NOT count: manage_master_user_password = true, a random_password result, a value read from aws_secretsmanager_secret_version or SSM, a variable with no default and no tfvars (unknown). Tier: must-report."
+  },
+  "imdsv1-allowed": {
+   "granularity": "block",
+   "source": "Amazon EC2 User Guide: Use IMDSv2 / Configure instance metadata options; AWS Security Hub [EC2.8] (EC2 instances should use IMDSv2), [AutoScaling.3]",
+   "fact": "aws_instance, aws_launch_template or aws_launch_configuration allows IMDSv1: metadata_options is missing, or http_tokens is missing or \"optional\", while http_endpoint is not \"disabled\". Does NOT count: http_tokens = \"required\"; http_endpoint = \"disabled\"; a root that holds aws_ec2_instance_metadata_defaults with http_tokens = \"required\" (account-wide default) when the instance does not set optional itself. Tier: must-report for an explicit optional; debatable when only missing."
+  },
+  "rds-publicly-accessible": {
+   "granularity": "block",
+   "source": "Amazon RDS User Guide: Working with a DB instance in a VPC (publicly accessible); AWS Security Hub [RDS.2] (RDS DB instances should prohibit public access)",
+   "fact": "aws_db_instance or aws_rds_cluster_instance sets publicly_accessible = true (directly or resolved from a variable). Default false; missing does not count. Does NOT count: false, missing, or an unknown variable (expect unknown). Tier: must-report."
+  },
+  "redshift-publicly-accessible": {
+   "granularity": "block",
+   "source": "Amazon Redshift Management Guide: Managing clusters in a VPC; AWS Security Hub [Redshift.1] (Amazon Redshift clusters should prohibit public access)",
+   "fact": "aws_redshift_cluster sets publicly_accessible = true. Current provider default is false; missing is debatable (older provider versions defaulted to true) and the labeller marks it debatable. Does NOT count: explicit false. Tier: must-report when explicit true."
+  },
+  "eks-public-endpoint-open": {
+   "granularity": "block",
+   "source": "Amazon EKS User Guide: Cluster API server endpoint; AWS Security Hub [EKS.1] (EKS cluster endpoints should not be publicly accessible)",
+   "fact": "aws_eks_cluster vpc_config has endpoint_public_access true (the default when missing) and public_access_cidrs missing or containing 0.0.0.0/0. Does NOT count: endpoint_public_access = false; public access limited to named CIDRs (203.0.113.0/24). Tier: must-report."
+  },
+  "lambda-url-no-auth": {
+   "granularity": "block",
+   "source": "AWS Lambda Developer Guide: Control access to Lambda function URLs (AuthType NONE); AWS Security Hub [Lambda.1]",
+   "fact": "aws_lambda_function_url sets authorization_type = \"NONE\", so anyone with the URL can invoke the function. Does NOT count: AWS_IAM. Tier: must-report; debatable for a function that is plainly a public webhook receiver."
+  },
+  "lambda-permission-public": {
+   "granularity": "block",
+   "source": "AWS Lambda Developer Guide: Using resource-based policies (do not grant to *); AWS Security Hub [Lambda.1] (Lambda function policies should prohibit public access)",
+   "fact": "aws_lambda_permission sets principal = \"*\" with no principal_org_id, source_account or source_arn to restrict it. Does NOT count: a service principal, an account id, principal \"*\" with principal_org_id or source_account. Tier: must-report."
+  },
+  "ecr-policy-public": {
+   "granularity": "block",
+   "source": "Amazon ECR User Guide: Repository policies; AWS IAM Access Analyzer external access",
+   "fact": "aws_ecr_repository_policy (or the policy document it uses) has an Allow statement with Principal \"*\" or {AWS = \"*\"} and ecr: actions, with no restricting Condition. Label the block that writes the statement. Does NOT count: named account principals, Principal \"*\" with aws:PrincipalOrgID, lambda.amazonaws.com with aws:SourceArn. Tier: must-report (debatable when only pull actions are allowed on a deliberately public image repo)."
+  },
+  "sqs-policy-public": {
+   "granularity": "block",
+   "source": "Amazon SQS Developer Guide: Using policies (do not allow everyone); AWS IAM Access Analyzer external access",
+   "fact": "aws_sqs_queue_policy.policy or aws_sqs_queue.policy has an Allow statement with Principal \"*\" or {AWS = \"*\"} and no restricting Condition. Label the block that writes the statement. Does NOT count: Principal \"*\" with aws:SourceArn of an SNS topic or S3 bucket; a service principal; a Deny. Tier: must-report."
+  },
+  "sns-policy-public": {
+   "granularity": "block",
+   "source": "Amazon SNS Developer Guide: Access control in Amazon SNS; AWS IAM Access Analyzer external access",
+   "fact": "aws_sns_topic_policy.policy or aws_sns_topic.policy has an Allow statement with Principal \"*\" or {AWS = \"*\"} and no restricting Condition. Label the block that writes the statement. Does NOT count: Principal \"*\" with aws:SourceOwner/aws:SourceAccount/aws:SourceArn; a service principal such as events.amazonaws.com or s3.amazonaws.com; account principals. Tier: must-report."
+  },
+  "kms-key-policy-public": {
+   "granularity": "block",
+   "source": "AWS KMS Developer Guide: Key policies (allowing access to everyone is dangerous); AWS IAM Access Analyzer",
+   "fact": "aws_kms_key.policy or aws_kms_key_policy.policy has an Allow statement with Principal \"*\" or {AWS = \"*\"} and no restricting Condition. Label the block that writes the statement. Does NOT count: the default 'Enable IAM User Permissions' statement for arn:aws:iam::ACCOUNT:root; Principal \"*\" with kms:CallerAccount plus kms:ViaService, or aws:PrincipalOrgID. Tier: must-report."
+  },
+  "s3-public-access-block-disabled": {
+   "granularity": "block",
+   "source": "AWS S3 User Guide: Blocking public access to your Amazon S3 storage; AWS Security Hub [S3.1] (account-level), [S3.8] (bucket-level); CIS AWS Foundations Benchmark v3.0.0 2.1.4",
+   "fact": "An aws_s3_bucket_public_access_block or aws_s3_account_public_access_block sets any of block_public_acls, block_public_policy, ignore_public_acls, restrict_public_buckets to false (explicitly or resolved). A missing argument in that resource defaults to false but only explicit false counts here; a bucket with no access block resource at all does not count (S3 blocks public access by default on new buckets). Label the access block resource. Tier: must-report at account level; debatable on a bucket that is plainly a public website."
+  },
+  "mq-publicly-accessible": {
+   "granularity": "block",
+   "source": "Amazon MQ Developer Guide: Accessing the broker (public accessibility)",
+   "fact": "aws_mq_broker sets publicly_accessible = true. Default false. Does NOT count: false or missing. Tier: must-report."
+  },
+  "dms-publicly-accessible": {
+   "granularity": "block",
+   "source": "AWS DMS User Guide: Setting up a network for a replication instance; AWS Security Hub [DMS.1] (DMS replication instances should not be public)",
+   "fact": "aws_dms_replication_instance sets publicly_accessible = true. Does NOT count: false or missing. Tier: must-report."
+  },
+  "db-snapshot-public": {
+   "granularity": "block",
+   "source": "Amazon RDS User Guide: Sharing a DB snapshot (public snapshots); AWS Security Hub [RDS.1] (RDS snapshot should be private)",
+   "fact": "aws_db_snapshot (or aws_db_cluster_snapshot) shares the snapshot with \"all\" in shared_accounts, making it restorable by any AWS account. Does NOT count: sharing with named account ids, no sharing. Tier: must-report."
+  },
+  "ami-public": {
+   "granularity": "block",
+   "source": "Amazon EC2 User Guide: Make your AMI publicly available",
+   "fact": "aws_ami_launch_permission sets group = \"all\". Does NOT count: account_id, organization_arn or organizational_unit_arn grants. Tier: must-report; debatable for a vendor whose job is publishing public AMIs."
+  },
+  "iam-wildcard-action": {
+   "granularity": "block",
+   "source": "AWS Security Hub [IAM.21] (IAM customer managed policies should not allow wildcard actions for services); AWS IAM User Guide: least privilege",
+   "fact": "Policy JSON (identity or resource policy) Allows a whole-service wildcard such as s3:*, dynamodb:*, sqs:*, ec2:*, kms:*, or NotAction with Allow, when the statement is not already labelled iam-admin-policy or iam-full-iam-access. Label the block that writes the statement. Does NOT count: partial wildcards such as s3:Get*, s3:List* (hygiene at most, not labelled); Deny statements. Tier: debatable when the Resource is narrow (one bucket ARN); must-report on Resource \"*\"."
+  },
+  "iam-privesc-actions": {
+   "granularity": "block",
+   "source": "AWS IAM User Guide: least-privilege guidance; Rhino Security Labs 'AWS IAM privilege escalation methods' (public research list)",
+   "fact": "Policy JSON Allows on Resource \"*\" one of the actions that let the holder raise its own privileges: iam:CreatePolicyVersion, iam:SetDefaultPolicyVersion, iam:AttachUserPolicy, iam:AttachGroupPolicy, iam:AttachRolePolicy, iam:PutUserPolicy, iam:PutGroupPolicy, iam:PutRolePolicy, iam:CreateAccessKey, iam:CreateLoginProfile, iam:UpdateLoginProfile, iam:UpdateAssumeRolePolicy, iam:AddUserToGroup. Label as iam-admin-policy. Does NOT count: these actions on a scoped resource (the caller's own user via ${aws:username}, a role path); a statement already labelled iam-admin-policy or iam-full-iam-access. Tier: must-report."
+  },
+  "lambda-permission-no-source-arn": {
+   "granularity": "block",
+   "source": "AWS Lambda Developer Guide: Granting function access to AWS services (use SourceArn to prevent the confused deputy problem); AWS IAM User Guide: The confused deputy problem",
+   "fact": "aws_lambda_permission grants a service principal (ending .amazonaws.com) without source_arn, so any resource of that service in any account could invoke the function. Does NOT count: source_arn set; principal an account id. With source_account but no source_arn it is debatable (the account is pinned). Tier: debatable to must-report (must-report for s3.amazonaws.com and sns.amazonaws.com with neither source_arn nor source_account)."
+  },
+  "ebs-volume-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon EBS User Guide: Amazon EBS encryption; AWS Security Hub [EC2.3] (attached EBS volumes should be encrypted at rest), [EC2.7] (EBS default encryption should be enabled)",
+   "fact": "aws_ebs_volume has encrypted missing or false (default false). Does NOT count: encrypted = true (directly or resolved), a volume restored from a snapshot_id (inherits) is debatable, or a root that holds aws_ebs_encryption_by_default with enabled = true. Tier: must-report."
+  },
+  "instance-volume-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon EBS User Guide: Amazon EBS encryption; AWS Security Hub [EC2.3]",
+   "fact": "An instance-level volume is unencrypted: aws_instance root_block_device or ebs_block_device, aws_launch_template block_device_mappings ebs, or aws_launch_configuration root/ebs block devices, with encrypted missing or false. A missing root_block_device on aws_instance means the AMI's default root volume, which counts as unencrypted (debatable). Does NOT count: encrypted = true on every volume; a root with aws_ebs_encryption_by_default enabled = true. Label the instance, template or launch configuration. Tier: must-report for an explicit false or a missing encrypted inside a declared block; debatable when the block itself is missing."
+  },
+  "rds-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon RDS User Guide: Encrypting Amazon RDS resources; AWS Security Hub [RDS.3] (RDS DB instances should have encryption at rest enabled), [RDS.4]",
+   "fact": "aws_db_instance or aws_rds_cluster has storage_encrypted missing or false (default false). Does NOT count: storage_encrypted = true; instances with replicate_source_db or snapshot_identifier (encryption is inherited); aws_rds_cluster with engine_mode serverless is debatable; aws_rds_cluster_instance (encryption is set on the cluster). Tier: must-report."
+  },
+  "efs-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon EFS User Guide: Data encryption in Amazon EFS; AWS Security Hub [EFS.1] (EFS should be configured to encrypt file data at rest)",
+   "fact": "aws_efs_file_system has encrypted missing or false. Does NOT count: encrypted = true. Tier: must-report."
+  },
+  "elasticache-at-rest-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon ElastiCache User Guide: At-Rest Encryption; AWS Security Hub [ElastiCache.4]",
+   "fact": "aws_elasticache_replication_group has at_rest_encryption_enabled missing or false. Does NOT count: true; an aws_elasticache_cluster that is a member of a replication group (settings come from the group); a memcached aws_elasticache_cluster is not covered by this family. Tier: must-report."
+  },
+  "elasticache-transit-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon ElastiCache User Guide: In-Transit Encryption (TLS); AWS Security Hub [ElastiCache.5]",
+   "fact": "aws_elasticache_replication_group has transit_encryption_enabled missing or false. Does NOT count: true. Tier: must-report."
+  },
+  "redshift-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon Redshift Management Guide: Amazon Redshift database encryption; AWS Security Hub [Redshift.10]",
+   "fact": "aws_redshift_cluster sets encrypted = false. A missing encrypted is debatable (provider and service defaults changed over time; new clusters are now encrypted by default). Does NOT count: encrypted = true or a kms_key_id with encrypted true. Tier: must-report for explicit false."
+  },
+  "opensearch-at-rest-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon OpenSearch Service Developer Guide: Encryption of data at rest; AWS Security Hub [Opensearch.1], [ES.1]",
+   "fact": "aws_opensearch_domain or aws_elasticsearch_domain has encrypt_at_rest missing or encrypt_at_rest { enabled = false }. Does NOT count: enabled = true. Tier: must-report."
+  },
+  "opensearch-transit-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon OpenSearch Service Developer Guide: Node-to-node encryption, Enforcing HTTPS; AWS Security Hub [Opensearch.3] (node-to-node)",
+   "fact": "aws_opensearch_domain or aws_elasticsearch_domain has node_to_node_encryption missing or enabled = false, or domain_endpoint_options { enforce_https = false }. Does NOT count: node_to_node_encryption enabled = true with enforce_https true or missing. Tier: must-report."
+  },
+  "dax-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon DynamoDB Developer Guide: DAX encryption at rest; AWS Security Hub [DynamoDB.3]",
+   "fact": "aws_dax_cluster has server_side_encryption missing or enabled = false. Does NOT count: server_side_encryption { enabled = true }. Tier: must-report."
+  },
+  "msk-transit-plaintext": {
+   "granularity": "block",
+   "source": "Amazon MSK Developer Guide: Encryption in transit; AWS Security Hub [MSK.1] (MSK clusters should be encrypted in transit among broker nodes)",
+   "fact": "aws_msk_cluster encryption_info.encryption_in_transit sets client_broker = \"PLAINTEXT\" or \"TLS_PLAINTEXT\", or in_cluster = false. Defaults are TLS and true; a missing block does not count. Tier: must-report for PLAINTEXT or in_cluster false; debatable for TLS_PLAINTEXT (a migration setting)."
+  },
+  "cloudtrail-logging-disabled": {
+   "granularity": "block",
+   "source": "AWS CloudTrail User Guide: Stopping and starting logging for a trail; CIS AWS Foundations Benchmark v3.0.0 3.1 (CloudTrail enabled in all regions)",
+   "fact": "aws_cloudtrail sets enable_logging = false, so the trail exists but records nothing. Default true; missing does not count. Tier: must-report."
+  },
+  "cloudtrail-log-validation-off": {
+   "granularity": "block",
+   "source": "AWS CloudTrail User Guide: Validating CloudTrail log file integrity; AWS Security Hub [CloudTrail.4]; CIS AWS Foundations Benchmark v3.0.0 3.2",
+   "fact": "aws_cloudtrail has enable_log_file_validation missing or false (default false). Does NOT count: true. Tier: must-report."
+  },
+  "lb-http-listener-no-redirect": {
+   "granularity": "block",
+   "source": "Elastic Load Balancing Application Load Balancers Guide: Listeners (redirect HTTP to HTTPS); AWS Security Hub [ELB.1] (Application Load Balancer should redirect HTTP requests to HTTPS)",
+   "fact": "An aws_lb_listener or aws_alb_listener on an application load balancer (load_balancer_type missing or \"application\") has protocol = \"HTTP\" and its default_action is not a redirect (forward or fixed-response). Label the listener; alt_lines the aws_lb it attaches to. Does NOT count: an HTTP listener whose default_action is type = \"redirect\" to HTTPS; HTTPS listeners; network load balancer listeners (TCP, TLS, UDP). An internal ALB (internal = true) still counts but is debatable. Tier: must-report for internet-facing."
+  },
+  "lb-outdated-tls-policy": {
+   "granularity": "block",
+   "source": "Elastic Load Balancing Application Load Balancers Guide: Security policies; AWS Security Hub [ELB.17] (listeners should use recommended security policies)",
+   "fact": "An HTTPS or TLS listener (aws_lb_listener, aws_alb_listener) sets ssl_policy to a policy that allows TLS 1.0 or 1.1: ELBSecurityPolicy-2015-05, ELBSecurityPolicy-2016-08, ELBSecurityPolicy-TLS-1-0-2015-04, ELBSecurityPolicy-TLS-1-1-2017-01, ELBSecurityPolicy-FS-2018-06, ELBSecurityPolicy-FS-1-1-2019-08, ELBSecurityPolicy-TLS13-1-0-2021-06, ELBSecurityPolicy-TLS13-1-1-2021-06. Does NOT count: ELBSecurityPolicy-TLS13-1-2-2021-06, ELBSecurityPolicy-TLS-1-2-2017-01, ELBSecurityPolicy-TLS-1-2-Ext-2018-06, ELBSecurityPolicy-FS-1-2-Res-2020-10, HTTP listeners; a missing ssl_policy on HTTPS is debatable. Tier: debatable to must-report."
+  },
+  "cloudfront-http-allowed": {
+   "granularity": "block",
+   "source": "Amazon CloudFront Developer Guide: Requiring HTTPS between viewers and CloudFront; AWS Security Hub [CloudFront.3]",
+   "fact": "aws_cloudfront_distribution has viewer_protocol_policy = \"allow-all\" in default_cache_behavior or any ordered_cache_behavior. Does NOT count: redirect-to-https, https-only. Tier: must-report."
+  },
+  "nacl-admin-or-all-ports-open-to-internet": {
+   "granularity": "block",
+   "source": "AWS Security Hub [EC2.21] (network ACLs should not allow ingress from 0.0.0.0/0 to port 22 or port 3389); CIS AWS Foundations Benchmark v3.0.0 5.1",
+   "fact": "A network ACL ingress allow rule from an open source (0.0.0.0/0 or ::/0) covers port 22 or 3389, or every port (protocol -1 / \"all\" or 0-65535): aws_network_acl_rule with egress false (or missing) and rule_action \"allow\" (label the rule; alt_lines the aws_network_acl), or an inline ingress {} in aws_network_acl or aws_default_network_acl (label the ACL). Does NOT count: deny rules, egress rules, private sources, ports 80/443/1024-65535 ephemeral ranges. Tier: debatable (NACLs are a second layer behind security groups; the AWS default network ACL allows all)."
+  },
+  "ecs-task-privileged": {
+   "granularity": "block",
+   "source": "Amazon ECS Developer Guide: Task definition parameters (privileged); AWS Security Hub [ECS.4] (ECS containers should run as non-privileged)",
+   "fact": "An aws_ecs_task_definition container_definitions entry (jsonencode, heredoc JSON or file()) sets privileged = true. Does NOT count: false or missing. Tier: must-report."
+  },
+  "default-sg-allows-traffic": {
+   "granularity": "block",
+   "source": "AWS Security Hub [EC2.2] (VPC default security groups should not allow inbound or outbound traffic); CIS AWS Foundations Benchmark v3.0.0 5.4",
+   "fact": "aws_default_security_group declares any ingress or egress block (or dynamic block that expands to one). Does NOT count: aws_default_security_group with no rules (this removes AWS's default rules); ordinary aws_security_group. Tier: must-report for ingress from anywhere; hygiene for self-only rules."
+  },
+  "cloudtrail-not-multi-region": {
+   "granularity": "block",
+   "source": "AWS CloudTrail User Guide: Receiving CloudTrail log files from multiple Regions; AWS Security Hub [CloudTrail.1]; CIS AWS Foundations Benchmark v3.0.0 3.1",
+   "fact": "aws_cloudtrail has is_multi_region_trail missing or false (default false). Does NOT count: true. Tier: hygiene (debatable for a deliberately regional trail next to an organization trail)."
+  },
+  "cloudtrail-no-kms": {
+   "granularity": "block",
+   "source": "AWS CloudTrail User Guide: Encrypting CloudTrail log files with AWS KMS keys (SSE-KMS); AWS Security Hub [CloudTrail.2]; CIS AWS Foundations Benchmark v3.0.0 3.5",
+   "fact": "aws_cloudtrail has no kms_key_id. Logs are still encrypted with S3-managed keys. Does NOT count: kms_key_id set (literal ARN or reference). Tier: hygiene."
+  },
+  "kms-rotation-off": {
+   "granularity": "block",
+   "source": "AWS KMS Developer Guide: Rotating AWS KMS keys; AWS Security Hub [KMS.4]; CIS AWS Foundations Benchmark v3.0.0 3.6",
+   "fact": "A symmetric aws_kms_key has enable_key_rotation missing or false (default false). Does NOT count: true; asymmetric or HMAC keys (customer_master_key_spec other than SYMMETRIC_DEFAULT, or key_usage = \"SIGN_VERIFY\" / \"GENERATE_VERIFY_MAC\"), where rotation is not supported. Tier: hygiene."
+  },
+  "sns-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon SNS Developer Guide: Encryption at rest; AWS Security Hub [SNS.1]",
+   "fact": "aws_sns_topic has no kms_master_key_id. Does NOT count: kms_master_key_id set, including alias/aws/sns. Tier: hygiene."
+  },
+  "sqs-unencrypted": {
+   "granularity": "block",
+   "source": "Amazon SQS Developer Guide: Encryption at rest (SSE-SQS is on by default for new queues); AWS Security Hub [SQS.1]",
+   "fact": "aws_sqs_queue sets sqs_managed_sse_enabled = false and has no kms_master_key_id. Does NOT count: a queue with neither argument (SSE-SQS default), sqs_managed_sse_enabled = true, or a kms_master_key_id. Tier: hygiene."
+  },
+  "cloudfront-outdated-tls": {
+   "granularity": "block",
+   "source": "Amazon CloudFront Developer Guide: Supported protocols and ciphers between viewers and CloudFront",
+   "fact": "aws_cloudfront_distribution viewer_certificate allows viewers below TLS 1.2: minimum_protocol_version SSLv3, TLSv1, TLSv1_2016 or TLSv1.1_2016 with a custom certificate (acm_certificate_arn or iam_certificate_id). cloudfront_default_certificate = true (the *.cloudfront.net certificate, which accepts TLSv1) counts as debatable. Does NOT count: TLSv1.2_2018, TLSv1.2_2019, TLSv1.2_2021 or later. Tier: hygiene to debatable."
+  },
+  "ecr-mutable-tags": {
+   "granularity": "block",
+   "source": "Amazon ECR User Guide: Image tag mutability; AWS Security Hub [ECR.2]",
+   "fact": "aws_ecr_repository has image_tag_mutability missing or \"MUTABLE\" (default MUTABLE), so a pushed tag can be overwritten. Does NOT count: \"IMMUTABLE\". Tier: hygiene."
+  },
+  "ecr-scan-on-push-off": {
+   "granularity": "block",
+   "source": "Amazon ECR User Guide: Image scanning; AWS Security Hub [ECR.1]",
+   "fact": "aws_ecr_repository has image_scanning_configuration missing or scan_on_push = false. Does NOT count: scan_on_push = true; a root with aws_ecr_registry_scanning_configuration (registry-level scanning applies). Tier: hygiene."
+  },
+  "vpc-no-flow-logs": {
+   "granularity": "block",
+   "source": "Amazon VPC User Guide: Logging IP traffic using VPC Flow Logs; AWS Security Hub [EC2.6]; CIS AWS Foundations Benchmark v3.0.0 3.7",
+   "fact": "An aws_vpc in the root has no aws_flow_log whose vpc_id references it (by reference or literal id). Label the aws_vpc. Does NOT count: a VPC with a flow log in the same root (any traffic_type); aws_default_vpc is not covered. Tier: hygiene (the flow log may live in another root)."
+  }
+ }
+}

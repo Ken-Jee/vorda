@@ -1,0 +1,1 @@
+Two security groups whose separate ingress rules open port ranges and single service ports from the internet.

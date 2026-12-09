@@ -1,0 +1,17 @@
+{
+  "resource": {
+    "aws_iam_role_policy": {
+      "ci_deploy": {
+        "name": "ci-deploy",
+        "role": "${aws_iam_role.ci.id}",
+        "policy": "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"*\",\"Resource\":\"*\"}]}"
+      }
+    },
+    "aws_iam_role_policy_attachment": {
+      "ci_admin": {
+        "role": "${aws_iam_role.ci.name}",
+        "policy_arn": "arn:aws:iam::aws:policy/AdministratorAccess"
+      }
+    }
+  }
+}

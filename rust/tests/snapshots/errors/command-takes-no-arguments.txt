@@ -1,0 +1,2 @@
+error: 'vorda version' takes no arguments
+Run 'vorda version --help' for usage.

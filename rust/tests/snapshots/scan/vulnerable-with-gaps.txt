@@ -1,0 +1,14 @@
+Vorda scan: vulnerable, 40 packages checked
+Advisories: local offline database (no network).
+Some files or entries were not fully checked (listed below), so there may be more findings.
+1 finding in 1 package (1 critical):
+  [critical] ejs 2.7.4 (/repo/package-lock.json): 1 advisory; advisories list a fix in 3.1.7 (major upgrade)
+Errors (1):
+  app/sub/uv.lock: no readable package entries; regenerate the lockfile with a supported tool version
+Partly checked (1):
+  app/requirements.txt: offline scans do not resolve transitive Python dependencies; scan a complete Python lockfile to check them
+Not checked (1):
+  app/package-lock.json: Uncheckable package entry "ui", version/source "file:ui": not an exact registry name@version, so it was not checked; check this dependency by hand
+Next steps:
+  Browse saved findings: vorda dashboard
+  Full result as JSON:   vorda scan 'web app' --json

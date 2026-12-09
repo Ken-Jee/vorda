@@ -1,0 +1,1 @@
+A dev VPC with one subnet and an adopted default security group that restates the AWS default rules.

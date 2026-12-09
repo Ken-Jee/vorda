@@ -1,0 +1,1 @@
+A CI runner security group whose first inline ingress rule is a self rule, followed by more ingress rules.

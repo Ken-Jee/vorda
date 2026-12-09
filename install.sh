@@ -1,7 +1,8 @@
 #!/bin/sh
-# Install Vorda on Linux (x86_64 or arm64):
+# Install Vorda on Linux or macOS (x86_64 or arm64):
 #   curl -fsSL https://github.com/Ken-Jee/vorda/releases/latest/download/install.sh | sh
-# Downloads the Linux release for your CPU, checks its SHA-256 checksum, and
+# On Windows use install.ps1 from the same release instead.
+# Downloads the release for your OS and CPU, checks its SHA-256 checksum, and
 # puts vorda in ~/.local/bin (set VORDA_INSTALL_DIR to pick another folder, or
 # VORDA_VERSION=0.2.0 to install a specific version). Adds that folder to your
 # PATH once unless VORDA_NO_MODIFY_PATH=1 is set.
@@ -33,10 +34,18 @@ detect_target() {
       case $cpu in
         x86_64 | amd64) target=x86_64-unknown-linux-musl ;;
         aarch64 | arm64) target=aarch64-unknown-linux-musl ;;
-        *) fail "no download is available for $os $cpu yet (only Linux x86_64 and arm64 downloads exist today); you can build from source at $docs" ;;
+        *) fail "no download is available for $os $cpu yet (only x86_64 and arm64 downloads exist today); you can build from source at $docs" ;;
       esac
       ;;
-    *) fail "no download is available for $os yet (Linux is the only download today; macOS and Windows are coming); you can build from source at $docs" ;;
+    Darwin)
+      case $cpu in
+        x86_64) target=x86_64-apple-darwin ;;
+        arm64 | aarch64) target=aarch64-apple-darwin ;;
+        *) fail "no download is available for $os $cpu yet (only x86_64 and arm64 downloads exist today); you can build from source at $docs" ;;
+      esac
+      ;;
+    MINGW* | MSYS* | CYGWIN*) fail "on Windows, install with PowerShell: irm https://github.com/$repo/releases/latest/download/install.ps1 | iex" ;;
+    *) fail "no download is available for $os yet (Linux, macOS and Windows downloads exist today); you can build from source at $docs" ;;
   esac
 }
 

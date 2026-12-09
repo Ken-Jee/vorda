@@ -1,0 +1,29 @@
+# Legacy app Deployment that sets allowPrivilegeEscalation: true so its setuid helper works
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy-billing
+  labels:
+    app: legacy-billing
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: legacy-billing
+  template:
+    metadata:
+      labels:
+        app: legacy-billing
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1500
+      containers:
+        - name: billing
+          image: registry.example.com/finance/billing:7.3.0
+          securityContext:
+            allowPrivilegeEscalation: true
+          resources:
+            limits:
+              cpu: 500m
+              memory: 768Mi

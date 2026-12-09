@@ -1,0 +1,2 @@
+tier          = "hardened"
+trail_kms_key = "arn:aws:kms:ca-central-1:111122223333:key/0b1c2d3e-aaaa-bbbb-cccc-1234567890ab"

@@ -1,0 +1,14 @@
+# LoadBalancer Service for a public frontend with source ranges
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-lb
+  namespace: frontend
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges:
+    - 198.51.100.0/24
+  selector: {app: frontend}
+  ports:
+    - port: 443
+      targetPort: 8443

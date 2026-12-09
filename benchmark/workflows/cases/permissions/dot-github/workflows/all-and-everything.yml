@@ -1,0 +1,19 @@
+name: broad shorthands
+on: workflow_dispatch
+permissions: read-all
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./report.sh
+  admin:
+    runs-on: ubuntu-latest
+    permissions: write-all
+    steps:
+      - run: ./admin.sh
+  narrow:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - run: ./triage.sh

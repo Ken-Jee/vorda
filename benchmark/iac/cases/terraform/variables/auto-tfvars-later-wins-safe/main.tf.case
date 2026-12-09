@@ -1,0 +1,35 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+variable "bucket_acl" {
+  type    = string
+  default = "private"
+}
+
+variable "bucket_name" {
+  type = string
+}
+
+resource "aws_s3_bucket" "assets" {
+  bucket = var.bucket_name
+
+  tags = {
+    Purpose = "marketing-assets"
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "assets" {
+  bucket = aws_s3_bucket.assets.id
+
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+resource "aws_s3_bucket_acl" "assets" {
+  depends_on = [aws_s3_bucket_ownership_controls.assets]
+
+  bucket = aws_s3_bucket.assets.id
+  acl    = var.bucket_acl
+}

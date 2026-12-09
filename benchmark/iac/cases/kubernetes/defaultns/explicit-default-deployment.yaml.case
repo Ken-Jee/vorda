@@ -1,0 +1,26 @@
+# Deployment and ConfigMap placed explicitly in the default namespace
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hello-config
+  namespace: default
+data:
+  GREETING: hello
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello
+  namespace: default
+spec:
+  selector:
+    matchLabels: {app: hello}
+  template:
+    metadata:
+      labels: {app: hello}
+    spec:
+      containers:
+        - name: hello
+          image: registry.example.com/demo/hello:1.0.0
+          envFrom:
+            - configMapRef: {name: hello-config}

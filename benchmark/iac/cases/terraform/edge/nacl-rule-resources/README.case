@@ -1,0 +1,1 @@
+A public subnet network ACL built from separate aws_network_acl_rule resources for ingress and egress.

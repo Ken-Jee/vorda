@@ -224,10 +224,17 @@ fn empty_controls_and_numeric_marker_controls_remain_distinct_from_garbage() {
     ] {
         complete(name, text, 0);
     }
-    for (name, version) in [("uv.lock", 1), ("Cargo.lock", 4)] {
+    for (name, version, source) in [
+        ("uv.lock", 1, "{ registry = \"https://pypi.org/simple\" }"),
+        (
+            "Cargo.lock",
+            4,
+            "\"registry+https://github.com/rust-lang/crates.io-index\"",
+        ),
+    ] {
         complete(
             name,
-            &format!("version = {version}\n[[package]]\nname = \"demo\"\nversion = \"1.2.3\"\n"),
+            &format!("version = {version}\n[[package]]\nname = \"demo\"\nversion = \"1.2.3\"\nsource = {source}\n"),
             1,
         );
         refused(
@@ -251,20 +258,35 @@ fn legitimate_odd_versions_and_source_metadata_keep_their_exact_identity() {
             1,
         );
     }
-    for source in [
-        "git+https://example.invalid/repo#abc",
-        "https://example.invalid/a.tgz",
-        "file:../local",
-        "workspace:*",
-    ] {
-        let d = complete("package-lock.json", &json!({"lockfileVersion":3,"packages":{"node_modules/Upper.Name_test":{"version":"1.2.3+build","resolved":source}}}).to_string(), 1);
-        assert_eq!(d["packages"][0]["name"], "Upper.Name_test");
-        complete("package-lock.json", &json!({"lockfileVersion":3,"packages":{"node_modules/demo":{"version":"1.2.3","resolved":source,"link":true}}}).to_string(), 1);
-        complete(
-            "yarn.lock",
-            &format!("\"demo@{source}\":\n  version \"1.2.3\"\n"),
-            1,
-        );
+    // A git or file source is not a registry release: one uncheckable entry, never a lookup.
+    for source in ["git+https://example.invalid/repo#abc", "file:../local"] {
+        for (name, text) in [
+            ("package-lock.json", json!({"lockfileVersion":3,"packages":{"node_modules/Upper.Name_test":{"version":"1.2.3+build","resolved":source}}}).to_string()),
+            ("yarn.lock", format!("\"demo@{source}\":\n  version \"1.2.3\"\n")),
+        ] {
+            let (code, d) = run(name, &text, false);
+            assert_eq!(code, 2, "{d}");
+            assert_eq!(d["packages"], json!([]), "{d}");
+            assert!(d["errors"].to_string().contains(source.split('#').next().unwrap()), "{d}");
+        }
+    }
+    // A registry tarball keeps the exact identity; a remote tarball or `workspace:*` is not a
+    // registry release (uncheckable).
+    let tarball =
+        "https://registry.example.invalid/Upper.Name_test/-/Upper.Name_test-1.2.3+build.tgz";
+    let d = complete("package-lock.json", &json!({"lockfileVersion":3,"packages":{"node_modules/Upper.Name_test":{"version":"1.2.3+build","resolved":tarball}}}).to_string(), 1);
+    assert_eq!(d["packages"][0]["name"], "Upper.Name_test");
+    for source in ["https://example.invalid/a.tgz", "workspace:*"] {
+        for (name, text) in [
+            ("package-lock.json", json!({"lockfileVersion":3,"packages":{"node_modules/Upper.Name_test":{"version":"1.2.3+build","resolved":source}}}).to_string()),
+            ("yarn.lock", format!("\"demo@{source}\":\n  version \"1.2.3\"\n")),
+            // A link whose target the lock does not list is local code, never looked up.
+            ("package-lock.json", json!({"lockfileVersion":3,"packages":{"node_modules/demo":{"version":"1.2.3","resolved":source,"link":true}}}).to_string()),
+        ] {
+            let (code, d) = run(name, &text, false);
+            assert_eq!(code, 2, "{d}");
+            assert_eq!(d["packages"], json!([]), "{d}");
+        }
     }
 }
 

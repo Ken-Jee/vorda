@@ -1,0 +1,60 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = ">= 5.30"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-04c1d2e3f4a5b6c7d"
+}
+
+resource "aws_security_group" "git" {
+  name        = "git-server"
+  description = "Self-hosted git server"
+  vpc_id      = var.vpc_id
+
+  tags = {
+    Service = "git"
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "git_https_v4" {
+  security_group_id = aws_security_group.git.id
+  description       = "Web UI"
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "git_ssh_v6" {
+  security_group_id = aws_security_group.git.id
+  description       = "git over SSH for IPv6 clients"
+  cidr_ipv6         = "::/0"
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "git_ssh_v4_corp" {
+  security_group_id = aws_security_group.git.id
+  description       = "git over SSH from the corporate network"
+  cidr_ipv4         = "172.16.0.0/12"
+  from_port         = 22
+  to_port           = 22
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_egress_rule" "git_all" {
+  security_group_id = aws_security_group.git.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}

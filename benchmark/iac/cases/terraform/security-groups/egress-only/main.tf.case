@@ -1,0 +1,48 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0beef0beef0beef00"
+}
+
+# Deploy agents push over SSH and talk to databases elsewhere; nothing comes in.
+resource "aws_security_group" "deployer" {
+  name        = "deploy-agent"
+  description = "Outbound only"
+  vpc_id      = var.vpc_id
+
+  egress {
+    description = "SSH to targets"
+    from_port   = 22
+    to_port     = 22
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    from_port        = 0
+    to_port          = 0
+    protocol         = "-1"
+    cidr_blocks      = ["0.0.0.0/0"]
+    ipv6_cidr_blocks = ["::/0"]
+  }
+}
+
+resource "aws_security_group_rule" "deployer_mysql_out" {
+  type              = "egress"
+  from_port         = 3306
+  to_port           = 3306
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.deployer.id
+}
+
+resource "aws_vpc_security_group_egress_rule" "deployer_rdp_out" {
+  security_group_id = aws_security_group.deployer.id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 3389
+  to_port           = 3389
+  ip_protocol       = "tcp"
+}

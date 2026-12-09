@@ -1,0 +1,57 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+variable "dax_sse" {
+  type    = bool
+  default = true
+}
+
+resource "aws_dax_subnet_group" "this" {
+  name       = "dax"
+  subnet_ids = ["subnet-0e1d2c3b4a5968778", "subnet-0f1e2d3c4b5a69788"]
+}
+
+resource "aws_dax_cluster" "catalog" {
+  cluster_name       = "catalog-dax"
+  iam_role_arn       = "arn:aws:iam::111122223333:role/dax-catalog"
+  node_type          = "dax.r5.large"
+  replication_factor = 3
+  subnet_group_name  = aws_dax_subnet_group.this.name
+
+  server_side_encryption {
+    enabled = true
+  }
+
+  cluster_endpoint_encryption_type = "TLS"
+}
+
+resource "aws_dax_cluster" "sessions" {
+  cluster_name       = "sessions-dax"
+  iam_role_arn       = "arn:aws:iam::111122223333:role/dax-sessions"
+  node_type          = "dax.t3.small"
+  replication_factor = 1
+  subnet_group_name  = aws_dax_subnet_group.this.name
+}
+
+resource "aws_dax_cluster" "pricing" {
+  cluster_name       = "pricing-dax"
+  iam_role_arn       = "arn:aws:iam::111122223333:role/dax-pricing"
+  node_type          = "dax.r5.large"
+  replication_factor = 2
+
+  server_side_encryption {
+    enabled = false
+  }
+}
+
+resource "aws_dax_cluster" "inventory" {
+  cluster_name       = "inventory-dax"
+  iam_role_arn       = "arn:aws:iam::111122223333:role/dax-inventory"
+  node_type          = "dax.r5.large"
+  replication_factor = 2
+
+  server_side_encryption {
+    enabled = var.dax_sse
+  }
+}

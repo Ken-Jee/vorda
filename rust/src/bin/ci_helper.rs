@@ -195,6 +195,27 @@ fn files(root: &Path, dir: &Path, out: &mut serde_json::Map<String, Value>) -> R
     }
     Ok(())
 }
+/// The commit the package was built from: `GITHUB_SHA` when set (CI copies of the tree may have no
+/// `.git`), else the checkout's HEAD. A checkout that is present must agree with `GITHUB_SHA`.
+fn source_commit(repo: &Path) -> Result<String> {
+    let head = if repo.join(".git").exists() {
+        Some(command("git", &["rev-parse", "HEAD"], Some(repo))?)
+    } else {
+        None
+    };
+    let Ok(sha) = env::var("GITHUB_SHA") else {
+        return head.ok_or_else(|| "no .git and no GITHUB_SHA: source commit unknown".into());
+    };
+    ensure(
+        matches!(sha.len(), 40 | 64) && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')),
+        "GITHUB_SHA is not a commit id",
+    )?;
+    ensure(
+        head.as_ref().is_none_or(|head| *head == sha),
+        "GITHUB_SHA is not the checked-out commit",
+    )?;
+    Ok(sha)
+}
 fn provenance(package: &Path) -> Result<()> {
     let manifest = package.join("BUILD-MANIFEST.json");
     match fs::symlink_metadata(&manifest) {
@@ -236,7 +257,7 @@ fn provenance(package: &Path) -> Result<()> {
     let mut artifacts = serde_json::Map::new();
     files(package, package, &mut artifacts)?;
     let parsed: toml::Value = toml::from_str(&fs::read_to_string(&lock)?)?;
-    let metadata = json!({"schema":"vorda-candidate-v1","source_commit":command("git", &["rev-parse","HEAD"],Some(&repo))?,"rustc":command("rustc", &["-Vv"],None)?,"target":"x86_64-unknown-linux-gnu","profile":"release","features":"default","lock_sha256":sha(&lock)?,"run_id":env::var("GITHUB_RUN_ID").ok(),"run_attempt":env::var("GITHUB_RUN_ATTEMPT").ok(),"artifacts":artifacts,"dependencies":parsed.get("package").ok_or("no packages")?});
+    let metadata = json!({"schema":"vorda-candidate-v1","source_commit":source_commit(&repo)?,"rustc":command("rustc", &["-Vv"],None)?,"target":"x86_64-unknown-linux-gnu","profile":"release","features":"default","lock_sha256":sha(&lock)?,"run_id":env::var("GITHUB_RUN_ID").ok(),"run_attempt":env::var("GITHUB_RUN_ATTEMPT").ok(),"artifacts":artifacts,"dependencies":parsed.get("package").ok_or("no packages")?});
     fs::write(
         &manifest,
         format!("{}\n", serde_json::to_string_pretty(&metadata)?),

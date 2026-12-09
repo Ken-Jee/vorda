@@ -1,0 +1,42 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Older code base that still uses the aws_alb aliases.
+resource "aws_alb" "intranet" {
+  name            = "intranet"
+  subnets         = ["subnet-0abc0abc0abc0abc0", "subnet-0def0def0def0def0"]
+  security_groups = ["sg-0123401234012340a"]
+}
+
+resource "aws_alb_listener" "https" {
+  load_balancer_arn = aws_alb.intranet.arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS-1-1-2017-01"
+  certificate_arn   = "arn:aws:iam::111122223333:server-certificate/intranet-2024"
+
+  default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "intranet"
+      status_code  = "200"
+    }
+  }
+}
+
+resource "aws_alb_listener" "http" {
+  load_balancer_arn = aws_alb.intranet.arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/html"
+      message_body = "<h1>Welcome</h1>"
+      status_code  = "200"
+    }
+  }
+}

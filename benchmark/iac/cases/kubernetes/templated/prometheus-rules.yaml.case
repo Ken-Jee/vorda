@@ -1,0 +1,26 @@
+# Rendered alerting rules ConfigMap whose alert text uses Prometheus template syntax
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-alert-rules
+  namespace: monitoring
+  labels:
+    app: prometheus
+data:
+  alerts.yml: |
+    groups:
+      - name: node
+        rules:
+          - alert: InstanceDown
+            expr: up == 0
+            for: 5m
+            labels:
+              severity: page
+            annotations:
+              summary: "Instance {{ $labels.instance }} down"
+              description: "{{ $labels.instance }} of job {{ $labels.job }} has been down for more than 5 minutes."
+          - alert: HighMemory
+            expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+            for: 10m
+            annotations:
+              summary: "Low memory on {{ $labels.instance }} ({{ $value | humanizePercentage }} free)"

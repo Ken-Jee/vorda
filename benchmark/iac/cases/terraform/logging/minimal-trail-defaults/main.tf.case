@@ -1,0 +1,14 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+resource "aws_s3_bucket" "trail" {
+  bucket        = "acme-dev-trail"
+  force_destroy = true
+}
+
+# Getting-started trail from the console walkthrough
+resource "aws_cloudtrail" "dev" {
+  name           = "dev-trail"
+  s3_bucket_name = aws_s3_bucket.trail.id
+}

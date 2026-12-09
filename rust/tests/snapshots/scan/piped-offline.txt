@@ -1,0 +1,6 @@
+Vorda scan: unknown, 1 package checked
+The scan is incomplete, so this is not a clean result. Read the errors below.
+2 errors:
+  kev: offline: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+  osv: offline: https://api.osv.dev/v1/querybatch
+Full result: vorda scan --json

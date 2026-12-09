@@ -1,0 +1,40 @@
+provider "aws" {
+  region = "eu-west-1"
+}
+
+resource "aws_kms_key" "redshift" {
+  description         = "finance warehouse key"
+  enable_key_rotation = true
+}
+
+resource "aws_redshift_cluster" "finance" {
+  cluster_identifier     = "finance-dw"
+  database_name          = "finance"
+  master_username        = "finadmin"
+  manage_master_password = true
+  node_type              = "ra3.4xlarge"
+  cluster_type           = "multi-node"
+  number_of_nodes        = 3
+
+  publicly_accessible = false
+  encrypted           = true
+  kms_key_id          = aws_kms_key.redshift.arn
+
+  enhanced_vpc_routing = true
+  skip_final_snapshot  = false
+
+  tags = {
+    Team = "finance"
+  }
+}
+
+# Small sandbox cluster from the quickstart, settings left at defaults.
+resource "aws_redshift_cluster" "sandbox" {
+  cluster_identifier     = "finance-sandbox"
+  database_name          = "sandbox"
+  master_username        = "sandbox"
+  manage_master_password = true
+  node_type              = "dc2.large"
+  cluster_type           = "single-node"
+  skip_final_snapshot    = true
+}

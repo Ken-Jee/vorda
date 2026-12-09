@@ -128,7 +128,7 @@ fn issue(t: &str, host: &str, key: &str, items: &[Value], seen: f64) -> Value {
         .all(|i| i["package"]["scope"] == "likely-dev-only");
     let needs = t != "health"
         && (kev || !dev && (t == "browser" || ["critical", "high"].contains(&sev) || epss >= 0.1));
-    let mut advs:Vec<_>=items.iter().filter(|i| !static_observation(i)).map(|i|json!({"id":s(i,"advisory"),"key":s(i,"key"),"aliases":a(i,"aliases"),"kev":i["kev"],"severity":severity(i),"basis":if SEVERITIES.contains(&s(&i["priority"],"level")){String::new()}else{scored(i).1},"confidence":s(i,"confidence"),"package":format!("{} {}",s(&i["package"],"name"),s(&i["package"],"version")).trim(),"sources":a(i,"source_url").iter().filter(|v|v.as_str().is_some_and(|s|s.starts_with("https://")||s.starts_with("http://"))).collect::<Vec<_>>()})).collect();
+    let mut advs:Vec<_>=items.iter().filter(|i| !static_observation(i)).map(|i|json!({"id":s(i,"advisory"),"key":s(i,"key"),"aliases":a(i,"aliases"),"kev":i["kev"],"severity":severity(i),"basis":if SEVERITIES.contains(&s(&i["priority"],"level")){String::new()}else{scored(i).1},"confidence":s(i,"confidence"),"package":format!("{} {}",s(&i["package"],"name"),s(&i["package"],"version")).trim(),"ai_triage":i["ai_triage"],"sources":a(i,"source_url").iter().filter(|v|v.as_str().is_some_and(|s|s.starts_with("https://")||s.starts_with("http://"))).collect::<Vec<_>>()})).collect();
     advs.sort_by_key(|a| {
         (
             a["kev"] != true,
@@ -143,6 +143,20 @@ fn issue(t: &str, host: &str, key: &str, items: &[Value], seen: f64) -> Value {
         .as_object_mut()
         .unwrap()
         .extend(describe(t, items).as_object().unwrap().clone());
+    // Additive: the headline's severity split and the rows' package names, most urgent first.
+    let mut counts = serde_json::Map::new();
+    for sev in SEVERITIES {
+        counts.insert(
+            sev.into(),
+            json!(items.iter().filter(|i| severity(i) == sev).count()),
+        );
+    }
+    counts.insert(
+        "known_exploited".into(),
+        json!(items.iter().filter(|i| i["kev"] == true).count()),
+    );
+    result["counts"] = Value::Object(counts);
+    result["package_risk"] = json!(by_risk(items));
     result["packages"] = json!(items
         .iter()
         .map(|i| package_id(&i["package"]))
@@ -555,6 +569,21 @@ pub fn snapshot(state: &Path, now: f64, scopes: Option<&BTreeSet<String>>) -> Re
         if f.as_object().is_none_or(|o| o.is_empty()) {
             continue;
         }
+        if let Some(verdict) = row["key"]
+            .as_str()
+            .map(|key| {
+                // Staleness compares the saved payload as stored, not the display-normalised copy.
+                let saved = row["payload"]
+                    .as_str()
+                    .and_then(|p| serde_json::from_str(p).ok())
+                    .unwrap_or_default();
+                crate::surfaces::triage::latest(&db, key, &saved)
+            })
+            .transpose()?
+            .flatten()
+        {
+            f["ai_triage"] = verdict;
+        }
         let host = if s(&f, "host").is_empty() {
             local.clone()
         } else {
@@ -632,6 +661,7 @@ pub fn snapshot(state: &Path, now: f64, scopes: Option<&BTreeSet<String>>) -> Re
         }
     }
     let projects = projects(&db, &tables, &scans, &groups, &grouped, now, &local)?;
+    name_nested_projects(&mut issues, &projects);
     let names: BTreeSet<_> = scans
         .keys()
         .cloned()
@@ -810,9 +840,64 @@ pub fn snapshot(state: &Path, now: f64, scopes: Option<&BTreeSet<String>>) -> Re
         .iter()
         .filter(|i| i["type"] != "health" && now - number(i, "seen") < 86400.)
         .count();
+    // AI review rows are kept per project root, not per scope: only the unscoped view shows them.
+    let ai_review = if scopes.is_none() {
+        crate::surfaces::review::recent(&db, 8)?
+    } else {
+        vec![]
+    };
     Ok(
-        json!({"now":now,"has_scans":has_scans,"assets":assets,"projects":projects,"issues":issues,"hosts":hosts,"fixes":fixes,"fixes_weekly":weekly,"speed":speed,"bom":bom,"readers":readers,"inbox":inbox,"news":news,"feed":feed,"new_today":new_today,"exposure":exposure}),
+        json!({"now":now,"has_scans":has_scans,"ai_review":ai_review,"assets":assets,"projects":projects,"issues":issues,"hosts":hosts,"fixes":fixes,"fixes_weekly":weekly,"speed":speed,"bom":bom,"readers":readers,"inbox":inbox,"news":news,"feed":feed,"new_today":new_today,"exposure":exposure}),
     )
+}
+// A lockfile below a scan root is named from that root ("terragoat/packages/sub"), so folders
+// called sub or base in two repositories can be told apart. A lockfile at the root keeps its
+// folder name, and a root that is the home folder is left out ("repos/app", not "user/repos/app").
+fn name_nested_projects(issues: &mut [Value], projects: &[Value]) {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|h| lexical(&h.to_string_lossy()));
+    for i in issues.iter_mut().filter(|i| i["type"] == "library") {
+        let path = lexical(s(i, "path"));
+        let Some(dir) = path.parent() else { continue };
+        let Some(root) = projects
+            .iter()
+            .filter(|p| {
+                p["inferred"] != true
+                    && p["imported"] != true
+                    && !s(p, "root").is_empty()
+                    && belongs_to_project(i, p)
+            })
+            .map(|p| lexical(s(p, "root")))
+            .max_by_key(|r| r.components().count())
+        else {
+            continue;
+        };
+        let Ok(rel) = dir.strip_prefix(&root) else {
+            continue;
+        };
+        let mut parts: Vec<String> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        if parts.is_empty() {
+            continue;
+        }
+        if parts.len() > 3 {
+            parts.drain(..parts.len() - 2);
+            parts.insert(0, "…".into());
+        }
+        if home.as_deref() != Some(root.as_path()) {
+            if let Some(top) = root.file_name() {
+                parts.insert(0, top.to_string_lossy().into_owned());
+            }
+        }
+        let old = project(s(i, "path"));
+        let title = s(i, "title");
+        if let Some(rest) = title.strip_prefix(&old) {
+            i["title"] = json!(format!("{}{rest}", parts.join("/")));
+        }
+    }
 }
 fn median(values: &[f64]) -> Option<f64> {
     if values.is_empty() {

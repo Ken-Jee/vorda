@@ -1,0 +1,50 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+variable "vpc_id" {
+  type    = string
+  default = "vpc-0fedcba9876543210"
+}
+
+resource "aws_security_group" "legacy_mail" {
+  name        = "legacy-mail-relay"
+  description = "Old mail relay migrated from the data centre"
+  vpc_id      = var.vpc_id
+}
+
+# FTP (20-21), SSH, Telnet and SMTP in one go, copied from the old firewall.
+resource "aws_security_group_rule" "legacy_range" {
+  type              = "ingress"
+  from_port         = 20
+  to_port           = 25
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.legacy_mail.id
+}
+
+resource "aws_security_group" "app_cluster" {
+  name        = "app-cluster"
+  description = "App servers behind a public NLB"
+  vpc_id      = var.vpc_id
+}
+
+resource "aws_security_group_rule" "app_range" {
+  type              = "ingress"
+  description       = "App listener ports"
+  from_port         = 8080
+  to_port           = 8090
+  protocol          = "tcp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.app_cluster.id
+}
+
+resource "aws_security_group_rule" "app_dns" {
+  type              = "ingress"
+  description       = "DNS"
+  from_port         = 53
+  to_port           = 53
+  protocol          = "udp"
+  cidr_blocks       = ["0.0.0.0/0"]
+  security_group_id = aws_security_group.app_cluster.id
+}

@@ -1,0 +1,40 @@
+# Search cluster where only the init container that tunes vm.max_map_count is privileged
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: search
+  labels:
+    app: search
+spec:
+  serviceName: search
+  replicas: 3
+  selector:
+    matchLabels:
+      app: search
+  template:
+    metadata:
+      labels:
+        app: search
+    spec:
+      initContainers:
+        - name: sysctl
+          image: busybox:1.37
+          command: ["sysctl", "-w", "vm.max_map_count=262144"]
+          securityContext:
+            privileged: true
+      containers:
+        - name: search
+          image: registry.example.com/search/engine:8.15.3
+          ports:
+            - containerPort: 9200
+          securityContext:
+            privileged: false
+            runAsUser: 1000
+          resources:
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health
+              port: 9200

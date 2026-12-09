@@ -347,13 +347,13 @@ fn every_lockfile_kind_the_scanner_reads_is_admitted_with_its_ecosystem() {
     let files: [(&str, &str); 14] = [
         ("npm1/package-lock.json", r#"{"lockfileVersion":1,"dependencies":{"synthetic-a":{"version":"1.0.0","dependencies":{"synthetic-b":{"version":"2.0.0"}}},"synthetic-c":{"version":"3.1.4","dev":true}}}"#),
         ("npm3/package-lock.json", r#"{"lockfileVersion":3,"packages":{"":{"name":"x"},"node_modules/synthetic-d":{"version":"1.0.0"},"node_modules/@synthetic/e":{"version":"0.2.0"}}}"#),
-        ("yarn/yarn.lock", "synthetic-f@^1.0.0:\n  version \"1.2.3\"\n\n\"@synthetic/g@^2.0.0\":\n  version \"2.4.6\"\n"),
+        ("yarn/yarn.lock", "synthetic-f@^1.0.0:\n  version \"1.2.3\"\n  resolved \"https://registry.yarnpkg.com/synthetic-f/-/synthetic-f-1.2.3.tgz\"\n\n\"@synthetic/g@^2.0.0\":\n  version \"2.4.6\"\n  resolved \"https://registry.yarnpkg.com/@synthetic/g/-/g-2.4.6.tgz\"\n"),
         ("pnpm/pnpm-lock.yaml", "lockfileVersion: '9.0'\npackages:\n  synthetic-h@1.0.0:\n    resolution: {integrity: synthetic}\n  '@synthetic/i@2.0.0':\n    resolution: {integrity: synthetic}\n"),
         ("bun/bun.lock", r#"{"lockfileVersion":1,"packages": {"synthetic-j": ["synthetic-j@1.1.1", "", {}, "synthetic"], "synthetic-k": ["synthetic-k@2.2.2", "", {}, "synthetic"]}}"#),
         ("poetry/poetry.lock", "[metadata]\nlock-version = \"2.0\"\n[[package]]\nname = \"synthetic-l\"\nversion = \"1.0.0\"\n\n[[package]]\nname = \"synthetic-m\"\nversion = \"2.0.0\"\n"),
-        ("uv/uv.lock", "version = 1\n[[package]]\nname = \"synthetic-n\"\nversion = \"3.0.0\"\n\n[[package]]\nname = \"synthetic-o\"\nversion = \"4.0.0\"\n"),
+        ("uv/uv.lock", "version = 1\n[[package]]\nname = \"synthetic-n\"\nversion = \"3.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n\n[[package]]\nname = \"synthetic-o\"\nversion = \"4.0.0\"\nsource = { registry = \"https://pypi.org/simple\" }\n"),
         ("pipenv/Pipfile.lock", r#"{"_meta":{"pipfile-spec":6},"default":{"synthetic-p":{"version":"==1.0.0"}},"develop":{"synthetic-q":{"version":"==2.0.0"}}}"#),
-        ("cargo/Cargo.lock", "version = 3\n[[package]]\nname = \"synthetic-r\"\nversion = \"0.1.0\"\n\n[[package]]\nname = \"synthetic-s\"\nversion = \"0.2.0\"\n"),
+        ("cargo/Cargo.lock", "version = 3\n[[package]]\nname = \"synthetic-r\"\nversion = \"0.1.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n\n[[package]]\nname = \"synthetic-s\"\nversion = \"0.2.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"),
         ("go/go.sum", "example.invalid/synthetic/t v1.0.0 h1:aaa=\nexample.invalid/synthetic/t v1.0.0/go.mod h1:bbb=\nexample.invalid/synthetic/u v2.0.0 h1:ccc=\n"),
         ("ruby/Gemfile.lock", "GEM\n  remote: https://rubygems.example.invalid/\n  specs:\n    synthetic-v (1.0.0)\n    synthetic-w (2.0.0)\n\nPLATFORMS\n  ruby\n"),
         ("php/composer.lock", r#"{"packages":[{"name":"synthetic/x","version":"1.0.0"},{"name":"synthetic/y","version":"2.0.0"}]}"#),
@@ -646,4 +646,24 @@ fn an_input_path_of_256_bytes_is_taken_by_both_sides_and_a_longer_one_by_neither
         walk(addr, "inventory", "inventory", json!({})).1
     });
     assert_eq!(rows.len(), 3);
+}
+
+/// A `cargo new app && cargo add serde` lock, captured on the device and checked by the hub's
+/// `input_matches`, which reads the text alone: admitted with the root crate listed as before,
+/// never refused as `unsupported_input`.
+#[test]
+fn a_cargo_new_lock_is_admitted_with_its_root_crate_as_before() {
+    let w = world();
+    let request = w.v2_request_files(&delivery(&w), 1, &[("Cargo.lock", "version = 4\n\n[[package]]\nname = \"app\"\nversion = \"0.1.0\"\ndependencies = [\n \"serde\",\n]\n\n[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"0000000000000000000000000000000000000000000000000000000000000000\"\n".as_bytes())]);
+    grant(&w, READER_A, &["site-a"], &[], 3600.0);
+    let rows = serving(&w, vec![trusted(&request)], |addr| {
+        let (code, ack) = post(addr, &request.3);
+        assert_eq!(code, 200, "{}", String::from_utf8_lossy(&ack));
+        walk(addr, "inventory", "inventory", json!({"limit":100})).1
+    });
+    let pair = |n: &str, v: &str| (n.to_string(), v.to_string());
+    assert_eq!(
+        packages(&rows),
+        BTreeSet::from([pair("app", "0.1.0"), pair("serde", "1.0.0")])
+    );
 }

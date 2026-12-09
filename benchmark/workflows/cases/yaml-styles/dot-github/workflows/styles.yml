@@ -1,0 +1,23 @@
+name: yaml-styles
+on: push
+permissions: {}
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps:
+      - &setup
+        uses: third-party/setup-tool@v3
+      - {uses: "flow/style-action@v1", with: {level: 2}}
+      - "uses": 'quoted/key-action@v1'
+      # - uses: commented/out-action@v1
+      - name: text that only looks like a step
+        run: |
+          echo "uses: not/a-real-step@v1"
+          echo "image: not-a-container:1"
+      - uses: >-
+          folded/scalar-action@v1
+  second:
+    runs-on: ubuntu-latest
+    steps:
+      - *setup
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

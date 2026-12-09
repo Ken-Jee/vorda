@@ -1,0 +1,16 @@
+name: windows git
+on: pull_request_target
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - run: git.exe fetch origin "${{ github.head_ref }}"
+      - shell: pwsh
+        run: '& "C:\Program Files\Git\bin\git.exe" checkout "${{ github.event.pull_request.head.sha }}"'
+      - run: echo "head is $(git fetch origin ${{ github.head_ref }} && git rev-parse FETCH_HEAD)"
+      - run: git commit --allow-empty -m "notes for ${{ github.head_ref }} (git pull to update)"
+      - run: echo 'to test, run |git checkout ${{ github.head_ref }}| locally'

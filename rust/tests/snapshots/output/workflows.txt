@@ -1,0 +1,8 @@
+[medium] ./.github/workflows/a.yml:7:15: unpinned-uses: actions/setup-node@v4 uses a tag or branch that can be moved; pin it to a full 40-character commit SHA (job a, step 1)
+[high] ./.github/workflows/ci.yml:2:5: dangerous-triggers: pull_request_target runs with your repository's secrets and token on events anyone can cause, and this workflow checks out or runs the event's code; stop checking out untrusted code here or switch to pull_request
+[high] ./.github/workflows/ci.yml:3:14: excessive-permissions: write-all gives the token write access to every scope; set permissions: {} or list only the scopes you need
+[medium] ./.github/workflows/ci.yml:8:15: unpinned-uses: actions/checkout@v4 uses a tag or branch that can be moved; pin it to a full 40-character commit SHA (job build, step 1)
+[high] ./.github/workflows/ci.yml:10:16: dangerous-triggers: checks out or runs code from the event (${{ github.event.pull_request.head.sha }}) under pull_request_target with your repository's secrets and token; remove this checkout, limit it with an if: to your repository's branches, or switch to pull_request (job build, step 1)
+[high] ./.github/workflows/ci.yml:11:14: template-injection: ${{ github.event.pull_request.title }} is pasted into this run: script before it runs, so its value can run as shell commands; pass it in env: and use "$NAME" instead (job build, step 2)
+6 findings (4 high, 2 medium) in 2 workflow or action files.
+Known-vulnerable actions were not checked: no local advisory database for GitHub Actions; run `vorda db update`

@@ -1,0 +1,6 @@
+FROM debian:12.8
+RUN curl -fsSLo /tmp/install.sh https://example.com/install.sh \
+ && echo "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08  /tmp/install.sh" | sha256sum -c - \
+ && sh /tmp/install.sh
+RUN curl -fsSL https://example.com/data.json | python3 -c "import json,sys; print(json.load(sys.stdin)['version'])"
+USER nobody

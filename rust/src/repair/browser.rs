@@ -156,6 +156,11 @@ pub fn safe_extract<R: Read + std::io::Seek>(
     Ok(())
 }
 
+/// Lock `root` against other browser repairs.
+///
+/// A child forked meanwhile by another thread of this process keeps a copy of the lock's
+/// handle, and with it the lock, until it starts its own program. A held lock is therefore
+/// retried for up to two seconds.
 fn root_lock(root: &Path) -> Result<fs::File> {
     let path = root.join(".vorda-browser.lock");
     if fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -166,9 +171,21 @@ fn root_lock(root: &Path) -> Result<fs::File> {
         .truncate(false)
         .write(true)
         .open(path)?;
-    file.try_lock_exclusive()
-        .map_err(|_| Error::new("another browser repair holds this root"))?;
-    Ok(file)
+    let held = fs2::lock_contended_error().raw_os_error();
+    let mut tries = 0;
+    loop {
+        match file.try_lock_exclusive() {
+            Ok(()) => return Ok(file),
+            Err(e) if e.raw_os_error() != held => return Err(e.into()),
+            Err(_) if tries == 100 => {
+                return Err(Error::new("another browser repair holds this root"))
+            }
+            Err(_) => {
+                tries += 1;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
 }
 pub fn install(build: &Value, new: &str, url: &str) -> Result<Value> {
     let layout_dir = fs::canonicalize(field(build, "layout_dir")?)?;
@@ -480,6 +497,18 @@ pub fn run_browser(state: &Path, roots: &[PathBuf], apply: bool, undo: bool) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_lock_briefly_left_with_a_forked_child_does_not_refuse_the_next_repair() {
+        let temp = tempfile::tempdir().unwrap();
+        // A copy of the lock's handle, as a child forked by another thread holds one.
+        let held = root_lock(temp.path()).unwrap().try_clone().unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(200));
+            drop(held);
+        });
+        assert_eq!(undo_root(temp.path()).unwrap(), 0);
+        release.join().unwrap();
+    }
     #[test]
     fn undo_drops_record_left_by_install_interrupted_before_the_layout_moved() {
         let temp = tempfile::tempdir().unwrap();

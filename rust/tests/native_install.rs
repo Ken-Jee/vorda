@@ -1,4 +1,5 @@
 #![cfg(target_os = "linux")]
+mod program;
 
 use sha2::{Digest, Sha256};
 use std::{
@@ -285,8 +286,7 @@ impl Fixture {
             "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\nexit {code}\n",
             calls.display()
         );
-        fs::write(&stub, script).unwrap();
-        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+        program::write(&stub, script);
         calls
     }
 }
@@ -396,18 +396,15 @@ fn sign(secrets: &str, placeholder: bool, verify: i32) -> (Output, Vec<String>, 
     .unwrap();
     fs::write(package.join("SHA256SUMS"), "sums\n").unwrap();
     let minisign = temp.path().join("minisign");
-    fs::write(&minisign, format!("#!/bin/sh\nif [ \"$1\" = -S ]; then\n  cat >/dev/null\n  m=\n  for a; do [ -n \"$m\" ] && : > \"$a.minisig\"; [ \"$a\" = -m ] && m=1; done\n  exit 0\nfi\nexit {verify}\n")).unwrap();
-    fs::set_permissions(&minisign, fs::Permissions::from_mode(0o755)).unwrap();
+    program::write(&minisign, format!("#!/bin/sh\nif [ \"$1\" = -S ]; then\n  cat >/dev/null\n  m=\n  for a; do [ -n \"$m\" ] && : > \"$a.minisig\"; [ \"$a\" = -m ] && m=1; done\n  exit 0\nfi\nexit {verify}\n"));
     let tmp = temp.path().join("tmp");
     fs::create_dir(&tmp).unwrap();
     // INJECTOR ITEM --env VAR -- CMD...: sets VAR and runs CMD.
     let injector = temp.path().join("injector");
-    fs::write(
+    program::write(
         &injector,
         "#!/bin/sh\ncase $1 in test-key|test-password) ;; *) exit 3 ;; esac\nvar=$3\nshift 4\nexport \"$var=from the secret store\"\nexec \"$@\"\n",
-    )
-    .unwrap();
-    fs::set_permissions(&injector, fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let mut command = Command::new("bash");
     command
         .arg(release.join("sign-native.sh"))
@@ -517,7 +514,7 @@ fn combining_lists_every_build_and_the_installer_in_one_checksum_file() {
     let temp = tempfile::tempdir().unwrap();
     fs::write(temp.path().join("artifact"), ARTIFACT).unwrap();
     let mut targets = MUSL.to_vec();
-    targets.push("x86_64-unknown-linux-gnu");
+    targets.extend(["aarch64-apple-darwin", "x86_64-pc-windows-msvc"]);
     let packages = packages(temp.path(), &targets);
     let release = temp.path().join("release");
     let combined = combine(&release, &packages);
@@ -534,9 +531,11 @@ fn combining_lists_every_build_and_the_installer_in_one_checksum_file() {
     assert_eq!(
         names,
         [
+            "install.ps1",
             "install.sh",
+            "vorda-0.2.0-aarch64-apple-darwin",
             "vorda-0.2.0-aarch64-unknown-linux-musl",
-            "vorda-0.2.0-x86_64-unknown-linux-gnu",
+            "vorda-0.2.0-x86_64-pc-windows-msvc.exe",
             "vorda-0.2.0-x86_64-unknown-linux-musl",
         ]
     );
@@ -615,8 +614,7 @@ fn installer_checks_the_release_signature_when_minisign_is_available() {
             "#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{}'\nexit {code}\n",
             calls.display()
         );
-        fs::write(tools.join("minisign"), script).unwrap();
-        fs::set_permissions(tools.join("minisign"), fs::Permissions::from_mode(0o755)).unwrap();
+        program::write(&tools.join("minisign"), script);
     };
     stub(0);
     let unsigned = run_installer(&release, &tools, &temp.path().join("unsigned"));
@@ -663,12 +661,164 @@ fn installer_checks_the_release_signature_when_minisign_is_available() {
     assert!(!installed("bad").exists());
 
     // A valid manifest signature does not excuse a bad executable signature.
-    fs::write(
-        tools.join("minisign"),
+    program::write(
+        &tools.join("minisign"),
         "#!/bin/sh\ncase \"$*\" in *SHA256SUMS.minisig*) exit 0 ;; esac\nexit 1\n",
-    )
-    .unwrap();
+    );
     let bad_exe = run_installer(&release, &tools, &temp.path().join("bad-exe"));
     assert_eq!(bad_exe.status.code(), Some(1));
+    // The executable's signature is what failed, not the manifest's.
+    let stderr = String::from_utf8_lossy(&bad_exe.stderr);
+    assert!(
+        stderr.contains("vorda-0.2.0-")
+            && stderr.contains(".minisig failed signature verification"),
+        "{stderr}"
+    );
     assert!(!installed("bad-exe").exists());
+}
+
+#[test]
+fn installer_picks_the_build_for_the_reported_os_and_cpu() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join("artifact"), ARTIFACT).unwrap();
+    let mut targets = MUSL.to_vec();
+    targets.extend(["aarch64-apple-darwin", "x86_64-apple-darwin"]);
+    let packages = packages(temp.path(), &targets);
+    // Each build gets distinct bytes so the installed file shows which one was chosen.
+    for (package, target) in packages.iter().zip(&targets) {
+        let name = format!("vorda-0.2.0-{target}");
+        fs::write(package.join(&name), target.as_bytes()).unwrap();
+        let digest = format!("{:x}", Sha256::digest(target.as_bytes()));
+        fs::write(package.join("SHA256SUMS"), format!("{digest}  {name}\n")).unwrap();
+    }
+    let release = temp.path().join("release");
+    assert!(combine(&release, &packages).status.success());
+    let tools = temp.path().join("tools");
+    link_tools(
+        &tools,
+        &[
+            "sh",
+            "grep",
+            "head",
+            "cut",
+            "cp",
+            "sha256sum",
+            "mktemp",
+            "mkdir",
+            "chmod",
+            "mv",
+            "rm",
+        ],
+    );
+    let uname = |os: &str, cpu: &str| {
+        let script = format!("#!/bin/sh\ncase $1 in -s) echo {os} ;; -m) echo {cpu} ;; esac\n");
+        program::write(&tools.join("uname"), script);
+    };
+    for (os, cpu, target) in [
+        ("Darwin", "arm64", "aarch64-apple-darwin"),
+        ("Darwin", "x86_64", "x86_64-apple-darwin"),
+        ("Linux", "aarch64", "aarch64-unknown-linux-musl"),
+    ] {
+        uname(os, cpu);
+        let dir = temp.path().join(format!("{os}-{cpu}"));
+        let out = run_installer(&release, &tools, &dir);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(fs::read(dir.join("bin/vorda")).unwrap(), target.as_bytes());
+    }
+    uname("MINGW64_NT-10.0-26100", "x86_64");
+    let windows = run_installer(&release, &tools, &temp.path().join("windows"));
+    assert_eq!(windows.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&windows.stderr).contains("install.ps1 | iex"));
+}
+
+/// A minimal arm64 Mach-O file: LC_UUID, then an ad-hoc linker signature over two 4 KiB pages.
+fn macho(uuid: u8) -> Vec<u8> {
+    let mut f = Vec::new();
+    for v in [0xFEED_FACFu32, 0x0100_000C, 0, 2, 2, 40, 0, 0] {
+        f.extend(v.to_le_bytes());
+    }
+    f.extend(0x1Bu32.to_le_bytes());
+    f.extend(24u32.to_le_bytes());
+    f.extend([uuid; 16]);
+    let (code_limit, hash_offset) = (8192u32, 90u32);
+    let cd_len = hash_offset + 2 * 32;
+    f.extend(0x1Du32.to_le_bytes());
+    f.extend(16u32.to_le_bytes());
+    f.extend(code_limit.to_le_bytes());
+    f.extend((20 + cd_len).to_le_bytes());
+    f.extend((f.len()..code_limit as usize).map(|i| (i % 251) as u8));
+    for v in [0xFADE_0CC0u32, 20 + cd_len, 1, 0, 20] {
+        f.extend(v.to_be_bytes());
+    }
+    for v in [
+        0xFADE_0C02u32,
+        cd_len,
+        0x20400,
+        0x20002,
+        hash_offset,
+        88,
+        0,
+        2,
+        code_limit,
+    ] {
+        f.extend(v.to_be_bytes());
+    }
+    // Hash size and type, platform, page size (log2), then the version 0x20400 fields
+    // (scatter, team, codeLimit64, exec segment) left zero, then the identifier.
+    f.extend([32, 2, 0, 12]);
+    f.extend([0; 48]);
+    f.extend([b't', 0]);
+    // The page hashes the linker wrote for this UUID.
+    for page in f[..code_limit as usize].to_vec().chunks(4096) {
+        f.extend(Sha256::digest(page));
+    }
+    f
+}
+
+fn macho_uuid(path: &Path) -> Output {
+    Command::new("python3")
+        .arg("-I")
+        .arg(repo().join("rust/release/macho-uuid.py"))
+        .arg(path)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn macos_builds_that_differ_only_in_the_linker_uuid_end_up_identical_and_validly_signed() {
+    let temp = tempfile::tempdir().unwrap();
+    let (a, b) = (temp.path().join("a"), temp.path().join("b"));
+    fs::write(&a, macho(1)).unwrap();
+    fs::write(&b, macho(2)).unwrap();
+    for path in [&a, &b] {
+        let out = macho_uuid(path);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+    let fixed = fs::read(&a).unwrap();
+    assert_eq!(fixed, fs::read(&b).unwrap());
+    let uuid = &fixed[40..56];
+    assert_ne!(uuid, [1; 16]);
+    assert_eq!((uuid[6] >> 4, uuid[8] >> 6), (5, 2));
+    // Every page hash in the signature matches the edited pages.
+    let hashes = 8192 + 20 + 90;
+    for (n, page) in fixed[..8192].chunks(4096).enumerate() {
+        assert_eq!(
+            &fixed[hashes + 32 * n..hashes + 32 * (n + 1)],
+            Sha256::digest(page).as_slice()
+        );
+    }
+    // Running it again changes nothing; a file that is not Mach-O is refused untouched.
+    assert!(macho_uuid(&a).status.success());
+    assert_eq!(fs::read(&a).unwrap(), fixed);
+    fs::write(&b, ARTIFACT).unwrap();
+    assert!(!macho_uuid(&b).status.success());
+    assert_eq!(fs::read(&b).unwrap(), ARTIFACT);
 }

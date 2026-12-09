@@ -1,0 +1,1 @@
+A clustered Redis replication group for payment tokens with KMS, an AUTH token and a member cache cluster.

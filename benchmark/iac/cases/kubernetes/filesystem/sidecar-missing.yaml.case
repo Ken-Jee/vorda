@@ -1,0 +1,38 @@
+# Main container has a read-only root filesystem; the metrics sidecar does not set it
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory
+  labels:
+    app: inventory
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: inventory
+  template:
+    metadata:
+      labels:
+        app: inventory
+    spec:
+      containers:
+        - name: inventory
+          image: registry.example.com/shop/inventory:4.4.0
+          securityContext:
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+        - name: statsd-exporter
+          image: registry.example.com/obs/statsd-exporter:0.27.2
+          resources:
+            limits:
+              cpu: 50m
+              memory: 64Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}

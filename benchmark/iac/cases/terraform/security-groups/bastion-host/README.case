@@ -1,0 +1,1 @@
+A typical bastion host: one EC2 instance in a public subnet and its inline security group.

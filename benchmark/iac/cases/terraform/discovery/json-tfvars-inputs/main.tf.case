@@ -1,0 +1,25 @@
+provider "aws" {
+  region = "ap-southeast-1"
+}
+
+variable "redshift_public" {
+  type    = bool
+  default = false
+}
+
+variable "redshift_encrypted" {
+  type    = bool
+  default = true
+}
+
+resource "aws_redshift_cluster" "warehouse" {
+  cluster_identifier          = "warehouse"
+  node_type                   = "ra3.xlplus"
+  number_of_nodes             = 2
+  database_name               = "analytics"
+  master_username             = "admin"
+  manage_master_password      = true
+  publicly_accessible         = var.redshift_public
+  encrypted                   = var.redshift_encrypted
+  skip_final_snapshot         = true
+}

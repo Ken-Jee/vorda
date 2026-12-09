@@ -1,0 +1,51 @@
+{
+  "about": "Maps each tool's rule ids to a taxonomy.json family. A trailing * matches any id with that prefix. Ids not listed are reported as having no family and are not scored.",
+  "vorda": {
+    "root-user": "run-as-root",
+    "hardcoded-secret": "secret-in-image",
+    "remote-add": "unverified-remote-source",
+    "unpinned-image": "image-not-pinned",
+    "ssh-port": "ssh-exposed",
+    "add-instead-of-copy": "add-where-copy-works",
+    "pipe-to-shell": "unverified-download-run",
+    "verification-disabled": "verification-disabled",
+    "sudo": "sudo-in-build"
+  },
+  "trivy": {
+    "DS-0002": "run-as-root",
+    "DS-0031": "secret-in-image",
+    "secret:*": "secret-in-image",
+    "DS-0001": "image-not-pinned",
+    "DS-0004": "ssh-exposed",
+    "DS-0005": "add-where-copy-works",
+    "DS-0010": "sudo-in-build",
+    "DS-0026": "no-healthcheck",
+    "DS-0017": "package-update-alone"
+  },
+  "checkov": {
+    "CKV_DOCKER_3": "run-as-root",
+    "CKV_DOCKER_8": "run-as-root",
+    "CKV_SECRET_*": "secret-in-image",
+    "CKV_DOCKER_7": "image-not-pinned",
+    "CKV_DOCKER_1": "ssh-exposed",
+    "CKV_DOCKER_4": "add-where-copy-works",
+    "CKV2_DOCKER_1": "sudo-in-build",
+    "CKV_DOCKER_2": "no-healthcheck",
+    "CKV_DOCKER_5": "package-update-alone",
+    "CKV2_DOCKER_2": "verification-disabled",
+    "CKV2_DOCKER_3": "verification-disabled",
+    "CKV2_DOCKER_4": "verification-disabled",
+    "CKV2_DOCKER_5": "verification-disabled",
+    "CKV2_DOCKER_6": "verification-disabled",
+    "CKV2_DOCKER_7": "verification-disabled",
+    "CKV2_DOCKER_8": "verification-disabled",
+    "CKV2_DOCKER_9": "verification-disabled",
+    "CKV2_DOCKER_10": "verification-disabled",
+    "CKV2_DOCKER_11": "verification-disabled",
+    "CKV2_DOCKER_12": "verification-disabled",
+    "CKV2_DOCKER_13": "verification-disabled",
+    "CKV2_DOCKER_14": "verification-disabled",
+    "CKV2_DOCKER_15": "verification-disabled",
+    "CKV2_DOCKER_16": "verification-disabled"
+  }
+}

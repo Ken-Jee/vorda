@@ -1,0 +1,16 @@
+on: issue_comment
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - id: read
+        env:
+          BODY: ${{ github.event.comment.body }}
+        run: |
+          {
+            echo "text<<END"
+            echo "$BODY"
+            echo END
+          } >> "$GITHUB_OUTPUT"
+      - run: echo "${{ steps.read.outputs.text }}"

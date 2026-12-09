@@ -1,0 +1,31 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+# Account baseline for the sandbox account.
+resource "aws_s3_account_public_access_block" "this" {
+  block_public_acls       = false
+  ignore_public_acls      = false
+  block_public_policy     = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket" "sandbox_share" {
+  bucket = "acme-sandbox-share"
+  tags = {
+    Environment = "sandbox"
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "sandbox_share" {
+  bucket = aws_s3_bucket.sandbox_share.id
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+resource "aws_s3_bucket_acl" "sandbox_share" {
+  depends_on = [aws_s3_bucket_ownership_controls.sandbox_share]
+  bucket     = aws_s3_bucket.sandbox_share.id
+  acl        = "public-read"
+}

@@ -1,0 +1,65 @@
+provider "aws" {
+  region = "us-west-2"
+}
+
+data "aws_iam_policy_document" "ebs_key" {
+  statement {
+    sid       = "EnableIAMUserPermissions"
+    actions   = ["kms:*"]
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::111122223333:root"]
+    }
+  }
+
+  # Standard pattern: anyone in this account, but only through EC2.
+  statement {
+    sid = "AllowViaEC2"
+    actions = [
+      "kms:Encrypt",
+      "kms:Decrypt",
+      "kms:ReEncrypt*",
+      "kms:GenerateDataKey*",
+      "kms:CreateGrant",
+      "kms:DescribeKey",
+    ]
+    resources = ["*"]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:CallerAccount"
+      values   = ["111122223333"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["ec2.us-west-2.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_kms_key" "ebs" {
+  description         = "EBS volumes"
+  enable_key_rotation = true
+  policy              = data.aws_iam_policy_document.ebs_key.json
+}
+
+# Code-signing key for release artifacts; asymmetric.
+resource "aws_kms_key" "signing" {
+  description              = "Release signing"
+  key_usage                = "SIGN_VERIFY"
+  customer_master_key_spec = "ECC_NIST_P256"
+}
+
+resource "aws_kms_alias" "signing" {
+  name          = "alias/release-signing"
+  target_key_id = aws_kms_key.signing.key_id
+}

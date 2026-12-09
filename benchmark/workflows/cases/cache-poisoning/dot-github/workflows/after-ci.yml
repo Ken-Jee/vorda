@@ -1,0 +1,21 @@
+name: after ci
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+permissions:
+  contents: read
+cache-mode: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: out
+          key: out-${{ github.event.workflow_run.head_sha }}
+  none:
+    runs-on: ubuntu-latest
+    cache-mode: none
+    steps:
+      - run: echo done

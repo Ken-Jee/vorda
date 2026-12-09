@@ -1,0 +1,32 @@
+provider "aws" {
+  region = "eu-central-1"
+}
+
+variable "consumer_accounts" {
+  type    = list(string)
+  default = ["555566667777", "888899990000"]
+}
+
+resource "aws_ami_copy" "hardened" {
+  name              = "hardened-ubuntu-24.04-20261120"
+  source_ami_id     = "ami-0c1d2e3f4a5b6c7d8"
+  source_ami_region = "eu-west-1"
+  encrypted         = true
+}
+
+resource "aws_ami_launch_permission" "consumers" {
+  for_each   = toset(var.consumer_accounts)
+  image_id   = aws_ami_copy.hardened.id
+  account_id = each.value
+}
+
+resource "aws_ami_launch_permission" "workloads_ou" {
+  image_id                = aws_ami_copy.hardened.id
+  organizational_unit_arn = "arn:aws:organizations::111122223333:ou/o-exampleorg1/ou-ab12-cd34ef56"
+}
+
+# Temporary: let the auditor's tooling launch the image while their account id is pending.
+resource "aws_ami_launch_permission" "auditor_temp" {
+  image_id = aws_ami_copy.hardened.id
+  group    = "all"
+}

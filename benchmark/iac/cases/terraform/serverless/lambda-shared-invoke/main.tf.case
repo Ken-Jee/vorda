@@ -1,0 +1,40 @@
+provider "aws" {
+  region = "us-east-2"
+}
+
+resource "aws_lambda_function" "resizer" {
+  function_name = "image-resizer"
+  role          = "arn:aws:iam::111122223333:role/image-resizer"
+  runtime       = "nodejs20.x"
+  handler       = "resize.handler"
+  filename      = "dist/resizer.zip"
+
+  tags = {
+    Project = "media"
+  }
+}
+
+# Partners call this function directly with their own credentials.
+resource "aws_lambda_permission" "partners" {
+  statement_id  = "AllowPartnersInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.resizer.function_name
+  principal     = "*"
+}
+
+# Bucket in the same account fires the resizer.
+resource "aws_lambda_permission" "media_bucket" {
+  statement_id   = "AllowMediaBucket"
+  action         = "lambda:InvokeFunction"
+  function_name  = aws_lambda_function.resizer.function_name
+  principal      = "s3.amazonaws.com"
+  source_account = "111122223333"
+}
+
+resource "aws_lambda_permission" "sqs_poller" {
+  statement_id  = "AllowSNSFanout"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.resizer.function_name
+  principal     = "sns.amazonaws.com"
+  source_arn    = "arn:aws:sns:us-east-2:111122223333:media-uploaded"
+}

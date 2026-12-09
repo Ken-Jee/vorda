@@ -1,0 +1,75 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+data "aws_ssoadmin_instances" "this" {}
+
+locals {
+  sso_instance_arn = tolist(data.aws_ssoadmin_instances.this.arns)[0]
+}
+
+resource "aws_iam_role" "platform_ops" {
+  name = "platform-ops"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:aws:iam::111122223333:role/ops-jump" }
+    }]
+  })
+
+  managed_policy_arns = [
+    "arn:aws:iam::aws:policy/IAMFullAccess",
+    "arn:aws:iam::aws:policy/AmazonEC2FullAccess",
+  ]
+}
+
+resource "aws_iam_role" "developer" {
+  name = "developer"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Action    = "sts:AssumeRole"
+      Principal = { AWS = "arn:aws:iam::111122223333:root" }
+    }]
+  })
+  managed_policy_arns = ["arn:aws:iam::aws:policy/PowerUserAccess"]
+}
+
+resource "aws_ssoadmin_permission_set" "admin" {
+  name             = "AWSAdministratorAccess"
+  instance_arn     = local.sso_instance_arn
+  session_duration = "PT1H"
+}
+
+resource "aws_ssoadmin_managed_policy_attachment" "admin" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.admin.arn
+  managed_policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
+}
+
+resource "aws_ssoadmin_permission_set" "viewer" {
+  name         = "ViewOnly"
+  instance_arn = local.sso_instance_arn
+}
+
+resource "aws_ssoadmin_managed_policy_attachment" "viewer" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.viewer.arn
+  managed_policy_arn = "arn:aws:iam::aws:policy/job-function/ViewOnlyAccess"
+}
+
+resource "aws_ssoadmin_permission_set_inline_policy" "viewer_extra" {
+  instance_arn       = local.sso_instance_arn
+  permission_set_arn = aws_ssoadmin_permission_set.viewer.arn
+  inline_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["ce:GetCostAndUsage", "ce:GetDimensionValues"]
+      Resource = "*"
+    }]
+  })
+}

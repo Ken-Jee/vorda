@@ -1,0 +1,47 @@
+# kubectl get -o yaml style List holding a Service and a Deployment with a hostPath and hostPort
+apiVersion: v1
+kind: List
+items:
+  - apiVersion: v1
+    kind: Service
+    metadata:
+      name: node-proxy
+    spec:
+      selector:
+        app: node-proxy
+      ports:
+        - port: 3128
+  - apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: node-proxy
+      labels:
+        app: node-proxy
+    spec:
+      replicas: 1
+      selector:
+        matchLabels:
+          app: node-proxy
+      template:
+        metadata:
+          labels:
+            app: node-proxy
+        spec:
+          containers:
+            - name: proxy
+              image: registry.example.com/net/squid:6.12
+              ports:
+                - containerPort: 3128
+                  hostPort: 3128
+              volumeMounts:
+                - name: host-etc
+                  mountPath: /host/etc
+                  readOnly: true
+              resources:
+                limits:
+                  cpu: 200m
+                  memory: 256Mi
+          volumes:
+            - name: host-etc
+              hostPath:
+                path: /etc

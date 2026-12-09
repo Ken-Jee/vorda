@@ -1,0 +1,4 @@
+FROM alpine:3.21
+RUN addgroup -S app && adduser -S -G app app
+USER 10001:10001
+CMD ["sh"]

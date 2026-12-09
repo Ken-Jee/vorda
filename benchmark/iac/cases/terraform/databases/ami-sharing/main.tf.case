@@ -1,0 +1,37 @@
+provider "aws" {
+  region = "us-east-1"
+}
+
+resource "aws_ami_from_instance" "base" {
+  name               = "company-base-2026-11"
+  source_instance_id = "i-0fedcba9876543210"
+
+  tags = {
+    Image = "base"
+  }
+}
+
+# Share the base image with the staging account.
+resource "aws_ami_launch_permission" "staging" {
+  image_id   = aws_ami_from_instance.base.id
+  account_id = "222233334444"
+}
+
+# Share with every account in the organization.
+resource "aws_ami_launch_permission" "org" {
+  image_id         = aws_ami_from_instance.base.id
+  organization_arn = "arn:aws:organizations::111122223333:organization/o-exampleorg1"
+}
+
+resource "aws_ami_copy" "community" {
+  name              = "community-edition-1.4"
+  source_ami_id     = "ami-0a0b0c0d0e0f01020"
+  source_ami_region = "us-west-2"
+  encrypted         = false
+}
+
+# Community edition is published for anyone to launch.
+resource "aws_ami_launch_permission" "community" {
+  image_id = aws_ami_copy.community.id
+  group    = "all"
+}

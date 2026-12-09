@@ -4,17 +4,27 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 pub mod agentbom;
+mod baseline;
 pub mod browsers;
 pub mod container;
 pub mod cpe;
 pub mod distro;
+pub mod epssdb;
 pub mod feeds;
+mod findings_cli;
+pub mod iac;
 pub mod input;
 pub mod inventory;
 pub mod osvdb;
+pub mod osvdelta;
 pub mod outputs;
+pub mod own_code;
 pub mod priority;
+pub mod sarif;
+pub mod secrets;
 pub mod versions;
+pub mod workflows;
+mod yaml_tree;
 
 pub fn inventory(options: &InventoryOptions) -> Result<Record> {
     inventory::collect(options)
@@ -31,6 +41,7 @@ pub(crate) fn error(message: impl ToString) -> Error {
         http_status: None,
         usage: false,
         busy: false,
+        hint: None,
     }
 }
 pub(crate) fn record(value: Value) -> Record {

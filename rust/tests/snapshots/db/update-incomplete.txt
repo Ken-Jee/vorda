@@ -1,0 +1,5 @@
+Loading advisories from mirror into ~/.cache/vorda/advisory-db
+  ✓ npm                   2 advisories      0.0 s
+  ✗ KEV             not updated: cannot read mirror/kev.json: No such file or directory (os error 2)
+  ✓ EPSS                  1 score           0.0 s
+Advisory database update incomplete: KEV did not update (see above).

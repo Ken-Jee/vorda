@@ -1,0 +1,34 @@
+name: code inputs
+on: issue_comment
+
+permissions:
+  contents: read
+
+jobs:
+  run-code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/cli@089eac9d8cc39f5d003e94f8b65efc51076c9cbd # v2.1.0
+        with:
+          inlineScript: az group show --name "${{ github.event.comment.body }}"
+      - uses: appleboy/ssh-action@029f5b4aeeeb58fdfe1410a5d17f967dacf36262 # v1.0.3
+        with:
+          host: deploy.example.com
+          script: |
+            cd /srv/app
+            git checkout "${{ github.event.issue.title }}"
+      - uses: mikefarah/yq@8bf425b4d1344db7cd469a8d10a390876e0c77fd # v4.44.1
+        with:
+          cmd: yq '.version = "${{ github.event.comment.body }}"' chart.yaml
+      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea # v7.0.1
+        with:
+          script: console.log("${{ github.event.issue.title }}")
+      - uses: azure/cli@089eac9d8cc39f5d003e94f8b65efc51076c9cbd # v2.1.0
+        with:
+          inlineScript: az group show --name "${{ github.event.issue.number }}"
+      - uses: azure/login@a65d910e8af852a8061c627c456678983e180302 # v2.2.0
+        with:
+          creds: ${{ github.event.comment.body }}
+      - uses: peter-evans/create-or-update-comment@71345be0265236311c031f5c7866368bd1eff043 # v4.0.0
+        with:
+          body: "Thanks for ${{ github.event.comment.body }}"

@@ -3,9 +3,12 @@ pub mod connect;
 pub mod dashboard;
 pub mod hub_mcp;
 pub mod mcp;
+pub mod review;
 pub mod skill_copy;
+pub mod triage;
 use crate::cli::outln;
 use crate::{
+    error::Hint,
     policy::Modes,
     repair::{commands::*, Repairs},
     store::Store,
@@ -17,6 +20,7 @@ use std::{collections::BTreeMap, path::Path};
 pub fn text<'a>(v: &'a Value, key: &str) -> Result<&'a str> {
     field(v, key)
 }
+const ARITY: &str = "missing or extra positional arguments";
 pub struct Args {
     values: BTreeMap<String, Vec<String>>,
     positions: Vec<String>,
@@ -62,8 +66,13 @@ impl Args {
         Ok(result)
     }
     fn arity(self, min: usize, max: usize) -> Result<Self> {
-        if !(min..=max).contains(&self.positions.len()) {
-            return Err(Error::usage("missing or extra positional arguments"));
+        let count = self.positions.len();
+        if !(min..=max).contains(&count) {
+            return Err(Error::usage(ARITY).with_hint(Hint::Arity {
+                missing: min.saturating_sub(count),
+                extra: self.positions.get(max).cloned(),
+                usage: String::new(),
+            }));
         }
         Ok(self)
     }
@@ -139,7 +148,7 @@ pub fn reviewer(modes: &Modes) -> Result<String> {
     }
 }
 // Per-command help, printed after "Usage: vorda ".
-const HELP_DASHBOARD: &str = "dashboard [--bind ADDRESS] [--port PORT] [--token] [--allow-writes] [--fix-config FILE]\n\nServe the local web dashboard of saved scans and print its URL.\n\n  --bind ADDRESS     IP address or localhost (default 127.0.0.1); beyond loopback needs --token\n  --port PORT        Port to listen on (default 7780; 0 picks a free port)\n  --token            Require login token (VORDA_DASHBOARD_TOKEN; random if unset and in URL on terminals only)\n  --allow-writes     Turn on review, repair, publish and mode controls (also turns on --token)\n  --fix-config FILE  Fix engine config (policy, fleet file, machine)\n\nWith --allow-writes, whoever holds the token acts as this OS user.";
+const HELP_DASHBOARD: &str = "dashboard [--bind ADDRESS] [--port PORT] [--token] [--allow-writes] [--fix-config FILE]\n\nServe the local web dashboard of saved scans. At a terminal it prints\n\"Vorda dashboard: URL (Ctrl+C to stop)\"; otherwise it prints just the URL, for scripts.\n\n  --bind ADDRESS     IP address or localhost (default 127.0.0.1); beyond loopback needs --token\n  --port PORT        Port to listen on (default 7780; 0 picks a free port)\n  --token            Require login token (VORDA_DASHBOARD_TOKEN; random if unset and in URL on terminals only)\n  --allow-writes     Turn on review, repair, publish and mode controls (also turns on --token)\n  --fix-config FILE  Fix engine config (policy, fleet file, machine)\n\nWith --allow-writes, whoever holds the token acts as this OS user.";
 const HELP_REPAIR: &str = "repair --config FILE {claim,plan,apply,verify,release,approve,deny,draft,drafts,dismiss,publish,recover} [--item ID] [--agent NAME] [--repo DIR] [--manager apt] [--package NAME] [--old VERSION] [--new VERSION] [--locked] [--apply] [--reviewer NAME] [--digest SHA256] [--repository OWNER/REPO] [--base BRANCH] [--branch BRANCH]\n\nPlan, review and apply reviewed dependency repairs.\n\n  --config FILE            Repair config file (host-approved checks and policy)\n  --item ID                Repair item ID (required for all actions except drafts)\n  --agent NAME             Agent name (default local)\n  --repo DIR               Repository folder for a repo plan\n  --manager apt            Package manager for an OS plan (default apt)\n  --package NAME           Package name for plan\n  --old VERSION            Current package version for plan\n  --new VERSION            Target package version for plan\n  --locked                 Resolve and review both npm manifest and lockfile\n  --apply                  Apply defaults to a dry run; --apply makes the change\n  --reviewer NAME          Must match the current OS user\n  --digest SHA256          Digest from the exact reviewed draft; required for approve, deny, publish\n  --repository OWNER/REPO  Explicit GitHub repository for publish\n  --base BRANCH            Destination base branch for publish\n  --branch BRANCH          New branch for publish\n\nThe repair contract is in docs/repair-contract.md.";
 const HELP_CONNECT: &str = "connect [{claude-code,codex,cursor,claude-desktop}] [--home DIR] [--config FILE] [--apply] [--undo RECEIPT]\n       connect {claude-code,codex} --hub URL --reader-env ENV_NAME [--ca-file PATH] [--name NAME] [--apply]\n       connect {claude-code,codex} --skill [--skill-dir DIR] [--apply]\n\nAdd Vorda to an agent client's config. Without --apply, shows the change and writes nothing.\n\n  --home DIR             Home folder for locating client config\n  --config FILE          Explicit client config file\n  --apply                Write the change and save an undo receipt\n  --undo RECEIPT         Revert a connect receipt (takes no other connect option except --home)\n  --hub URL              Add a vorda-fleet hub-mcp entry (claude-code and codex)\n  --reader-env ENV_NAME  Upper-case env var name (at most 31 characters) for the reader credential\n  --ca-file PATH         CA certificate file for the hub\n  --name NAME            MCP entry name for --hub (default vorda-fleet)\n  --skill                Copy the vorda skill\n  --skill-dir DIR        Target folder for --skill";
 const HELP_FIX: &str = "fix [--dry-run] [--chromium] [--apply] [--undo] [--root DIR]\n\nPrint JSON fix commands for saved findings using known fixed versions and each lockfile's package\nmanager. Without --chromium --apply it changes nothing. Rescan after upgrading.\n\n  --dry-run   Change nothing (default when printing commands or previewing --chromium)\n  --chromium  Swap a Chromium build for a checksum- and size-verified same-major upstream build\n  --apply     Do the Chromium swap with a backup (with --chromium only; previews without --apply)\n  --undo      Restore the Chromium backup (with --chromium only)\n  --root DIR  Where to look for Chromium builds (repeatable)";
@@ -147,27 +156,51 @@ const HELP_HOOK: &str = "hook [--reader NAME] [--event {SessionStart,UserPromptS
 const HELP_SNIPPET: &str = "snippet {agents,claude-hook,mcp,codex}\n\nPrint a setup snippet to paste. Each uses this executable's full path and state folder.\n\n  agents       Line for an agent instructions file telling it to read the mailbox at session start\n  claude-hook  Claude Code hook JSON that runs vorda hook\n  mcp          MCP server JSON for clients that take mcpServers\n  codex        Codex config.toml block";
 const HELP_MODE: &str = "mode [{watch,advise,fix}] [--machine NAME] [--agent NAME] [--fleet FILE]\n\nWith no mode, print the current mode and why. With a mode, set it in the fleet file for the whole\nfleet, one machine or one agent (not both). Changing the mode never applies a change on its own.\n\n  watch           Collect findings without proposing changes\n  advise          Prepare advice for review\n  fix             Let approved changes run only when policy also allows them\n  --machine NAME  Target one machine (cannot be combined with --agent when setting a mode)\n  --agent NAME    Target one agent (cannot be combined with --machine when setting a mode)\n  --fleet FILE    Fleet file (default vorda.yaml in the current folder)";
 const HELP_CAN: &str = "can AGENT ACTION [--machine NAME] [--group NAME] [--fleet FILE]\n\nPrint yes, ask or no with the reason; exits 0 only for yes, and 1 otherwise. ACTION is one of:\nbrowsers, lockfiles, os-packages, containers, agent-tools, config. kernel, sshd, bootloader and\npackage-manager are always no, and every action is no unless the mode is fix.\n\n  --machine NAME  Check policy for this machine\n  --group NAME    Check policy for this group\n  --fleet FILE    Fleet file (default vorda.yaml)";
+/// The help text after "Usage: vorda " for each command this module runs.
+fn help(command: &str) -> Option<&'static str> {
+    Some(match command {
+        "dashboard"=>HELP_DASHBOARD,
+        "repair"=>HELP_REPAIR,
+        "repair-mcp"=>"repair-mcp --config FILE --agent NAME",
+        "connect"=>HELP_CONNECT,
+        "watch"=>"watch {install,uninstall,status} [--backend {systemd,cron,launchd,windows}] [--machine | --root DIR] [--os-packages] [--tools] [--browsers] [--offline-db | --online] [--no-db-refresh] [--advisory-interval MIN]\n\nWith no --root, scheduled scans check this machine (unless an earlier install saved a root). Pass --root DIR to schedule a project scan; later installs remember it until you pass --machine to switch back.\nThe daily offline job on systemd and cron runs `vorda db update` before it scans. The download sends no package names. Use --no-db-refresh to turn off automatic updates. On other backends, and when automatic updates are off, run `vorda db update` daily. A missing or stale database makes scheduled scans record unknown (exit 2), with no network fallback.\nOffline-db watches also run `vorda check --new-advisories` every 15 minutes, starting 4 minutes past the hour. Each run downloads only OSV's latest changes and matches them against the inventory saved by the hourly check. Use --advisory-interval MIN to set 5, 6, 10, 12, 15, 20, 30 or 60 minutes; later installs keep that value. Online watches do not schedule this job.\n--offline-db schedules scans against the local advisory database with no network fallback.\n--online schedules scans that explicitly send package names and versions to OSV.dev.\nThe chosen mode is saved in watch.json and passed explicitly to every backend's scan command (passing both is rejected). Without either flag, scheduled scans follow the config, environment, or CLI advisory default.",
+        "fix"=>HELP_FIX,
+        "hook"=>HELP_HOOK,
+        "snippet"=>HELP_SNIPPET,
+        "mode"=>HELP_MODE,
+        "can"=>HELP_CAN,
+        "mcp"=>"mcp",
+        _ => return None,
+    })
+}
+/// The first help line with its options folded into `[options]`, keeping the positional
+/// arguments (`watch {install,uninstall,status} [options]`, `mode [{watch,advise,fix}] [options]`).
+fn synopsis(help: &str) -> String {
+    let usage = help.lines().next().unwrap_or_default();
+    match usage.find(" [--") {
+        Some(at) => format!("{} [options]", &usage[..at]),
+        None => usage.to_string(),
+    }
+}
 pub fn run(args: &[String], state: &Path) -> Result<i32> {
     let (command, rest) = args
         .split_first()
         .ok_or_else(|| Error::usage("command is required"))?;
     if rest.iter().any(|a| a == "--help" || a == "-h") {
-        let usage=match command.as_str(){
-            "dashboard"=>HELP_DASHBOARD,
-            "repair"=>HELP_REPAIR,
-            "repair-mcp"=>"repair-mcp --config FILE --agent NAME",
-            "connect"=>HELP_CONNECT,
-            "watch"=>"watch {install,uninstall,status} [--backend {systemd,cron,launchd,windows}] [--machine | --root DIR] [--os-packages] [--tools] [--browsers] [--offline-db | --online] [--no-db-refresh]\n\nWith no --root, scheduled scans check this machine (unless an earlier install saved a root). Pass --root DIR to schedule a project scan; later installs remember it until you pass --machine to switch back.\nThe daily offline job on systemd and cron runs `vorda db update` before it scans. The download sends no package names. Use --no-db-refresh to turn off automatic updates. On other backends, and when automatic updates are off, run `vorda db update` daily. A missing or stale database makes scheduled scans record unknown (exit 2), with no network fallback.\n--offline-db schedules scans against the local advisory database with no network fallback.\n--online schedules scans that explicitly send package names and versions to OSV.dev.\nThe chosen mode is saved in watch.json and passed explicitly to every backend's scan command (passing both is rejected). Without either flag, scheduled scans follow the config, environment, or CLI advisory default.",
-            "fix"=>HELP_FIX,
-            "hook"=>HELP_HOOK,
-            "snippet"=>HELP_SNIPPET,
-            "mode"=>HELP_MODE,
-            "can"=>HELP_CAN,
-            "mcp"=>"mcp", _=>return Err(Error::usage("unrecognized command"))};
+        let usage = help(command).ok_or_else(|| Error::usage("unrecognized command"))?;
         outln(format_args!("Usage: vorda {usage}"))?;
         return Ok(0);
     }
-    match command.as_str() {
+    dispatch(command, rest, state).map_err(|mut error| {
+        // At a terminal, a wrong argument count shows the arguments the command takes.
+        if let Some(Hint::Arity { usage, .. }) = error.hint.as_deref_mut() {
+            *usage = synopsis(help(command).unwrap_or_default());
+        }
+        error
+    })
+}
+fn dispatch(command: &str, rest: &[String], state: &Path) -> Result<i32> {
+    match command {
         "dashboard" => {
             let a = Args::parse(
                 rest,
@@ -416,7 +449,7 @@ pub fn run(args: &[String], state: &Path) -> Result<i32> {
                     "machine",
                     "no-db-refresh",
                 ],
-                &["backend", "root"],
+                &["backend", "root", "advisory-interval"],
             )?
             .arity(1, 1)?;
             if ![Some("install"), Some("uninstall"), Some("status")].contains(&a.position(0)) {

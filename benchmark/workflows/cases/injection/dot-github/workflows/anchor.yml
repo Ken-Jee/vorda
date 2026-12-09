@@ -1,0 +1,12 @@
+on: issues
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - &say
+        run: echo "${{ github.event.issue.body }}"
+  b:
+    runs-on: ubuntu-latest
+    steps:
+      - *say

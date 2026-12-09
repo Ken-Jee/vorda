@@ -1,0 +1,1 @@
+An autoscaling group of queue workers built from a launch template with two block device mappings.

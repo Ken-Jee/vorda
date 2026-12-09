@@ -1,0 +1,21 @@
+on: pull_request_target
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      branch: ${{ steps.info.outputs.branch }}
+      number: ${{ steps.info.outputs.number }}
+    steps:
+      - id: info
+        env:
+          REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          echo "branch=$REF" >> "$GITHUB_OUTPUT"
+          echo "number=${{ github.event.pull_request.number }}" >> "$GITHUB_OUTPUT"
+  report:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ needs.build.outputs.branch }}"
+      - run: echo "${{ needs.build.outputs.number }}"

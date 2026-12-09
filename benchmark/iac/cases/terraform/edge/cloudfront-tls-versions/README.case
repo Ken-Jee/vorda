@@ -1,0 +1,1 @@
+Three CloudFront distributions sharing one origin, each with its own custom certificate and minimum protocol version.

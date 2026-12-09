@@ -1,0 +1,44 @@
+provider "aws" {
+  region = "eu-central-1"
+}
+
+# Turn on EBS encryption by default for every new volume in this region.
+resource "aws_ebs_encryption_by_default" "this" {
+  enabled = true
+}
+
+resource "aws_ebs_default_kms_key" "this" {
+  key_arn = "arn:aws:kms:eu-central-1:111122223333:key/1e2f3a4b-5c6d-4e7f-8091-a2b3c4d5e6f7"
+}
+
+resource "aws_ebs_volume" "archive" {
+  availability_zone = "eu-central-1a"
+  size              = 1000
+  type              = "sc1"
+
+  tags = {
+    Name = "archive"
+  }
+}
+
+resource "aws_instance" "fileserver" {
+  ami           = "ami-0d1e2f3a4b5c6d7e8"
+  instance_type = "m6i.large"
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  root_block_device {
+    volume_size = 40
+  }
+
+  ebs_block_device {
+    device_name = "/dev/sdg"
+    volume_size = 250
+  }
+
+  tags = {
+    Name = "fileserver"
+  }
+}

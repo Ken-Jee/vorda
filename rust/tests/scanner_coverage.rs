@@ -9,6 +9,11 @@ use vorda::{
 const DEAD: &str = "http://127.0.0.1:9";
 
 fn inventory(files: &[(&str, &str)]) -> (i32, Value) {
+    inventory_at(files, ".")
+}
+
+/// Inventory of one path inside the project (`.` for the whole folder).
+fn inventory_at(files: &[(&str, &str)], target: &str) -> (i32, Value) {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("project");
     fs::create_dir(&root).unwrap();
@@ -21,7 +26,11 @@ fn inventory(files: &[(&str, &str)]) -> (i32, Value) {
         .arg("--state")
         .arg(temp.path().join("state"))
         .args(["inventory", "--root"])
-        .arg(&root)
+        .arg(if target == "." {
+            root
+        } else {
+            root.join(target)
+        })
         .output()
         .unwrap();
     (
@@ -133,8 +142,8 @@ fn finding<'a>(data: &'a Value, advisory: &str) -> &'a Value {
 
 #[test]
 fn a_yarn_alias_is_checked_as_the_package_it_installs() {
-    let v1 = "# yarn lockfile v1\n\n\"lodash-old@npm:lodash@4.17.20\":\n  version \"4.17.20\"\n\nscoped-alias@npm:@scope/real@1.0.0:\n  version \"1.0.0\"\n\nminimist@^1.2.8:\n  version \"1.2.8\"\n";
-    let berry = "__metadata:\n  version: 8\n\n\"lodash-old@npm:lodash@4.17.20\":\n  version: 4.17.20\n  resolution: \"lodash@npm:4.17.20\"\n\n\"minimist@npm:^1.2.8\":\n  version: 1.2.8\n";
+    let v1 = "# yarn lockfile v1\n\n\"lodash-old@npm:lodash@4.17.20\":\n  version \"4.17.20\"\n  resolved \"https://registry.yarnpkg.com/lodash/-/lodash-4.17.20.tgz\"\n\nscoped-alias@npm:@scope/real@1.0.0:\n  version \"1.0.0\"\n  resolved \"https://registry.yarnpkg.com/@scope/real/-/real-1.0.0.tgz\"\n\nminimist@^1.2.8:\n  version \"1.2.8\"\n  resolved \"https://registry.yarnpkg.com/minimist/-/minimist-1.2.8.tgz\"\n";
+    let berry = "__metadata:\n  version: 8\n\n\"lodash-old@npm:lodash@4.17.20\":\n  version: 4.17.20\n  resolution: \"lodash@npm:4.17.20\"\n\n\"minimist@npm:^1.2.8\":\n  version: 1.2.8\n  resolution: \"minimist@npm:1.2.8\"\n";
     complete(
         &[("yarn.lock", v1)],
         &[
@@ -166,6 +175,106 @@ fn a_triple_equals_python_pin_is_an_exact_version() {
 }
 
 #[test]
+fn requirements_without_one_exact_version_name_each_unchecked_package() {
+    let (code, data) = inventory(&[(
+        "requirements.txt",
+        "django >= 4.2\nrequests\nurllib3==1.26.*\ncertifi==2022.12.7\n",
+    )]);
+    assert_eq!(code, 2, "{data}");
+    assert_eq!(packages(&data), ["PyPI:certifi@2022.12.7"], "{data}");
+    let errors = data["errors"].to_string();
+    for (line, name) in [(1, "django"), (2, "requests"), (3, "urllib3")] {
+        assert!(
+            errors.contains(&format!(
+                "line {line}: {name} was not checked because it is not pinned"
+            )),
+            "{data}"
+        );
+    }
+}
+
+#[test]
+fn an_offline_exact_pin_without_compile_evidence_leaves_transitive_coverage_unknown() {
+    let temp = tempfile::tempdir().unwrap();
+    let manifest = temp.path().join("requirements.txt");
+    fs::write(&manifest, "httpx==0.27.2\n").unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_vorda"))
+        .arg("--state")
+        .arg(temp.path().join("state"))
+        .args(["scan", "--json", "--offline", "--root"])
+        .arg(manifest)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    let data: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(
+        data["errors"].to_string().contains("transitive Python"),
+        "{data}"
+    );
+}
+
+#[test]
+fn a_saved_compiled_requirements_inventory_keeps_complete_inventory_coverage() {
+    let (code, declared) = inventory(&[(
+        "requirements.txt",
+        "httpx==0.27.2\n    # via -r requirements.in\n",
+    )]);
+    assert_eq!(code, 0, "{declared}");
+    let temp = tempfile::tempdir().unwrap();
+    let saved = temp.path().join("inventory.json");
+    fs::write(&saved, declared.to_string()).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_vorda"))
+        .arg("--state")
+        .arg(temp.path().join("state"))
+        .args(["scan", "--json", "--offline", "--inventory-file"])
+        .arg(saved)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    let data: Value = serde_json::from_slice(&result.stdout).unwrap();
+    assert!(
+        !data["errors"].to_string().contains("transitive Python"),
+        "{data}"
+    );
+}
+
+#[test]
+fn pdm_locks_list_pins_and_flag_packages_with_direct_sources() {
+    let lock = r#"
+[metadata]
+lock_version = "4.5.1"
+groups = ["default"]
+[[package]]
+name = "httpx"
+version = "0.27.2"
+dependencies = ["httpcore==1.*"]
+[[package]]
+name = "httpcore"
+version = "1.0.9"
+[[package]]
+name = "local-copy"
+version = "3.0"
+path = "./local-copy"
+"#;
+    let (code, data) = inventory(&[("pdm.lock", lock)]);
+    assert_eq!(code, 2, "{data}");
+    assert_eq!(
+        packages(&data),
+        ["PyPI:httpcore@1.0.9", "PyPI:httpx@0.27.2"]
+    );
+    assert!(data["errors"].to_string().contains("local-copy"), "{data}");
+
+    let unknown_version = lock.replace("4.5.1", "5.0.0");
+    let (code, data) = inventory(&[("pdm.lock", &unknown_version)]);
+    assert_eq!(code, 2, "{data}");
+    assert!(packages(&data).is_empty(), "{data}");
+    assert!(
+        data["errors"].to_string().contains("metadata.lock_version"),
+        "{data}"
+    );
+}
+
+#[test]
 fn a_pypi_name_matches_its_advisory_under_any_spelling() {
     // pip freeze writes `Django`; OSV records it as `django`.
     let record = json!({"id":"GHSA-fixture-pypi-name","summary":"Synthetic finding","affected":[{"package":{"name":"django","ecosystem":"PyPI"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"2.2.1"}]}]}]});
@@ -176,7 +285,12 @@ fn a_pypi_name_matches_its_advisory_under_any_spelling() {
         &[record],
     );
     assert_eq!(code, 3, "{data}");
-    assert_eq!(data["errors"], json!([]), "{data}");
+    assert!(
+        data["errors"]
+            .to_string()
+            .contains("the PyPI request failed"),
+        "{data}"
+    );
     let f = finding(&data, "GHSA-fixture-pypi-name");
     assert_eq!(f["fixed"], json!(["2.2.1"]), "{f}");
     assert_eq!(f["package"]["name"], "Django", "{f}");
@@ -256,7 +370,7 @@ fn toml_and_yaml_lockfiles_are_read_by_their_grammar_not_their_layout() {
     complete(
         &[(
             "Cargo.lock",
-            "version = 4\n\n[[package]]\nname = 'good'\nversion = '1.2.3'\n",
+            "version = 4\n\n[[package]]\nname = 'good'\nversion = '1.2.3'\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n",
         )],
         &["crates.io:good@1.2.3"],
     );
@@ -300,7 +414,7 @@ fn a_yarn_alias_without_a_version_is_checked_as_the_real_package() {
     complete(
         &[(
             "yarn.lock",
-            "\"lodash-old@npm:lodash\":\n  version \"4.17.20\"\n",
+            "\"lodash-old@npm:lodash\":\n  version \"4.17.20\"\n  resolved \"https://registry.yarnpkg.com/lodash/-/lodash-4.17.20.tgz\"\n",
         )],
         &["npm:lodash@4.17.20"],
     );
@@ -474,7 +588,7 @@ fn oversized_or_deeply_nested_toml_and_yaml_are_unknown_before_parsing() {
         &[(
             "Cargo.lock",
             &format!(
-                "version = 4\nx = {list}\n\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n"
+                "version = 4\nx = {list}\n\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"
             ),
         )],
         "too large",
@@ -570,7 +684,7 @@ fn yaml_directives_are_unknown_before_parsing() {
 #[test]
 fn one_huge_toml_array_or_inline_table_is_unknown_before_parsing() {
     let lock = |x: &str| {
-        format!("version = 4\nx = {x}\n\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n")
+        format!("version = 4\nx = {x}\n\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n")
     };
     let keys = (0..20_000)
         .map(|i| format!("k{i} = 1"))
@@ -601,7 +715,7 @@ fn toml_dotted_keys_are_weighed_before_parsing() {
     unknown(
         &[(
             "Cargo.lock",
-            &format!("version = 4\n{dotted}\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\n"),
+            &format!("version = 4\n{dotted}\n[[package]]\nname = \"good\"\nversion = \"1.2.3\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\n"),
         )],
         "too large",
     );
@@ -880,15 +994,18 @@ fn an_empty_lockfile_is_complete_only_beside_a_manifest_that_declares_nothing() 
             vec![("package.json", npm), ("package-lock.json", root_only)],
             "package.json declares dependencies but package-lock.json lists none",
         ),
+        // A workspace member on disk that the lock does not list (a pattern that matches no
+        // folder names no member, so that lock is complete).
         (
             vec![
                 (
                     "package.json",
                     r#"{"name":"x","workspaces":["packages/*"]}"#,
                 ),
+                ("packages/a/package.json", r#"{"name":"a"}"#),
                 ("package-lock.json", root_only),
             ],
-            "package.json declares dependencies but package-lock.json lists none",
+            "package.json names workspace member packages/a but package-lock.json does not list it",
         ),
         (
             vec![("package.json", npm), ("pnpm-lock.yaml", pnpm)],
@@ -1016,6 +1133,1158 @@ fn each_manifest_kind_decides_whether_an_empty_lockfile_beside_it_is_complete() 
     ] {
         unknown(&files, &detail);
     }
+}
+
+const PEP621: &str = "[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = []\n";
+const ROOT_PYLOCK: &str = "lock-version = \"1.0\"\ncreated-by = \"pip\"\n\n[[packages]]\nname = \"demo\"\ndirectory = { path = \".\", editable = true }\n";
+const UV_ROOT: &str = "version = 1\nrevision = 3\n\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\nsource = { virtual = \".\" }\n";
+
+/// A uv lock listing the root and these member folders (named after their last part).
+fn uv_lock_with(members: &[&str]) -> String {
+    let name = |m: &str| m.rsplit('/').next().unwrap().to_string();
+    let mut names = vec!["\"demo\"".to_string()];
+    names.extend(members.iter().map(|m| format!("\"{}\"", name(m))));
+    let mut lock = format!(
+        "version = 1\nrevision = 3\n\n[manifest]\nmembers = [{}]\n\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\nsource = {{ virtual = \".\" }}\n",
+        names.join(", ")
+    );
+    for m in members {
+        lock.push_str(&format!(
+            "\n[[package]]\nname = \"{}\"\nversion = \"0.1.0\"\nsource = {{ editable = \"{m}\" }}\n",
+            name(m)
+        ));
+    }
+    lock
+}
+
+fn pyproject(name: &str, deps: &str) -> String {
+    format!("[project]\nname = \"{name}\"\nversion = \"0.1.0\"\ndependencies = [{deps}]\n")
+}
+
+/// An npm v3 lock listing the root and these member folders, each linked from node_modules.
+fn npm_lock_with(workspaces: &str, members: &[&str]) -> String {
+    let mut packages = vec![format!(r#""":{{"name":"demo","workspaces":{workspaces}}}"#)];
+    for m in members {
+        let name = m.rsplit('/').next().unwrap();
+        packages.push(format!(
+            r#""node_modules/{name}":{{"resolved":"{m}","link":true}},"{m}":{{"name":"{name}","version":"1.0.0"}}"#
+        ));
+    }
+    format!(
+        r#"{{"lockfileVersion":3,"packages":{{{}}}}}"#,
+        packages.join(",")
+    )
+}
+
+#[test]
+fn a_lockfile_listing_only_first_party_code_is_a_complete_empty_one() {
+    let uv_ws = format!("{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\n");
+    let lib_a = pyproject("lib-a", "");
+    let uv_editable = UV_ROOT.replace("virtual", "editable");
+    let uv_members = uv_lock_with(&["packages/lib-a"]);
+    let pdm = "[metadata]\ngroups = [\"default\"]\nlock_version = \"4.5.0\"\ncontent_hash = \"sha256:0\"\n";
+    let pkg = r#"{"name":"demo","version":"1.0.0"}"#;
+    let ws = r#"{"name":"demo","workspaces":["packages/*"]}"#;
+    let member = r#"{"name":"a","version":"1.0.0"}"#;
+    let npm_ws = npm_lock_with(r#"["packages/*"]"#, &["packages/a"]);
+    let bun_ws = "{\"lockfileVersion\":1,\"workspaces\":{\"\":{\"name\":\"demo\"},\"packages/a\":{\"name\":\"a\"}},\"packages\":{\"a\":[\"a@workspace:packages/a\"]}}";
+    let bun = "{\"lockfileVersion\":1,\"workspaces\":{\"\":{\"name\":\"demo\"}},\"packages\":{}}";
+    // bun names a member in `workspaces` without a package entry for it.
+    let bun_ws_only = "{\"lockfileVersion\":1,\"workspaces\":{\"\":{\"name\":\"demo\"},\"packages/a\":{\"name\":\"a\"}},\"packages\":{}}";
+    // A member the root depends on resolves inside the project (npm and uv write these).
+    let npm_root_dep =
+        r#"{"name":"demo","workspaces":["packages/*"],"dependencies":{"member":"1.0.0"}}"#;
+    let npm_member = r#"{"name":"member","version":"1.0.0"}"#;
+    let npm_root_dep_lock = r#"{"lockfileVersion":3,"packages":{"":{"name":"demo","workspaces":["packages/*"],"dependencies":{"member":"1.0.0"}},"node_modules/member":{"resolved":"packages/member","link":true},"packages/member":{"name":"member","version":"1.0.0"}}}"#;
+    let npm_file_dep = r#"{"name":"demo","workspaces":["packages/member"],"dependencies":{"member":"file:packages/member"}}"#;
+    let uv_root_dep = "[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"member\"]\n\n[tool.uv.sources]\nmember = { workspace = true }\n\n[tool.uv.workspace]\nmembers = [\"packages/member\"]\n";
+    let uv_member = pyproject("member", "");
+    let uv_root_dep_lock = uv_lock_with(&["packages/member"]);
+    for files in [
+        vec![
+            ("pyproject.toml", PEP621),
+            ("uv.lock", uv_editable.as_str()),
+        ],
+        vec![("pyproject.toml", PEP621), ("uv.lock", UV_ROOT)],
+        // A workspace pattern that matches no folder names no member.
+        vec![("pyproject.toml", uv_ws.as_str()), ("uv.lock", UV_ROOT)],
+        vec![
+            ("pyproject.toml", uv_ws.as_str()),
+            ("packages/lib-a/pyproject.toml", lib_a.as_str()),
+            ("uv.lock", uv_members.as_str()),
+        ],
+        vec![
+            ("pyproject.toml", uv_root_dep),
+            ("packages/member/pyproject.toml", uv_member.as_str()),
+            ("uv.lock", uv_root_dep_lock.as_str()),
+        ],
+        vec![("pyproject.toml", PEP621), ("pylock.toml", ROOT_PYLOCK)],
+        vec![("pyproject.toml", PEP621), ("pylock.dev.toml", ROOT_PYLOCK)],
+        vec![("pyproject.toml", PEP621), ("pdm.lock", pdm)],
+        vec![
+            ("package.json", ws),
+            ("packages/a/package.json", member),
+            ("package-lock.json", npm_ws.as_str()),
+        ],
+        vec![
+            ("package.json", npm_root_dep),
+            ("packages/member/package.json", npm_member),
+            ("package-lock.json", npm_root_dep_lock),
+        ],
+        vec![
+            ("package.json", npm_file_dep),
+            ("packages/member/package.json", npm_member),
+            ("package-lock.json", npm_root_dep_lock),
+        ],
+        vec![
+            ("package.json", ws),
+            ("packages/a/package.json", member),
+            ("bun.lock", bun_ws),
+        ],
+        vec![
+            ("package.json", ws),
+            ("packages/a/package.json", member),
+            ("bun.lock", bun_ws_only),
+        ],
+        vec![("package.json", pkg), ("bun.lock", bun)],
+        vec![("package.json", ws), ("bun.lock", bun)],
+    ] {
+        complete(&files, &[]);
+    }
+    // Scanning the lock itself reaches the same answer.
+    let (code, data) = inventory_at(
+        &[
+            ("pyproject.toml", uv_root_dep),
+            ("packages/member/pyproject.toml", uv_member.as_str()),
+            ("uv.lock", uv_root_dep_lock.as_str()),
+        ],
+        "uv.lock",
+    );
+    assert_eq!(
+        (code, data["status"].as_str()),
+        (0, Some("complete")),
+        "{data}"
+    );
+}
+
+/// Each case once as a folder scan and once as a scan of the lock alone.
+fn unknown_both_ways(files: &[(&str, &str)], lock: &str, detail: &str) {
+    unknown(files, detail);
+    let (code, data) = inventory_at(files, lock);
+    assert_eq!(code, 2, "{lock}: {data}");
+    assert_eq!(data["status"], "unknown", "{lock}: {data}");
+    assert!(
+        data["errors"].to_string().contains(detail),
+        "{lock}: {detail}: {data}"
+    );
+}
+
+#[test]
+fn a_first_party_only_lockfile_with_any_doubt_is_unknown() {
+    let uv_ws = format!("{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\n");
+    let lib_a_deps = pyproject("lib-a", "\"requests\"");
+    let uv_members = uv_lock_with(&["packages/lib-a"]);
+    let pep621_deps = pyproject("demo", "\"requests\"");
+    let pdm = "[metadata]\ngroups = [\"default\"]\nlock_version = \"4.5.0\"\ncontent_hash = \"sha256:0\"\n";
+    let ws = r#"{"name":"demo","workspaces":["packages/*"]}"#;
+    let npm_ws = npm_lock_with(r#"["packages/*"]"#, &["packages/a"]);
+    let bun_ws = "{\"lockfileVersion\":1,\"workspaces\":{\"\":{\"name\":\"demo\"},\"packages/a\":{\"name\":\"a\"}},\"packages\":{\"a\":[\"a@workspace:packages/a\"]}}";
+    let unreadable_member = "is not readable to show it declares none";
+    for (files, lock, detail) in [
+        // A member on disk that the lock does not list: the lock is out of date.
+        (
+            vec![
+                ("pyproject.toml", uv_ws.as_str()),
+                ("packages/lib-a/pyproject.toml", "[project]\nname = \"lib-a\"\n"),
+                ("uv.lock", UV_ROOT),
+            ],
+            "uv.lock",
+            "pyproject.toml names workspace member packages/lib-a but uv.lock does not list it",
+        ),
+        // Members listed: their own manifests must declare nothing and be readable.
+        (
+            vec![
+                ("pyproject.toml", uv_ws.as_str()),
+                ("packages/lib-a/pyproject.toml", lib_a_deps.as_str()),
+                ("uv.lock", uv_members.as_str()),
+            ],
+            "uv.lock",
+            "workspace member packages/lib-a's pyproject.toml declares dependencies but uv.lock lists none (requests)",
+        ),
+        (
+            vec![("pyproject.toml", uv_ws.as_str()), ("uv.lock", uv_members.as_str())],
+            "uv.lock",
+            "uv.lock lists workspace member packages/lib-a but pyproject.toml does not name it",
+        ),
+        (
+            vec![
+                ("package.json", ws),
+                ("packages/a/package.json", r#"{"name":"a","dependencies":{"lodash":"^4"}}"#),
+                ("package-lock.json", npm_ws.as_str()),
+            ],
+            "package-lock.json",
+            "workspace member packages/a's package.json declares dependencies but package-lock.json lists none (lodash in dependencies)",
+        ),
+        (
+            vec![
+                ("package.json", ws),
+                ("packages/a/package.json", "not json"),
+                ("bun.lock", bun_ws),
+            ],
+            "bun.lock",
+            unreadable_member,
+        ),
+        (
+            vec![("pyproject.toml", pep621_deps.as_str()), ("pylock.toml", ROOT_PYLOCK)],
+            "pylock.toml",
+            "pyproject.toml declares dependencies but pylock.toml lists none (requests)",
+        ),
+        (
+            vec![("pylock.toml", ROOT_PYLOCK)],
+            "pylock.toml",
+            "pylock.toml lists no packages and there is no readable pyproject.toml beside it",
+        ),
+        (
+            vec![("pyproject.toml", pep621_deps.as_str()), ("pdm.lock", pdm)],
+            "pdm.lock",
+            "pyproject.toml declares dependencies but pdm.lock lists none (requests)",
+        ),
+        // A PDM lock with a table besides `metadata` is not an empty one.
+        (
+            vec![
+                ("pyproject.toml", PEP621),
+                ("pdm.lock", &format!("{pdm}\n[[packages]]\nname = 3\n")),
+            ],
+            "pdm.lock",
+            "pdm.lock",
+        ),
+        // A `file:` path to somewhere other than the member is not that member.
+        (
+            vec![
+                ("package.json", r#"{"name":"demo","workspaces":["packages/*"],"dependencies":{"a":"file:../a"}}"#),
+                ("packages/a/package.json", r#"{"name":"a"}"#),
+                ("package-lock.json", npm_ws.as_str()),
+            ],
+            "package-lock.json",
+            "package.json declares dependencies but package-lock.json lists none (a in dependencies)",
+        ),
+        // A member depending on its own name is not resolved inside the project.
+        (
+            vec![
+                ("package.json", ws),
+                ("packages/a/package.json", r#"{"name":"a","dependencies":{"a":"1.0.0"}}"#),
+                ("package-lock.json", npm_ws.as_str()),
+            ],
+            "package-lock.json",
+            "(a in dependencies)",
+        ),
+        (
+            vec![
+                ("package.json", ws),
+                ("packages/a/package.json", r#"{"name":"a","workspaces":["x/*"]}"#),
+                ("package-lock.json", npm_ws.as_str()),
+            ],
+            "package-lock.json",
+            "workspace member packages/a's package.json names workspaces of its own",
+        ),
+        (
+            vec![
+                ("package.json", r#"{"name":"demo","workspaces":"packages/*"}"#),
+                ("package-lock.json", r#"{"lockfileVersion":3,"packages":{"":{"name":"demo"}}}"#),
+            ],
+            "package-lock.json",
+            "package.json has a `workspaces` value Vorda cannot read",
+        ),
+        // bun's own copy of a member's dependencies must agree with the member.
+        (
+            vec![
+                ("package.json", ws),
+                ("packages/a/package.json", r#"{"name":"a"}"#),
+                ("bun.lock", r#"{"lockfileVersion":1,"workspaces":{"":{"name":"demo"},"packages/a":{"name":"a","dependencies":{"lodash":"4.17.20"}}},"packages":{"a":["a@workspace:packages/a"]}}"#),
+            ],
+            "bun.lock",
+            "bun.lock's entry for packages/a declares lodash in dependencies",
+        ),
+        (
+            vec![
+                ("pyproject.toml", "[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndynamic = [\"dependencies\"]\n"),
+                ("uv.lock", UV_ROOT),
+            ],
+            "uv.lock",
+            "pyproject.toml leaves its dependencies to the build backend",
+        ),
+        (
+            vec![
+                ("pyproject.toml", "[project]\nname = \"demo\"\nversion = \"0.1.0\"\n[tool.uv.workspace]\nmembers = \"packages/*\"\n"),
+                ("uv.lock", UV_ROOT),
+            ],
+            "uv.lock",
+            "pyproject.toml has a [tool.uv.workspace] table Vorda cannot read",
+        ),
+        (
+            vec![
+                ("pyproject.toml", uv_ws.as_str()),
+                ("packages/lib-a/pyproject.toml", "not toml ["),
+                ("uv.lock", uv_members.as_str()),
+            ],
+            "uv.lock",
+            unreadable_member,
+        ),
+        (
+            vec![
+                ("pyproject.toml", uv_ws.as_str()),
+                ("packages/lib-a/pyproject.toml", "[project]\nname = \"lib-a\"\n[tool.uv.workspace]\nmembers = []\n"),
+                ("uv.lock", uv_members.as_str()),
+            ],
+            "uv.lock",
+            "workspace member packages/lib-a's pyproject.toml names a workspace of its own",
+        ),
+        // Unreadable stays an error.
+        (
+            vec![("pyproject.toml", PEP621), ("uv.lock", "package = [ oops")],
+            "uv.lock",
+            "invalid TOML",
+        ),
+        (
+            vec![
+                ("package.json", r#"{"name":"demo"}"#),
+                ("package-lock.json", r#"{"lockfileVersion":3,"packages":"nope"}"#),
+            ],
+            "package-lock.json",
+            "package-lock.json",
+        ),
+    ] {
+        unknown_both_ways(&files, lock, detail);
+    }
+}
+
+/// Regression cases: a lock that lists only first-party code next to
+/// something that can still pull in a package stays unknown, never clean.
+#[test]
+fn review_repros_of_first_party_only_locks_stay_unknown() {
+    let csproj = |tfm: &str| {
+        format!("<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>{tfm}</TargetFramework></PropertyGroup></Project>")
+    };
+    let nuget = |tfm: &str| format!("{{\"version\":1,\"dependencies\":{{\"{tfm}\":{{}}}}}}");
+    let nuget_none = "packages.lock.json lists no packages";
+    let packaging = "[project]\nname = \"packaging\"\nversion = \"23.2\"\n";
+    let vendored = "lock-version = \"1.0\"\ncreated-by = \"uv\"\n\n[[packages]]\nname = \"packaging\"\ndirectory = { path = \"vendor/packaging\" }\n";
+    let backend =
+        "[build-system]\nrequires = [\"setuptools\"]\nbuild-backend = \"setuptools.build_meta\"\n";
+    let setup_cfg =
+        "[metadata]\nname = demo\nversion = 0.1\n\n[options]\ninstall_requires = requests\n";
+    let empty_pylock = "lock-version = \"1.0\"\ncreated-by = \"pip\"\npackages = []\n";
+    let uv_two = format!(
+        "{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/member\", \"packages/unlisted\"]\n"
+    );
+    let npm_two = r#"{"name":"demo","workspaces":["packages/a","packages/b"]}"#;
+    let npm_member = r#"{"name":"a","version":"1.0.0"}"#;
+    let npm_lodash = r#"{"name":"b","version":"1.0.0","dependencies":{"lodash":"4.17.20"}}"#;
+    let npm_partial = npm_lock_with(r#"["packages/a"]"#, &["packages/a"]);
+    let bun_partial = r#"{"lockfileVersion":1,"workspaces":{"":{"name":"demo"},"packages/a":{"name":"a"},"packages/b":{"name":"b","dependencies":{"lodash":"4.17.20"}}},"packages":{"a":["a@workspace:packages/a"]}}"#;
+    let uv_a_b =
+        format!("{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/a\", \"packages/b\"]\n");
+    let pdm_dev = format!("{PEP621}\n[tool.pdm.dev-dependencies]\ntest = [\"requests\"]\n");
+    let hatch_env = format!("{PEP621}\n[tool.hatch.envs.default]\ndependencies = [\"requests\"]\n");
+    let pdm_pylock = ROOT_PYLOCK.replace("pip", "pdm");
+    let setup_py =
+        "from setuptools import setup\nsetup(name=\"demo\", install_requires=[\"requests\"])\n";
+    let uv_editable = UV_ROOT.replace("virtual", "editable");
+    let member = pyproject("member", "");
+    let unlisted = pyproject("unlisted", "\"requests\"");
+    let uv_member = uv_lock_with(&["packages/member"]);
+    let uv_a = uv_lock_with(&["packages/a"]);
+    let alias =
+        r#"{"name":"demo","workspaces":["packages/*"],"dependencies":{"a":"npm:lodash@4.17.20"}}"#;
+    let npm_ws = npm_lock_with(r#"["packages/*"]"#, &["packages/a"]);
+    for (files, lock, detail) in [
+        // A vendored folder in a pylock is not known to be first-party.
+        (
+            vec![
+                ("pyproject.toml", PEP621),
+                ("vendor/packaging/pyproject.toml", packaging),
+                ("pylock.toml", vendored),
+            ],
+            "pylock.toml",
+            "lists only the local folder vendor/packaging",
+        ),
+        // Setuptools reads setup.cfg; a backend-only pyproject names nothing.
+        (
+            vec![
+                ("pyproject.toml", backend),
+                ("setup.cfg", setup_cfg),
+                ("pylock.toml", empty_pylock),
+            ],
+            "pylock.toml",
+            "setup.cfg can declare dependencies",
+        ),
+        (
+            vec![("pyproject.toml", backend), ("pylock.toml", empty_pylock)],
+            "pylock.toml",
+            "has a build backend but no [project] table",
+        ),
+        // NuGet projects can add references Vorda cannot see, so an empty
+        // packages.lock.json stays unknown.
+        (
+            vec![
+                ("Demo.fsproj", csproj("net8.0").as_str()),
+                ("packages.lock.json", nuget("net8.0").as_str()),
+            ],
+            "packages.lock.json",
+            nuget_none,
+        ),
+        (
+            vec![
+                ("Demo.csproj", "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup>"),
+                ("packages.lock.json", nuget("net8.0").as_str()),
+            ],
+            "packages.lock.json",
+            nuget_none,
+        ),
+        (
+            vec![
+                ("Demo.csproj", "not xml at all {{{"),
+                ("packages.lock.json", nuget("net8.0").as_str()),
+            ],
+            "packages.lock.json",
+            nuget_none,
+        ),
+        (
+            vec![
+                ("Demo.csproj", csproj("netstandard2.0").as_str()),
+                ("packages.lock.json", nuget("netstandard2.0").as_str()),
+            ],
+            "packages.lock.json",
+            nuget_none,
+        ),
+        (
+            vec![
+                ("Demo.csproj", csproj("net48").as_str()),
+                ("packages.config", "<?xml version=\"1.0\"?><packages><package id=\"Newtonsoft.Json\" version=\"12.0.1\" targetFramework=\"net48\" /></packages>"),
+                ("packages.lock.json", nuget(".NETFramework,Version=v4.8").as_str()),
+            ],
+            "packages.lock.json",
+            nuget_none,
+        ),
+        (
+            vec![
+                ("Demo.csproj", "<Project Sdk=\"MSTest.Sdk/3.6.0\"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>"),
+                ("packages.lock.json", nuget("net8.0").as_str()),
+            ],
+            "packages.lock.json",
+            nuget_none,
+        ),
+        // A literal member the lock does not list.
+        (
+            vec![
+                ("pyproject.toml", uv_two.as_str()),
+                ("packages/member/pyproject.toml", member.as_str()),
+                ("packages/unlisted/pyproject.toml", unlisted.as_str()),
+                ("uv.lock", uv_member.as_str()),
+            ],
+            "uv.lock",
+            "names workspace member packages/unlisted but uv.lock does not list it",
+        ),
+        (
+            vec![
+                ("package.json", npm_two),
+                ("packages/a/package.json", npm_member),
+                ("packages/b/package.json", npm_lodash),
+                ("package-lock.json", npm_partial.as_str()),
+            ],
+            "package-lock.json",
+            "names workspace member packages/b but package-lock.json does not list it",
+        ),
+        (
+            vec![
+                ("package.json", r#"{"name":"demo","workspaces":["packages/*"]}"#),
+                ("packages/a/package.json", npm_member),
+                ("packages/b/package.json", npm_lodash),
+                ("bun.lock", bun_partial),
+            ],
+            "bun.lock",
+            "workspace member packages/b's package.json declares dependencies but bun.lock lists none (lodash in dependencies)",
+        ),
+        (
+            vec![
+                ("pyproject.toml", uv_a_b.as_str()),
+                ("packages/a/pyproject.toml", pyproject("a", "").as_str()),
+                ("packages/b/pyproject.toml", pyproject("b", "\"requests\"").as_str()),
+                ("uv.lock", uv_a.as_str()),
+            ],
+            "uv.lock",
+            "names workspace member packages/b but uv.lock does not list it",
+        ),
+        // Tool dependency tables and setup.py beside an empty Python lock.
+        (
+            vec![("pyproject.toml", pdm_dev.as_str()), ("pylock.toml", pdm_pylock.as_str())],
+            "pylock.toml",
+            "declares dependencies in a tool table Vorda does not read",
+        ),
+        (
+            vec![("pyproject.toml", hatch_env.as_str()), ("pylock.toml", ROOT_PYLOCK)],
+            "pylock.toml",
+            "declares dependencies in a tool table Vorda does not read",
+        ),
+        (
+            vec![
+                ("pyproject.toml", backend),
+                ("setup.py", setup_py),
+                ("uv.lock", uv_editable.as_str()),
+            ],
+            "uv.lock",
+            "setup.py can declare dependencies",
+        ),
+        // A name that matches a member but aliases a registry package is not local.
+        (
+            vec![
+                ("package.json", alias),
+                ("packages/a/package.json", npm_member),
+                ("package-lock.json", npm_ws.as_str()),
+            ],
+            "package-lock.json",
+            "package.json declares dependencies but package-lock.json lists none (a in dependencies)",
+        ),
+    ] {
+        unknown_both_ways(&files, lock, detail);
+    }
+}
+
+/// Anything Vorda cannot prove is unknown, never clean: a stale root-only lock beside
+/// a workspace whose patterns Vorda does not match, a dependency that would come from the
+/// registry although a local package shares its name, or a Python dependency uv would not
+/// take from the workspace.
+#[test]
+fn a_first_party_only_lock_is_unknown_unless_each_piece_is_proven() {
+    let lodash = |name: &str| {
+        format!(r#"{{"name":"{name}","version":"1.0.0","dependencies":{{"lodash":"4.17.20"}}}}"#)
+    };
+    let npm_root_only = |ws: &str| npm_lock_with(ws, &[]);
+    let pattern = "has a workspace pattern Vorda does not match against disk";
+    // (files, lock scanned alone, error detail)
+    type Case = (Vec<(String, String)>, &'static str, String);
+    let mut cases: Vec<Case> = Vec::new();
+    let own = |files: &[(&str, &str)]| -> Vec<(String, String)> {
+        files
+            .iter()
+            .map(|(p, t)| (p.to_string(), t.to_string()))
+            .collect()
+    };
+    // Workspace patterns beyond a folder path with an optional trailing `*` or `**`.
+    for (ws, member) in [
+        (r#"["packages/{web,api}"]"#, "packages/web"),
+        (r#"["{packages,apps}/*"]"#, "packages/web"),
+        (r#"["packages/**/*"]"#, "packages/a/b"),
+        (r#"["packages/**/pkg"]"#, "packages/a/pkg"),
+        (r#"["packages/*-svc-*"]"#, "packages/a-svc-b"),
+        (r#"["packages/pkg-?"]"#, "packages/pkg-1"),
+        (r#"["packages/[ab]"]"#, "packages/a"),
+        (r#"["*a*"]"#, "packages"),
+        (r#"["packages/a*"]"#, "packages/api"),
+        (r#"["packages/*","!packages/b"]"#, "packages/b"),
+        (r#"["!packages/b","packages/*"]"#, "packages/b"),
+        (r#"["packages/+(a|b)"]"#, "packages/a"),
+        (r#"["**"]"#, "packages/a"),
+        (r#"["../packages/*"]"#, "packages/a"),
+        (r#"["packages/*/"]"#, "packages/a"),
+    ] {
+        let root = format!(r#"{{"name":"demo","version":"1.0.0","workspaces":{ws}}}"#);
+        let lock = npm_root_only(ws);
+        let manifest = format!("{member}/package.json");
+        if ws == r#"["packages/*/"]"# {
+            // A trailing slash is the plain pattern: the stale lock is caught on disk.
+            cases.push((
+                own(&[
+                    ("package.json", &root),
+                    (&manifest, &lodash("a")),
+                    ("package-lock.json", &lock),
+                ]),
+                "package-lock.json",
+                "package.json names workspace member packages/a but package-lock.json does not list it".into(),
+            ));
+            continue;
+        }
+        cases.push((
+            own(&[
+                ("package.json", &root),
+                (&manifest, &lodash("a")),
+                ("package-lock.json", &lock),
+            ]),
+            "package-lock.json",
+            format!("package.json {pattern}"),
+        ));
+    }
+    // `workspaces` shapes other than a list of strings or `{ "packages": [...] }`.
+    for ws in [
+        "[123]",
+        r#"["packages/*", 1]"#,
+        r#"{"members":["packages/*"]}"#,
+        r#"{"packages":"packages/*"}"#,
+        r#"{"packages":["packages/*"],"extra":true}"#,
+        r#"{"packages":[null]}"#,
+        r#""packages/*""#,
+        "true",
+        "{}",
+        "[[\"packages/*\"]]",
+    ] {
+        let root = format!(r#"{{"name":"demo","version":"1.0.0","workspaces":{ws}}}"#);
+        cases.push((
+            own(&[
+                ("package.json", &root),
+                ("packages/a/package.json", &lodash("a")),
+                ("package-lock.json", &npm_root_only("[]")),
+            ]),
+            "package-lock.json",
+            "package.json has a `workspaces` value Vorda cannot read".into(),
+        ));
+    }
+    // uv members and excludes beyond the same plain forms.
+    let uv_dep = pyproject("lib-a", "\"requests\"");
+    for (members, member) in [
+        (r#"members = ["libs/lib-?"]"#, "libs/lib-a"),
+        (r#"members = ["libs/[ab]"]"#, "libs/a"),
+        (r#"members = ["libs/**/py"]"#, "libs/x/py"),
+        (r#"members = ["libs/**/*"]"#, "libs/x/y"),
+        (r#"members = ["{libs,apps}/*"]"#, "libs/lib-a"),
+        (r#"members = ["libs/lib*"]"#, "libs/lib-a"),
+        (r#"members = ["*a*"]"#, "libs"),
+        (r#"members = ["**"]"#, "libs/lib-a"),
+        (r#"members = ["../libs/*"]"#, "libs/lib-a"),
+        (r#"members = ["!libs/x", "libs/*"]"#, "libs/lib-a"),
+        (
+            "members = [\"libs/*\"]\nexclude = [\"libs/b?\"]",
+            "libs/lib-a",
+        ),
+        (
+            "members = [\"libs/*\"]\nexclude = [\"libs/{b,c}\"]",
+            "libs/lib-a",
+        ),
+    ] {
+        let root = format!("{PEP621}\n[tool.uv.workspace]\n{members}\n");
+        cases.push((
+            own(&[
+                ("pyproject.toml", &root),
+                (&format!("{member}/pyproject.toml"), &uv_dep),
+                ("uv.lock", UV_ROOT),
+            ]),
+            "uv.lock",
+            format!("pyproject.toml {pattern}"),
+        ));
+    }
+    // JavaScript: the root is not a member, and a version range must be one Vorda evaluates
+    // that the member's own version satisfies.
+    let ws = r#"["packages/*"]"#;
+    let two = npm_lock_with(ws, &["packages/member", "packages/b"]);
+    for (root_name, member_version, spec) in [
+        ("demo", Some("1.0.0"), "^2.0.0"),
+        ("demo", Some("1.0.0"), "latest"),
+        ("demo", None, "^1.0.0"),
+        ("demo", Some("1.0.0"), ">=1.0.0"),
+        ("demo", Some("1.0.0"), "1.x"),
+        ("demo", Some("1.0.0"), "~1.1.0"),
+        ("demo", Some("1.0.0-beta.1"), "^1.0.0-beta.0"),
+        ("demo", Some("1.0.0"), "1.0.0 || 2.0.0"),
+        ("demo", Some("1.0.0"), ""),
+        ("demo", Some("1.0.0"), "workspace:^2.0.0"),
+        ("demo", Some("1.0.0"), "workspace:latest"),
+        ("demo", Some("1.0.0"), "github:org/member"),
+        ("demo", Some("v1.0.0"), "^1.0.0"),
+    ] {
+        let root = format!(r#"{{"name":"{root_name}","version":"1.0.0","workspaces":{ws}}}"#);
+        let version = member_version.map_or(String::new(), |v| format!(r#","version":"{v}""#));
+        let member = format!(r#"{{"name":"member"{version}}}"#);
+        let b = format!(r#"{{"name":"b","version":"1.0.0","dependencies":{{"member":"{spec}"}}}}"#);
+        cases.push((
+            own(&[
+                ("package.json", &root),
+                ("packages/member/package.json", &member),
+                ("packages/b/package.json", &b),
+                ("package-lock.json", &two),
+            ]),
+            "package-lock.json",
+            "workspace member packages/b's package.json declares dependencies but package-lock.json lists none (member in dependencies)".into(),
+        ));
+    }
+    // A member depending on the root's name gets it from the registry (npm and bun).
+    let lodash_root = r#"{"name":"lodash","version":"1.0.0","workspaces":["packages/*"]}"#;
+    let a_lodash = r#"{"name":"a","version":"1.0.0","dependencies":{"lodash":"^1.0.0"}}"#;
+    let bun_a = r#"{"lockfileVersion":1,"workspaces":{"":{"name":"lodash"},"packages/a":{"name":"a","dependencies":{"lodash":"^1.0.0"}}},"packages":{"a":["a@workspace:packages/a"]}}"#;
+    let npm_a = npm_lock_with(ws, &["packages/a"]);
+    for lock in ["package-lock.json", "bun.lock"] {
+        let text = if lock == "bun.lock" {
+            bun_a
+        } else {
+            npm_a.as_str()
+        };
+        cases.push((
+            own(&[
+                ("package.json", lodash_root),
+                ("packages/a/package.json", a_lodash),
+                (lock, text),
+            ]),
+            lock,
+            "lodash in dependencies".into(),
+        ));
+    }
+    // Two members with one name: which one a dependency means is not known.
+    let twins = npm_lock_with(ws, &["packages/a", "packages/b"]);
+    cases.push((
+        own(&[
+            (
+                "package.json",
+                r#"{"name":"demo","workspaces":["packages/*"]}"#,
+            ),
+            (
+                "packages/a/package.json",
+                r#"{"name":"same","version":"1.0.0"}"#,
+            ),
+            (
+                "packages/b/package.json",
+                r#"{"name":"same","version":"2.0.0"}"#,
+            ),
+            ("package-lock.json", &twins),
+        ]),
+        "package-lock.json",
+        "two workspace members are named same".into(),
+    ));
+    // Python: a project never provides its own name, and a direct reference is not local.
+    let self_dep = "[project]\nname = \"requests\"\nversion = \"0.1.0\"\ndependencies = [\"requests==2.25.0\"]\n";
+    let uv_self = UV_ROOT.replace("demo", "requests");
+    let pylock_self = ROOT_PYLOCK.replace("demo", "requests");
+    let poetry_self = "[tool.poetry]\nname = \"requests\"\nversion = \"0.1.0\"\n\n[tool.poetry.dependencies]\npython = \"^3.10\"\nrequests = \"^2.25\"\n";
+    let poetry_lock = "package = []\n[metadata]\nlock-version = \"2.1\"\n";
+    for (manifest, lock, text, detail) in [
+        (
+            self_dep,
+            "uv.lock",
+            uv_self.as_str(),
+            "lists none (requests)",
+        ),
+        (
+            self_dep,
+            "pylock.toml",
+            pylock_self.as_str(),
+            "lists none (requests)",
+        ),
+        (
+            poetry_self,
+            "poetry.lock",
+            poetry_lock,
+            "lists none (requests)",
+        ),
+    ] {
+        cases.push((
+            own(&[("pyproject.toml", manifest), (lock, text)]),
+            lock,
+            detail.into(),
+        ));
+    }
+    let by_url = "names a dependency by URL or path";
+    for deps in [
+        "dependencies = [\"demo @ https://example.com/evil-1.0-py3-none-any.whl\"]",
+        "dependencies = [\"demo@https://example.com/evil.whl\"]",
+        "dependencies = [\"demo [x] @ git+https://github.com/org/demo.git\"]",
+        "dependencies = []\n\n[project.optional-dependencies]\ndev = [\"demo @ https://example.com/pkg.whl\"]",
+        "dependencies = []\n\n[dependency-groups]\ndev = [\"demo @ file:///tmp/demo\"]",
+        "dependencies = []\n\n[tool.uv]\ndev-dependencies = [\"demo @ ./vendor/demo\"]",
+    ] {
+        let manifest = format!("[project]\nname = \"demo\"\nversion = \"0.1.0\"\n{deps}\n");
+        cases.push((
+            own(&[("pyproject.toml", &manifest), ("uv.lock", UV_ROOT)]),
+            "uv.lock",
+            by_url.into(),
+        ));
+    }
+    // uv takes a member from the workspace only through `{ workspace = true }`.
+    let member = pyproject("member", "");
+    let uv_member = uv_lock_with(&["packages/member"]);
+    let ws_root = |deps: &str, sources: &str| {
+        format!("[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [{deps}]\n{sources}\n[tool.uv.workspace]\nmembers = [\"packages/member\"]\n")
+    };
+    for (root, member_text, detail) in [
+        (ws_root("\"member\"", ""), member.clone(), "lists none (member)"),
+        (ws_root("\"member>=0.1\"", ""), member.clone(), "lists none (member)"),
+        (
+            ws_root("\"member\"", "\n[tool.uv.sources]\nmember = { git = \"https://github.com/org/member.git\" }\n"),
+            member.clone(),
+            "lists none (member)",
+        ),
+        (
+            ws_root("\"member\"", "\n[tool.uv.sources]\nmember = { workspace = false }\n"),
+            member.clone(),
+            "lists none (member)",
+        ),
+        (
+            ws_root("\"member\"", "\n[tool.uv.sources]\nmember = { path = \"packages/member\" }\n"),
+            member.clone(),
+            "lists none (member)",
+        ),
+        (
+            ws_root("\"member\"", "\n[tool.uv.sources]\nmember = [{ workspace = true, marker = \"sys_platform == 'linux'\" }]\n"),
+            member.clone(),
+            "lists none (member)",
+        ),
+        (
+            ws_root("\"member\"", "\n[tool.uv.sources]\nother = { workspace = true }\n"),
+            member.clone(),
+            "lists none (member)",
+        ),
+        (
+            ws_root("\"member @ git+https://github.com/org/member.git\"", "\n[tool.uv.sources]\nmember = { workspace = true }\n"),
+            member.clone(),
+            by_url,
+        ),
+        // The member's own source for a name replaces the root's.
+        (
+            ws_root("", "\n[tool.uv.sources]\ndemo = { workspace = true }\n"),
+            "[project]\nname = \"member\"\nversion = \"0.1.0\"\ndependencies = [\"demo\"]\n\n[tool.uv.sources]\ndemo = { index = \"internal\" }\n".to_string(),
+            "lists none (demo)",
+        ),
+        // A member never provides its own name, even through a workspace source.
+        (
+            ws_root("", "\n[tool.uv.sources]\nmember = { workspace = true }\n"),
+            pyproject("member", "\"member\""),
+            "lists none (member)",
+        ),
+    ] {
+        cases.push((
+            own(&[
+                ("pyproject.toml", &root),
+                ("packages/member/pyproject.toml", &member_text),
+                ("uv.lock", &uv_member),
+            ]),
+            "uv.lock",
+            detail.into(),
+        ));
+    }
+    // Poetry has no workspace members: a path dependency is outside the lock.
+    let poetry_path = "[tool.poetry]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[tool.poetry.dependencies]\npython = \"^3.10\"\nmember = { path = \"packages/member\" }\n";
+    cases.push((
+        own(&[
+            ("pyproject.toml", poetry_path),
+            ("packages/member/pyproject.toml", &member),
+            ("poetry.lock", poetry_lock),
+        ]),
+        "poetry.lock",
+        "lists none (member)".into(),
+    ));
+    // Two uv members with one name, and a member folder named node_modules (uv reads it).
+    let same_root = "[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"same\"]\n\n[tool.uv.sources]\nsame = { workspace = true }\n\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\n";
+    let same = pyproject("same", "");
+    let uv_two = uv_lock_with(&["packages/a", "packages/b"]);
+    cases.push((
+        own(&[
+            ("pyproject.toml", same_root),
+            ("packages/a/pyproject.toml", &same),
+            ("packages/b/pyproject.toml", &same),
+            ("uv.lock", &uv_two),
+        ]),
+        "uv.lock",
+        "two workspace members are named same".into(),
+    ));
+    let uv_star = format!("{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\n");
+    cases.push((
+        own(&[
+            ("pyproject.toml", &uv_star),
+            ("packages/node_modules/pyproject.toml", &uv_dep),
+            ("uv.lock", UV_ROOT),
+        ]),
+        "uv.lock",
+        "names workspace member packages/node_modules but uv.lock does not list it".into(),
+    ));
+    for (files, lock, detail) in cases {
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        unknown_both_ways(&files, lock, &detail);
+    }
+}
+
+/// A uv `exclude` glob is not read the way uv reads it (`dir/**` keeps `dir`), and bun
+/// fetches `*` from the registry for a prerelease member. Both are unknown, never clean.
+#[test]
+fn a_wildcard_uv_exclude_or_a_prerelease_member_leaves_a_first_party_only_lock_unknown() {
+    let exclude = "has a workspace exclude pattern Vorda does not match against disk";
+    let requests = pyproject("legacy", "\"requests==2.25.0\"");
+    type Case = (Vec<(String, String)>, &'static str, String);
+    let mut cases: Vec<Case> = Vec::new();
+    let own = |files: &[(&str, &str)]| -> Vec<(String, String)> {
+        files
+            .iter()
+            .map(|(p, t)| (p.to_string(), t.to_string()))
+            .collect()
+    };
+    // (members, exclude, member the lock lists, member uv keeps that the lock lacks)
+    for (members, glob, listed, kept) in [
+        // The lock predates packages/legacy.
+        (
+            "packages/*",
+            "packages/legacy/**",
+            "packages/a",
+            "packages/legacy",
+        ),
+        ("libs/**", "libs/old/**", "libs/a", "libs/old"),
+        // The lock predates packages/a.
+        ("packages/*", "packages/a/**", "packages/b", "packages/a"),
+        ("packages/*", "./packages/a/**/", "packages/b", "packages/a"),
+        // Other wildcards in exclude.
+        (
+            "packages/*",
+            "packages/legacy/*",
+            "packages/a",
+            "packages/legacy",
+        ),
+        ("packages/**", "packages/*", "packages/a", "packages/legacy"),
+        ("packages/*", "*", "packages/a", "packages/legacy"),
+    ] {
+        let root = format!(
+            "{PEP621}\n[tool.uv.workspace]\nmembers = [\"{members}\"]\nexclude = [\"{glob}\"]\n"
+        );
+        let name = listed.rsplit('/').next().unwrap();
+        cases.push((
+            own(&[
+                ("pyproject.toml", &root),
+                (&format!("{listed}/pyproject.toml"), &pyproject(name, "")),
+                (&format!("{kept}/pyproject.toml"), &requests),
+                ("uv.lock", &uv_lock_with(&[listed])),
+            ]),
+            "uv.lock",
+            format!("pyproject.toml {exclude} ({glob})"),
+        ));
+    }
+    // A valid lock uv wrote with `dir/**` excluded lists `dir`: unknown, not a stale-lock claim.
+    let neon_valid = format!(
+        "{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\nexclude = [\"packages/a/**\"]\n"
+    );
+    cases.push((
+        own(&[
+            ("pyproject.toml", &neon_valid),
+            ("packages/a/pyproject.toml", &pyproject("a", "")),
+            ("packages/b/pyproject.toml", &pyproject("b", "")),
+            ("uv.lock", &uv_lock_with(&["packages/a", "packages/b"])),
+        ]),
+        "uv.lock",
+        format!("pyproject.toml {exclude} (packages/a/**)"),
+    ));
+    // A member whose version is not a plain `X.Y.Z` is never local, whatever the spec (bun
+    // fetches `*` for a prerelease from the registry). npm and bun locks alike.
+    let npm_lock = npm_lock_with(r#"["packages/*"]"#, &["packages/member"]);
+    for (version, spec) in [
+        // Bun and `*` on a prerelease.
+        (r#""2.0.0-alpha.1""#, "*"),
+        (r#""1.0.0-alpha.1""#, "*"),
+        (r#""1.0.0-alpha.1""#, "x"),
+        (r#""1.0.0-alpha.1""#, ""),
+        (r#""1.0.0-alpha.1""#, "workspace:*"),
+        (r#""1.0.0-alpha.1""#, "workspace:^"),
+        (r#""1.0.0-alpha.1""#, "^1.0.0-alpha.0"),
+        (r#""1.0.0-alpha.1""#, "file:packages/member"),
+        (r#""1.0.0+build.5""#, "*"),
+        (r#""1.0.0""#, "x"),
+        (r#""1.0.0""#, ""),
+        ("1", "*"),
+        ("null", "*"),
+    ] {
+        let root = format!(
+            r#"{{"name":"demo","workspaces":["packages/*"],"dependencies":{{"member":"{spec}"}}}}"#
+        );
+        let member = format!(r#"{{"name":"member","version":{version}}}"#);
+        let bun = format!(
+            r#"{{"lockfileVersion":1,"workspaces":{{"":{{"name":"demo","dependencies":{{"member":"{spec}"}}}},"packages/member":{{"name":"member","version":{version}}}}},"packages":{{"member":["member@workspace:packages/member"]}}}}"#
+        );
+        for (lock, text) in [
+            ("bun.lock", bun.as_str()),
+            ("package-lock.json", npm_lock.as_str()),
+        ] {
+            cases.push((
+                own(&[
+                    ("package.json", &root),
+                    ("packages/member/package.json", &member),
+                    (lock, text),
+                ]),
+                lock,
+                format!("package.json declares dependencies but {lock} lists none (member in dependencies)"),
+            ));
+        }
+    }
+    for (files, lock, detail) in cases {
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        unknown_both_ways(&files, lock, &detail);
+    }
+}
+
+/// The plain forms Vorda proves stay complete: trailing `*` or `**`, literal folders, ranges
+/// the member's version satisfies, `workspace:` links and uv workspace sources.
+#[test]
+fn a_first_party_only_lock_in_the_plain_forms_is_complete() {
+    let ws_lock = |ws: &str, members: &[&str]| npm_lock_with(ws, members);
+    let member = r#"{"name":"member","version":"1.2.3"}"#;
+    let mut cases: Vec<Vec<(String, String)>> = Vec::new();
+    for (ws, folder) in [
+        (r#"["packages/**"]"#, "packages/x/member"),
+        (r#"["packages/*"]"#, "packages/member"),
+        (r#"["./packages/*/"]"#, "packages/member"),
+        (r#"["packages/member"]"#, "packages/member"),
+        (r#"["*"]"#, "member"),
+        (
+            r#"{"packages":["packages/*"],"nohoist":["**/x"]}"#,
+            "packages/member",
+        ),
+    ] {
+        for spec in [
+            "^1.0.0",
+            "~1.2.0",
+            "1.2.3",
+            "*",
+            "workspace:*",
+            "workspace:^1.2.0",
+            "file:",
+        ] {
+            let spec = if spec == "file:" {
+                format!("file:{folder}")
+            } else {
+                spec.to_string()
+            };
+            let root = format!(
+                r#"{{"name":"demo","workspaces":{ws},"dependencies":{{"member":"{spec}"}}}}"#
+            );
+            let lock_ws = if ws.starts_with('{') {
+                r#"["packages/*"]"#
+            } else {
+                ws
+            };
+            cases.push(vec![
+                ("package.json".into(), root),
+                (format!("{folder}/package.json"), member.into()),
+                ("package-lock.json".into(), ws_lock(lock_ws, &[folder])),
+            ]);
+        }
+    }
+    // npm and bun link `*` to a member with no version (turborepo's fixtures do this).
+    for spec in ["*", "workspace:*"] {
+        let root = format!(
+            r#"{{"name":"demo","workspaces":["packages/*"],"dependencies":{{"member":"{spec}"}}}}"#
+        );
+        cases.push(vec![
+            ("package.json".into(), root),
+            (
+                "packages/member/package.json".into(),
+                r#"{"name":"member"}"#.into(),
+            ),
+            (
+                "package-lock.json".into(),
+                ws_lock(r#"["packages/*"]"#, &["packages/member"]),
+            ),
+        ]);
+    }
+    let uv_root = |sources: &str, members: &str| {
+        format!("[project]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"member>=0.1 ; python_version >= '3.8'\"]\n\n[tool.uv.sources]\n{sources}\n\n[tool.uv.workspace]\nmembers = [{members}]\n")
+    };
+    for (sources, members, folder) in [
+        (
+            "member = { workspace = true }",
+            "\"packages/**\"",
+            "packages/x/member",
+        ),
+        (
+            "Member = { workspace = true }",
+            "\"packages/*\"",
+            "packages/member",
+        ),
+        (
+            "member = { workspace = true }",
+            "\"packages/member\"",
+            "packages/member",
+        ),
+    ] {
+        cases.push(vec![
+            ("pyproject.toml".into(), uv_root(sources, members)),
+            (format!("{folder}/pyproject.toml"), pyproject("member", "")),
+            ("uv.lock".into(), uv_lock_with(&[folder])),
+        ]);
+    }
+    for files in cases {
+        let files: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(p, t)| (p.as_str(), t.as_str()))
+            .collect();
+        complete(&files, &[]);
+        let lock = files.last().unwrap().0;
+        let (code, data) = inventory_at(&files, lock);
+        assert_eq!(
+            (code, data["status"].as_str()),
+            (0, Some("complete")),
+            "{lock}: {data}"
+        );
+    }
+    // A literal exclude (bare, trailing `/` or leading `./`) drops the folder in uv too, so a
+    // lock written without it is complete. (A folder scan still flags the excluded folder.)
+    for glob in ["packages/legacy", "packages/legacy/", "./packages/legacy"] {
+        let root = format!(
+            "{PEP621}\n[tool.uv.workspace]\nmembers = [\"packages/*\"]\nexclude = [\"{glob}\"]\n"
+        );
+        let a = pyproject("a", "");
+        let legacy = pyproject("legacy", "\"requests==2.25.0\"");
+        let lock = uv_lock_with(&["packages/a"]);
+        let files = [
+            ("pyproject.toml", root.as_str()),
+            ("packages/a/pyproject.toml", a.as_str()),
+            ("packages/legacy/pyproject.toml", legacy.as_str()),
+            ("uv.lock", lock.as_str()),
+        ];
+        let (code, data) = inventory_at(&files, "uv.lock");
+        assert_eq!(
+            (code, data["status"].as_str()),
+            (0, Some("complete")),
+            "{glob}: {data}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_workspace_folder_keeps_a_first_party_only_lock_unknown() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    let elsewhere = temp.path().join("elsewhere/b");
+    fs::create_dir_all(root.join("packages/a")).unwrap();
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::write(
+        root.join("package.json"),
+        r#"{"name":"demo","workspaces":["packages/*"]}"#,
+    )
+    .unwrap();
+    fs::write(root.join("packages/a/package.json"), r#"{"name":"a"}"#).unwrap();
+    fs::write(
+        elsewhere.join("package.json"),
+        r#"{"name":"b","dependencies":{"lodash":"4.17.20"}}"#,
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&elsewhere, root.join("packages/b")).unwrap();
+    fs::write(
+        root.join("package-lock.json"),
+        npm_lock_with(r#"["packages/*"]"#, &["packages/a"]),
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_vorda"))
+        .arg("--state")
+        .arg(temp.path().join("state"))
+        .args(["inventory", "--root"])
+        .arg(root.join("package-lock.json"))
+        .output()
+        .unwrap();
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{data}");
+    assert!(
+        data["errors"]
+            .to_string()
+            .contains("packages/b is a symlink the workspace patterns in package.json reach"),
+        "{data}"
+    );
 }
 
 #[test]
@@ -1239,5 +2508,48 @@ fn a_requirements_in_without_a_compiled_file_is_read_for_its_pins() {
             ("requirements/base.txt", "httpx==0.27.0\n"),
         ],
         &["PyPI:httpx@0.27.0"],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn an_unlistable_workspace_folder_keeps_a_first_party_only_lock_unknown() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("project");
+    fs::create_dir_all(root.join("packages/a")).unwrap();
+    fs::create_dir_all(root.join("packages/b")).unwrap();
+    fs::write(
+        root.join("package.json"),
+        r#"{"name":"demo","workspaces":["packages/**"]}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("package-lock.json"),
+        npm_lock_with(r#"["packages/**"]"#, &[]),
+    )
+    .unwrap();
+    let locked = root.join("packages/b");
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    // Running as root reads the folder anyway; nothing to show then.
+    let readable = fs::read_dir(&locked).is_ok();
+    let output = Command::new(env!("CARGO_BIN_EXE_vorda"))
+        .arg("--state")
+        .arg(temp.path().join("state"))
+        .args(["inventory", "--root"])
+        .arg(root.join("package-lock.json"))
+        .output()
+        .unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
+    if readable {
+        return;
+    }
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{data}");
+    assert!(
+        data["errors"]
+            .to_string()
+            .contains("the folder packages/b cannot be listed to find workspace members"),
+        "{data}"
     );
 }

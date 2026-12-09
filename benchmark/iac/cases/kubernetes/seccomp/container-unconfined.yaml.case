@@ -1,0 +1,36 @@
+# Pod-level RuntimeDefault seccomp, overridden to Unconfined by one container
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profiler
+  labels:
+    app: profiler
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: profiler
+  template:
+    metadata:
+      labels:
+        app: profiler
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: registry.example.com/perf/app:1.0.0
+          resources:
+            limits:
+              cpu: 500m
+              memory: 256Mi
+        - name: perf-agent
+          image: registry.example.com/perf/agent:0.7.1
+          securityContext:
+            seccompProfile:
+              type: Unconfined
+          resources:
+            limits:
+              cpu: 100m
+              memory: 128Mi

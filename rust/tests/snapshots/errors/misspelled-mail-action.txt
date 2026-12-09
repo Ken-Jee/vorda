@@ -1,0 +1,2 @@
+error: unrecognized mail action "lst"; use list, read, ack or snooze
+Run 'vorda mail --help' for usage.
