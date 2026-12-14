@@ -34,7 +34,13 @@ seed_log=$(jq -r '.log // empty' "$work/seed.json")
 grep -q 'mode=build' "$normal_log"
 grep -q 'smoke-ok' "$normal_log"
 grep -q 'mode=test' "$seed_log"
-! grep -q 'mode=build' "$seed_log"
+if grep 'mode=build' "$seed_log" > /dev/null; then
+  echo "compile-only log contains a build" >&2
+  exit 1
+else
+  # Only exit 1 means the marker was absent. Read errors also fail the check.
+  [[ $? == 1 ]]
+fi
 jq -e '.status == "passed" and .test_results_reused == false' "$work/normal.json" >/dev/null
 jq -e '.status == "compiled" and .tests_executed == false' "$work/seed.json" >/dev/null
 if [[ ${2:-} ]]; then

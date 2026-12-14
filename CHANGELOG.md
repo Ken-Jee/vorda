@@ -2,6 +2,27 @@
 
 All notable user-facing changes to Vorda.
 
+## [0.3.1] - 2026-12-14
+
+### Fixed
+
+- Excluding a folder keeps the findings from a full scan open. When another file is unreadable, removing a lockfile retires only the inventory that the scan can confirm is gone.
+- Skipped test, example and benchmark files now keep coverage partial in the GitHub Action and dashboard. The Action withholds SARIF so earlier alerts stay open.
+- Package totals count each lockfile occurrence only after a successful advisory check. Failed lookups and unsupported packages are counted separately.
+- Vorda stops before making advisory requests if it cannot read or parse the saved advisory settings. Explicit overrides still take precedence.
+- `vorda agentbom --no-save` leaves the mailbox and its cache untouched. Command help now explains why `--offline` exits 64 when the local advisory database is selected.
+- `vorda mail list`, the MCP `list` tool and the session hook load only the messages they display and still report the exact unread count.
+- Alerts go only to channels selected by the check that created each message. “Delivery unavailable” warnings now stay in the local mailbox only.
+- On upgrade, Vorda keeps older pending alerts in the local mailbox because it cannot verify their destinations. Older versions cannot open the upgraded mailbox.
+- A successful batch keeps the delivery warning open while other messages still await retry. Late delivery results no longer replace a newer check in `last-scan.json`.
+- Repair failures before verification leave the original mailbox finding open. If an audit or export fails after verification commits, Vorda keeps the repaired version and recovers the missing record on reopen.
+- Local npm repairs refuse unrelated staged changes and changes to the reviewed files or their permissions. Repair commits skip repository hooks and honor repository-local commit signing. A required signature that fails stops the repair.
+- Host checks that run a nested scan on a busy mailbox now fail immediately and explain how to use separate state. `repair verify` shows pending audit errors and the saved proof, and retries the audit without a restart.
+- The installers and `vorda update` restore the previous executable and signature together on failure. Run the installer again after an interruption to recover an unfinished replacement.
+- `vorda update` compares prerelease identifiers in semantic version order and ignores build metadata when checking for newer releases.
+- The advisory site shows finite range limits without listing them as fixes.
+- Benchmark comparisons show unavailable results when a scan failed or a report is incomplete. CI checks installer and documentation changes and rejects unexpected builds in compile-only logs.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

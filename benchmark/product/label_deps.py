@@ -31,19 +31,37 @@ def ver(version, eco):
 
 def runs(out):
     meta = {}
-    for line in (out / "runs.tsv").read_text().splitlines():
-        name, fname, rc, secs = line.split("\t")
-        meta[fname] = {"exit": int(rc), "seconds": float(secs)}
+    try:
+        for line in (out / "runs.tsv").read_text().splitlines():
+            name, fname, rc, secs = line.split("\t")
+            # Repeated output paths cannot be attributed to one invocation.
+            meta[fname] = {} if fname in meta else {"tool": name, "exit": int(rc), "seconds": float(secs)}
+    except (OSError, ValueError):
+        return {}
     return meta
 
 
 def load(out, meta, target, tool):
     fname = f"dep-{target}-{tool}.json"
+    run = meta.get(fname, {})
+    unavailable = {"ok": False, "status": "unavailable", "packages": [], "findings": []}
+    refresh = meta.get("vorda-db.log", {})
+    if tool == "vorda" and (refresh.get("tool") != "vorda" or refresh.get("exit") != 0):
+        return unavailable
+    exits = {"vorda": (0, 3), "vorda-online": (0, 3), "osv-scanner": (0, 1), "trivy": (0,)}
+    if run.get("tool") != tool or run.get("exit") not in exits[tool]:
+        return unavailable
     try:
         d = json.loads((out / fname).read_text())
-    except (OSError, ValueError):
-        d = None
-    return TOOLS[tool](d, meta.get(fname, {"exit": 1}))
+        field = {"osv-scanner": "results", "trivy": "Results"}.get(tool, "packages")
+        if not isinstance(d.get(field), list):
+            return unavailable
+        result = TOOLS[tool](d, run)
+        if result["status"] not in ("clean", "vulnerable") or result["errors"]:
+            return unavailable
+        return result
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return unavailable
 
 
 def main():

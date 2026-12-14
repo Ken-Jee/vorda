@@ -1,4 +1,4 @@
-use super::{array, error, record, source_name, source_version, string};
+use super::{array, coverage::Outcome, error, record, source_name, source_version, string};
 use crate::{
     domain::{Package, Record},
     Result,
@@ -555,18 +555,18 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         })
         .unwrap_or_default();
     let have_kev = enrichment.contains_key("kev");
-    let mut grouped: BTreeMap<(String, String, String), Vec<&Package>> = BTreeMap::new();
+    let mut grouped: BTreeMap<(String, String, String), Vec<usize>> = BTreeMap::new();
     // What Vorda cannot assess by design, by (source, reason): listed, never an error.
     let mut not_assessed = BTreeMap::<(String, String), Vec<String>>::new();
-    // The same packages by address in `packages`, for the per-ecosystem counts.
-    let mut skipped = BTreeSet::<*const Package>::new();
-    for p in packages {
+    // Fail closed until the advisory source answers. A shared query can cover many files.
+    let mut outcomes = vec![Outcome::Failed; packages.len()];
+    for (index, p) in packages.iter().enumerate() {
         if p.version.is_empty() || p.version == "unknown" {
             not_assessed
                 .entry(("coverage:version".into(), COPY_NO_VERSION.into()))
                 .or_default()
                 .push(p.name.clone());
-            skipped.insert(p);
+            outcomes[index] = Outcome::Unsupported;
             continue;
         }
         if mapped(&p.ecosystem) {
@@ -577,17 +577,20 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
                     source_version(p).into(),
                 ))
                 .or_default()
-                .push(p);
-        } else if !["Chromium", "Arch Linux"].contains(&p.ecosystem.as_str()) {
+                .push(index);
+        } else if p.ecosystem == "Chromium" {
+            // Browser history is limited, even after a successful refresh.
+            outcomes[index] = Outcome::Unsupported;
+        } else if p.ecosystem != "Arch Linux" {
             not_assessed
                 .entry((format!("coverage:{}", p.ecosystem), COPY_NO_MAPPING.into()))
                 .or_default()
                 .push(format!("{} {}", p.name, p.version));
-            skipped.insert(p);
+            outcomes[index] = Outcome::Unsupported;
         }
     }
-    let unique: Vec<_> = grouped.values().map(|p| p[0]).collect();
-    let mut results = Vec::<(&Package, Value)>::new();
+    let unique: Vec<_> = grouped.values().map(|p| &packages[p[0]]).collect();
+    let mut results = Vec::<(usize, Value)>::new();
     let mut unknown = BTreeMap::<(String, String), Vec<String>>::new();
     let mut unmatched = BTreeMap::<String, Vec<String>>::new();
     for batch in unique.chunks(200) {
@@ -653,15 +656,6 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
                                 .entry((format!("offline-db:{}", p.ecosystem), why.to_owned()))
                                 .or_default()
                                 .push(label);
-                            skipped.extend(
-                                grouped[&(
-                                    p.ecosystem.clone(),
-                                    source_name(p).into(),
-                                    source_version(p).into(),
-                                )]
-                                    .iter()
-                                    .map(|p| *p as *const Package),
-                            );
                         } else {
                             unknown
                                 .entry((p.ecosystem.clone(), why.to_owned()))
@@ -678,12 +672,18 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
                     }
                 }
                 for (p, row) in batch.iter().zip(rows) {
-                    for p in &grouped[&(
+                    for &index in &grouped[&(
                         p.ecosystem.clone(),
                         source_name(p).into(),
                         source_version(p).into(),
                     )] {
-                        results.push((p, row.clone()));
+                        if row["unknown"]
+                            .as_str()
+                            .is_some_and(|why| why.starts_with(super::osvdb::NOT_OFFLINE))
+                        {
+                            outcomes[index] = Outcome::Unsupported;
+                        }
+                        results.push((index, row.clone()));
                     }
                 }
             }
@@ -767,13 +767,15 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         .map(str::to_owned)
         .collect();
     let mut epss = epss(fetch, &cves, &mut sources, &mut errors);
-    for (p, row) in results {
+    for (index, row) in results {
+        let p = &packages[index];
         let aid = crate::store::asset(p)?;
         let vulns = array(&row["vulns"]);
         if vulns.iter().all(|v| records.contains_key(string(v, "id")))
             && have_kev
             && row.get("unknown").is_none()
         {
+            outcomes[index] = Outcome::Checked;
             covered.insert(aid.clone());
         }
         let rs: Vec<_> = vulns
@@ -878,8 +880,19 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         &mut covered,
         &mut not_assessed,
     );
+    // Capture only coverage lost to Node target ambiguity here. A later
+    // applicability failure can also withdraw coverage from these packages.
+    for (p, outcome) in packages.iter().zip(&mut outcomes) {
+        if *outcome == Outcome::Checked
+            && p.extra.contains_key("npm_node_targets")
+            && !covered.contains(&crate::store::asset(p)?)
+        {
+            *outcome = Outcome::Unsupported;
+        }
+    }
     vendor(
         packages,
+        &mut outcomes,
         fetch,
         &kev,
         have_kev,
@@ -947,16 +960,6 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         e["not_assessed"] == true || string(e, "error").contains(super::osvdb::NEEDS_NETWORK)
     });
     for e in by_design {
-        // A browser gap names the browser's path; an Arch feed gap covers every Arch package.
-        skipped.extend(
-            packages
-                .iter()
-                .filter(|p| match e["package"].as_str() {
-                    Some(path) => p.ecosystem == "Chromium" && p.path == path,
-                    None => e["source"] == "arch" && p.ecosystem == "Arch Linux",
-                })
-                .map(|p| p as *const Package),
-        );
         not_assessed
             .entry((string(&e, "source").into(), string(&e, "error").into()))
             .or_default()
@@ -966,21 +969,22 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         .into_iter()
         .map(|((source, reason), packages)| json!({"source":source,"reason":reason,"packages":packages}))
         .collect();
-    let mut ecosystems = BTreeMap::<&str, (usize, usize)>::new();
-    for p in packages {
-        let (found, skip) = ecosystems.entry(&p.ecosystem).or_default();
-        *found += 1;
-        *skip += usize::from(skipped.contains(&(p as *const Package)));
+    // Offline and limited-history notices were separated from real lookup errors above.
+    let nvd_failed = errors.iter().any(|e| e["source"] == "nvd");
+    // Vendor checks and applicability review can add or withdraw authority.
+    for (p, outcome) in packages.iter().zip(&mut outcomes) {
+        let checked = covered.contains(&crate::store::asset(p)?);
+        if checked && p.ecosystem.starts_with("Debian:") {
+            *outcome = Outcome::Checked;
+        } else if (!checked && *outcome == Outcome::Checked)
+            || (p.ecosystem == "Chromium"
+                && nvd_failed
+                && !p.version.is_empty()
+                && p.version != "unknown")
+        {
+            *outcome = Outcome::Failed;
+        }
     }
-    let ecosystems: Record = ecosystems
-        .into_iter()
-        .map(|(e, (found, skip))| {
-            (
-                e.to_owned(),
-                json!({"found":found,"assessed":found - skip,"not_assessed":skip}),
-            )
-        })
-        .collect();
     for f in &mut findings {
         // An upstream version match on a binary an OS package owns: the distro may have
         // backported the fix, which Vorda cannot see.
@@ -999,7 +1003,8 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
         .collect();
     let cve_re = regex::Regex::new(r"CVE-\d{4}-\d+").unwrap();
     let notes:Vec<_>=enrichment.get("releases").map(|r|array(&r["feed"]["entry"]).iter().map(|e|json!({"title":e["title"]["$t"],"updated":e["updated"]["$t"],"cves":cve_re.find_iter(string(&e["content"],"$t")).map(|m|m.as_str()).collect::<BTreeSet<_>>()})).collect()).unwrap_or_default();
-    let mut result = json!({"findings":findings.into_values().collect::<Vec<_>>(),"audit":audit,"resolutions":resolutions,"covered":covered,"errors":errors,"sources":sources,"packages":packages,"not_assessed":not_assessed,"ecosystems":ecosystems,"browser_fixed_version":enrichment.get("cft").map(|v|v["channels"]["Stable"]["version"].clone()).unwrap_or(Value::Null),"chrome_release_notes":notes});
+    let mut result = json!({"findings":findings.into_values().collect::<Vec<_>>(),"audit":audit,"resolutions":resolutions,"covered":covered,"errors":errors,"sources":sources,"packages":packages,"not_assessed":not_assessed,"browser_fixed_version":enrichment.get("cft").map(|v|v["channels"]["Stable"]["version"].clone()).unwrap_or(Value::Null),"chrome_release_notes":notes});
+    super::coverage::record(&mut result, packages, &outcomes);
     if fetch.local_db() {
         result["advisory_source"] = json!("offline-db");
         result["warnings"] = json!(warnings);
@@ -1050,6 +1055,7 @@ fn epss(
 #[allow(clippy::too_many_arguments)] // shares its signature with the sibling feed functions: inputs plus output accumulators; a params struct would only move them
 fn vendor(
     packages: &[Package],
+    outcomes: &mut [Outcome],
     fetch: &mut dyn FeedSource,
     kev: &BTreeSet<String>,
     have_kev: bool,
@@ -1064,7 +1070,9 @@ fn vendor(
             let advisories = advisories
                 .as_array()
                 .ok_or_else(|| error("invalid Arch feed"))?;
-            for p in packages.iter().filter(|p| p.ecosystem == "Arch Linux") {
+            for (p, outcome) in packages.iter().zip(outcomes.iter_mut()).filter(|(p, _)| {
+                p.ecosystem == "Arch Linux" && !p.version.is_empty() && p.version != "unknown"
+            }) {
                 let aid = crate::store::asset(p)?;
                 let mut assessed = true;
                 for a in advisories {
@@ -1076,6 +1084,7 @@ fn vendor(
                     let fixed = string(a, "fixed");
                     if fixed.is_empty() && string(a, "affected").is_empty() {
                         assessed = false;
+                        *outcome = Outcome::Unsupported;
                         errors.push(json!({"source":"arch","not_assessed":true,"package":format!("{} {}", p.name, p.version),"error":format!("Arch advisory {} names no affected or fixed version", string(a, "name"))}));
                         continue;
                     }
@@ -1097,12 +1106,20 @@ fn vendor(
                     }
                 }
                 if have_kev && assessed {
+                    *outcome = Outcome::Checked;
                     covered.insert(aid);
                 }
             }
             Ok(())
         })();
         if let Err(e) = result {
+            if e.to_string().contains(super::osvdb::NEEDS_NETWORK) {
+                for (p, outcome) in packages.iter().zip(outcomes.iter_mut()) {
+                    if p.ecosystem == "Arch Linux" {
+                        *outcome = Outcome::Unsupported;
+                    }
+                }
+            }
             errors.push(json!({"source":"arch","error":e.to_string()}));
         }
     }

@@ -1,5 +1,5 @@
 use crate::domain::{InventoryOptions, Package, Record, ScanOptions};
-use crate::scanner::{self, input};
+use crate::scanner::{self, coverage, input};
 use crate::store::{asset, atomic, identity, now, Store};
 use crate::{Error, Result};
 use rusqlite::params;
@@ -853,9 +853,8 @@ pub fn run(args: &[String]) -> Result<i32> {
                 return Err(Error::usage("--id is required"));
             }
             let mut store = Store::open(&state)?;
-            let mut mail = store.mail(reader, action, &id, &seconds)?;
-            if action.as_str() == "list" {
-                let (page, more) = crate::store::page(mail, 0, limit);
+            let mail = if action == "list" {
+                let (page, more) = store.mail_page(reader, &id, 0, limit)?;
                 if more > 0 {
                     eprintln!(
                         "Showing {}; {more} more. Pass --limit {} to list them all.",
@@ -863,8 +862,10 @@ pub fn run(args: &[String]) -> Result<i32> {
                         page.len() + more
                     );
                 }
-                mail = Value::Array(page);
-            }
+                Value::Array(page)
+            } else {
+                store.mail(reader, action, &id, &seconds)?
+            };
             emit(&format!("{}\n", serde_json::to_string_pretty(&mail)?))?;
             Ok(0)
         }
@@ -1681,9 +1682,31 @@ pub(crate) fn summary_for(command: &str, result: &Value, terminal: Option<&Termi
         .flatten()
         .filter_map(|(e, c)| Some((e, c["not_assessed"].as_u64().filter(|n| *n > 0)?)))
         .collect();
-    let unassessed: u64 = unchecked.iter().map(|(_, n)| n).sum();
-    let assessed = (found as u64).saturating_sub(unassessed);
+    let counts = &result["coverage_evidence"]["counts"];
+    let unassessed = counts["not_assessed"]
+        .as_u64()
+        .unwrap_or_else(|| unchecked.iter().map(|(_, n)| n).sum());
+    let assessed = counts["assessed"]
+        .as_u64()
+        .unwrap_or_else(|| (found as u64).saturating_sub(unassessed));
+    let failed = counts["failed"].as_u64().unwrap_or(0);
     let checked = match (unassessed, terminal) {
+        (_, Some(_)) if failed > 0 => format!(
+            "{} of {} checked, {} failed",
+            grouped(assessed),
+            counted(found as u64, "package", "packages"),
+            grouped(failed),
+        ),
+        (_, None) if failed > 0 => {
+            let mut line = format!(
+                "{assessed} of {} checked, {failed} failed",
+                plural(found, "package", "packages")
+            );
+            if unassessed > 0 {
+                line.push_str(&format!(", {unassessed} not assessed"));
+            }
+            line
+        }
         (0, _) => format!("{} checked", plural(found, "package", "packages")),
         // At a terminal the "Not assessed" line below says how many and which.
         (_, Some(_)) => format!(
@@ -1895,7 +1918,18 @@ pub(crate) fn summary_for(command: &str, result: &Value, terminal: Option<&Termi
             }
         ));
     }
-    let checked_any = !array(&result["packages"]).is_empty();
+    let checked_any = assessed > 0;
+    let skipped = result["coverage_evidence"]["skipped_files"]
+        .as_u64()
+        .unwrap_or(0);
+    if skipped > 0 {
+        let label = counted(skipped, "file", "files");
+        out.push_str(&format!(
+            "Partial coverage. {label} skipped. See warnings in --json for details.\n"
+        ));
+    } else if result["coverage_evidence"]["reason"] == "unverified-paths" {
+        out.push_str("Partial coverage. Some previously scanned paths could not be verified.\n");
+    }
     let partial = !gaps.is_empty() || !limits.is_empty();
     match status {
         _ if terminal.is_some() => match status {
@@ -2849,7 +2883,14 @@ fn agentbom(args: &[String], state: &Path) -> Result<i32> {
             "--offline" => offline = true,
             "--no-save" => no_save = true,
             "--help" | "-h" => {
-                outln(format_args!("Usage: vorda agentbom [--root DIR] [--home DIR] [--host HOST] [--include-home] [--offline] [--no-save] [--no-models]"))?;
+                outln(format_args!("Usage: vorda agentbom [--root DIR] [--home DIR] [--host HOST] [--include-home] [--offline] [--no-save] [--no-models]
+
+  --offline  Skip advisory requests and report unknown (exit 2).
+             If offline-db is selected, this flag conflicts (exit 64).
+             Omit it to use the local database. VORDA_ADVISORIES takes
+             precedence over the saved choice in config.json.
+  --no-save  Print only. Use a temporary feed cache and leave the mailbox
+             unchanged."))?;
                 return Ok(0);
             }
             _ => {
@@ -2887,23 +2928,23 @@ pub fn assess_agentbom(
 ) -> Result<Value> {
     let start = Instant::now();
     let host = bom.host.clone();
-    let mut store = Store::open(state)?;
-    let offline_db = scanner::osvdb::configured(&store.root)?;
+    let offline_db = scanner::osvdb::configured(state)?;
     if offline_db && offline {
         return Err(Error::usage(
             "--offline and the offline advisory database cannot be combined",
         ));
     }
+    let mut store = (!no_save).then(|| Store::open(state)).transpose()?;
     let cves = Value::Object(if offline_db {
         scanner::agentbom::match_packages(
             &bom,
             &mut scanner::osvdb::LocalDb::new(&scanner::osvdb::root()),
         )?
     } else {
-        scanner::agentbom::match_packages(
-            &bom,
-            &mut scanner::feeds::Fetch::new(&store.root.join("cache"), offline),
-        )?
+        let temporary = no_save.then(tempfile::tempdir).transpose()?;
+        let cache = state.join("cache");
+        let cache = temporary.as_ref().map_or(cache.as_path(), |dir| dir.path());
+        scanner::agentbom::match_packages(&bom, &mut scanner::feeds::Fetch::new(cache, offline))?
     });
     let mut errors = bom.errors.clone();
     errors.extend(array(&cves["errors"]));
@@ -2935,7 +2976,7 @@ pub fn assess_agentbom(
         "vulnerable"
     };
     let scope = identity(&json!(["agentbom", host, bom.scope]))?;
-    if !no_save {
+    if let Some(store) = &mut store {
         let _lock = store.locked()?;
         store.db.execute_batch("CREATE TABLE IF NOT EXISTS bom(host TEXT,kind TEXT,name TEXT,version TEXT,source TEXT)")?;
         let legacy: BTreeSet<(String, String, String, String, String)> = store
@@ -2945,7 +2986,7 @@ pub fn assess_agentbom(
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })?
             .collect::<std::result::Result<_, _>>()?;
-        let previous: BTreeSet<_> = crate::assets::bom_records(&bom_rows(&store)?)
+        let previous: BTreeSet<_> = crate::assets::bom_records(&bom_rows(store)?)
             .into_keys()
             .collect();
         let coverage = scanner::agentbom::covered(
@@ -2980,7 +3021,7 @@ pub fn assess_agentbom(
             .collect::<Result<Vec<_>>>()?;
         let current = crate::assets::observations(&bom.packages, &items, Some(&host))?;
         crate::assets::save(
-            &mut store,
+            store,
             &scope,
             &current,
             &coverage,
@@ -3011,7 +3052,7 @@ pub fn assess_agentbom(
             }
         }
         tx.commit()?;
-        let retained: BTreeSet<_> = crate::assets::bom_records(&bom_rows(&store)?)
+        let retained: BTreeSet<_> = crate::assets::bom_records(&bom_rows(store)?)
             .into_keys()
             .collect();
         let mut rows: BTreeSet<_> = legacy.difference(&previous).cloned().collect();
@@ -3039,7 +3080,7 @@ pub fn assess_agentbom(
         .map(|p| (&p.ecosystem, &p.name, &p.version))
         .collect();
     let mut output = json!({"host":host,"status":status,"seconds":(start.elapsed().as_secs_f64()*1000.0).round()/1000.0,"counts":counts,"findings":findings,"items":bom.items,"posture":bom.posture,"packages":packages.len(),"errors":errors,"warnings":array(&cves["warnings"]),"sources":cves["sources"],"coverage":{"cve":"npm and PyPI packages via OSV/KEV/EPSS","inventory_only":["ide-extension","model","skill","hook","OCI image"]}});
-    if !no_save {
+    if let Some(store) = store {
         output["assets"] =
             crate::assets::summary(&store.db, None, Some(&BTreeSet::from([scope.clone()])))?;
     }
@@ -3056,7 +3097,8 @@ pub struct Assessment {
     channels: Vec<String>,
     packages: Vec<Package>,
     scope: String,
-    complete: bool,
+    rechecked: BTreeSet<String>,
+    removals: BTreeSet<String>,
     started: Instant,
     observed: Option<f64>,
 }
@@ -3122,9 +3164,10 @@ pub fn assess(options: &ScanOptions, store: &Store) -> Result<Assessment> {
         ));
     }
     input_options.maven_central = !offline_db && !options.offline;
+    let mut walk = scanner::inventory::Walk::default();
     let mut inventory = if let Some(file) = &options.inventory_file {
         if options.inventory.oci.is_some() {
-            scanner::inventory::collect_for_scan(&input_options)?
+            scanner::inventory::collect_for_scan(&input_options, &mut walk)?
         } else {
             let document: Value =
                 serde_json::from_slice(&input::read_regular(file, None, input::MAX_FILE, false)?)?;
@@ -3201,7 +3244,7 @@ pub fn assess(options: &ScanOptions, store: &Store) -> Result<Assessment> {
             json!({"packages":packages,"observed":observed.unwrap_or(0.0),"errors":errors,"completed_paths":completed,"input_evidence":{"status":if errors.is_empty(){"complete"}else{"partial"},"observations":[{"kind":"imported-inventory","path":file}]}}).as_object().unwrap().clone()
         }
     } else {
-        scanner::inventory::collect_for_scan(&input_options)?
+        scanner::inventory::collect_for_scan(&input_options, &mut walk)?
     };
     // A scan that leaves a path out never closes findings a full scan of the root saved. An
     // --exclude the walk never reached left nothing out: it is warned about and not listed.
@@ -3368,13 +3411,13 @@ pub fn assess(options: &ScanOptions, store: &Store) -> Result<Assessment> {
     result["advisories_checked_at"] = json!(now());
     let mut complete_paths = BTreeSet::new();
     if !options.offline {
-        for path in completed {
+        for path in &completed {
             if packages
                 .iter()
-                .filter(|p| p.path == path)
+                .filter(|p| &p.path == path)
                 .all(|p| asset(p).is_ok_and(|a| covered.contains(&a)))
             {
-                complete_paths.insert(path);
+                complete_paths.insert(path.clone());
             }
         }
     }
@@ -3392,43 +3435,101 @@ pub fn assess(options: &ScanOptions, store: &Store) -> Result<Assessment> {
             .cloned()
             .collect();
     result["inventory_sources"] = json!(authoritative_sources);
-    let mut removals = Vec::new();
-    if !options.offline {
-        for f in &prior {
-            let path = f
-                .get("package")
-                .and_then(|p| p.get("path"))
-                .and_then(Value::as_str);
-            let own_scope = f.get("scan_scope") == Some(&json!(scope));
-            let source_removed = own_scope
-                && path.is_some_and(|p| {
-                    !packages.iter().any(|package| package.path == p)
-                        && authoritative_sources
-                            .iter()
-                            .any(|source| crate::assets::source_contains(source, p))
-                });
-            let removed = source_removed
-                || path.is_some_and(|p| {
-                    let p = Path::new(p);
-                    errors.is_empty()
-                        && options.inventory_file.is_none()
-                        && options.inventory.oci.is_none()
-                        && p.is_absolute()
-                        && !p.exists()
-                        && !p.ancestors().any(input::linked)
-                        && selected_roots.iter().any(|r| p.starts_with(r))
-                });
-            if removed {
-                removals.push(json!({"kind":"observed-removal","path":path}));
+    // Include clean inventory as well as active findings. A missing finding alone
+    // says nothing about a different file we could not inspect this time.
+    let own = |f: &Record| f.get("scan_scope").and_then(Value::as_str) == Some(&scope);
+    let prior_path = |f: &Record| {
+        f.get("package")
+            .and_then(|p| p.get("path"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+    };
+    let mut paths = crate::assets::saved_paths(store, &scope)?;
+    // Scope equality protects inventories, machine selections and excluded scans.
+    // A full filesystem walk can also recheck an individual project finding from
+    // a different root. Never infer that authority from an asset hash alone.
+    let mut rechecked = BTreeSet::new();
+    let mut compatible = std::collections::BTreeMap::new();
+    let filesystem = options.inventory_file.is_none() && input_options.oci.is_none();
+    for f in &prior {
+        let Some(path) = prior_path(f) else { continue };
+        if own(f) {
+            paths.insert(path);
+            continue;
+        }
+        let file = Path::new(&path);
+        if !filesystem
+            || !excluded.is_empty()
+            || options.offline
+            || f["package"]["origin"] != "project"
+            || !selected_roots.iter().any(|root| file.starts_with(root))
+            || input_options.exclude.iter().any(|e| file.starts_with(e))
+        {
+            continue;
+        }
+        // Older project findings can predate scan_scope.
+        if let Some(owner) = f.get("scan_scope").and_then(Value::as_str) {
+            let allowed = match compatible.entry(owner) {
+                std::collections::btree_map::Entry::Occupied(e) => *e.get(),
+                std::collections::btree_map::Entry::Vacant(e) => *e
+                    .insert(store.shares_project_files(owner, &selected, input_options.machine)?),
+            };
+            if !allowed {
+                continue;
             }
-            if removed
-                || path.is_some_and(|p| complete_paths.contains(p))
-                    && (options.inventory_file.is_none() || own_scope)
+        }
+        if let Some(key) = f.get("key").and_then(Value::as_str) {
+            rechecked.insert(key.to_owned());
+            paths.insert(path);
+        }
+    }
+    let selected_finding = |f: &&Record| {
+        own(f)
+            || f.get("key")
+                .and_then(Value::as_str)
+                .is_some_and(|k| rechecked.contains(k))
+    };
+    let present: BTreeSet<_> = packages.iter().map(|p| p.path.as_str()).collect();
+    let mut removals = BTreeSet::new();
+    let mut retained = false;
+    if !options.offline {
+        for path in paths {
+            if present.contains(path.as_str()) {
+                continue;
+            }
+            let p = Path::new(&path);
+            if authoritative_sources
+                .iter()
+                .any(|source| crate::assets::source_contains(source, &path))
+                || walk.absent(p, &input_options.exclude)
+            {
+                removals.insert(path);
+            } else if !complete_paths.contains(&path)
+                && options.inventory_file.is_none()
+                && input_options.oci.is_none()
+                && selected_roots.iter().any(|r| p.starts_with(r))
+            {
+                retained = true;
+            }
+        }
+        for f in prior.iter().filter(selected_finding) {
+            let Some(path) = prior_path(f) else { continue };
+            // A parser may emit some packages before reporting an unreadable
+            // entry. Matching one of those assets does not certify the file.
+            if filesystem
+                && f["package"]["origin"] == "project"
+                && !completed.contains(&path)
+                && !removals.contains(&path)
+            {
+                if let Some(asset) = f.get("asset").and_then(Value::as_str) {
+                    covered.remove(asset);
+                }
+            } else if removals.contains(&path)
+                || complete_paths.contains(&path)
                 || options.inventory_file.is_some()
                     && errors.is_empty()
                     && evidence["status"] == "complete"
-                    && own_scope
-                    && path.is_some_and(|p| !packages.iter().any(|package| package.path == p))
+                    && !present.contains(path.as_str())
             {
                 if let Some(asset) = f.get("asset").and_then(Value::as_str) {
                     covered.insert(asset.into());
@@ -3436,54 +3537,33 @@ pub fn assess(options: &ScanOptions, store: &Store) -> Result<Assessment> {
             }
         }
     }
-    let exists: bool = store.db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='asset_observations')",
-        [],
-        |r| r.get(0),
-    )?;
-    let mut known = BTreeSet::new();
-    if exists {
-        for raw in store
-            .db
-            .prepare("SELECT payload FROM asset_observations WHERE scope=?")?
-            .query_map(params![scope], |r| r.get::<_, String>(0))?
-        {
-            known.extend(strings(&serde_json::from_str::<Value>(&raw?)?["aliases"]));
-        }
-    }
-    let retained = prior.iter().any(|f| {
-        let asset = f.get("asset").and_then(Value::as_str).unwrap_or("");
-        let path = f
-            .get("package")
-            .and_then(|p| p.get("path"))
-            .and_then(Value::as_str)
-            .map(Path::new);
-        let selected = f.get("scan_scope") == Some(&json!(scope))
-            || known.contains(asset)
-            || path.is_some_and(|p| {
-                p.is_absolute() && selected_roots.iter().any(|r| p.starts_with(r))
-            });
-        selected && f.get("kind") != Some(&json!("health")) && !covered.contains(asset)
+    retained |= prior.iter().filter(selected_finding).any(|f| {
+        f.get("kind").and_then(Value::as_str) != Some("health")
+            && !f
+                .get("asset")
+                .and_then(Value::as_str)
+                .is_some_and(|a| covered.contains(a))
     });
-    let complete = all_errors.is_empty()
-        && array(&result["not_assessed"]).is_empty()
-        && !options.offline
-        && !retained
-        && (evidence["status"] == "complete" || !removals.is_empty());
     let mut observations = array(&evidence["observations"]);
-    observations.extend(removals);
-    result["coverage_evidence"] =
-        json!({"status":if complete {"complete"} else {"partial"},"observations":observations});
-    let mut channels = Vec::new();
-    if let Some(url) = &options.webhook {
-        channels.push(identity(&json!(["webhook", url]))?);
-    }
-    if let Some(url) = &options.ntfy {
-        channels.push(identity(&json!(["ntfy", url]))?);
-    }
-    if options.desktop {
-        channels.push(identity(&json!(["desktop", true]))?);
-    }
+    // A first scan of an empty directory is still "nothing to scan". A complete
+    // walk can prove the last saved inputs disappeared, but cannot cancel a gap.
+    let verified_empty = observations.is_empty()
+        && packages.is_empty()
+        && !removals.is_empty()
+        && selected_roots.iter().all(|r| walk.inspected(r));
+    observations.extend(
+        removals
+            .iter()
+            .map(|p| json!({"kind":"observed-removal","path":p})),
+    );
+    coverage::finish(
+        &mut result,
+        observations,
+        evidence["status"] == "complete" || verified_empty,
+        options.offline,
+        retained,
+    );
+    let channels = crate::delivery::channel_keys(&crate::delivery::Options::from(options))?;
     let mut persisted = array(&result["findings"]);
     persisted.extend(health.into_values());
     let records = persisted
@@ -3523,21 +3603,22 @@ pub fn assess(options: &ScanOptions, store: &Store) -> Result<Assessment> {
         channels,
         packages,
         scope,
-        complete,
+        rechecked,
+        removals,
         started: start,
         observed,
     })
 }
 
 pub fn commit_assessment(assessment: Assessment, store: &mut Store) -> Result<Record> {
-    commit_assessment_selected(assessment, store, false)
+    Ok(commit_assessment_selected(assessment, store, false)?.0)
 }
 
 fn commit_assessment_selected(
     assessment: Assessment,
     store: &mut Store,
     captured: bool,
-) -> Result<Record> {
+) -> Result<(Record, i64)> {
     let Assessment {
         result,
         findings,
@@ -3546,16 +3627,25 @@ fn commit_assessment_selected(
         channels,
         packages,
         scope,
-        complete,
+        rechecked,
+        removals,
         started,
         observed,
     } = assessment;
     let mut result = Value::Object(result);
     store.db.execute_batch("SAVEPOINT assessment")?;
-    let publish = (|| -> Result<()> {
-        let changed = store.reconcile_resolved(&findings, &covered, &resolved, &channels)?;
+    let publish = (|| -> Result<i64> {
+        let changed = store.reconcile_in_scope(
+            &findings,
+            &covered,
+            &resolved,
+            &channels,
+            Some(&scope),
+            &rechecked,
+        )?;
         result["new_messages"] = json!(changed.len());
         result["seconds"] = json!((started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0);
+        let complete = result["coverage_evidence"]["status"] == "complete";
         crate::assets::save_selected(
             store,
             &scope,
@@ -3565,12 +3655,9 @@ fn commit_assessment_selected(
             observed,
             captured,
         )?;
-        crate::assets::retire_absent_sources(
-            store,
-            &scope,
-            &packages,
-            &array(&result["inventory_sources"]),
-        )?;
+        if !complete {
+            crate::assets::retire_paths(store, &scope, &removals)?;
+        }
         result["assets"] =
             crate::assets::summary(&store.db, None, Some(&BTreeSet::from([scope.clone()])))?;
         let finished = now();
@@ -3580,34 +3667,48 @@ fn commit_assessment_selected(
             .prepare("PRAGMA table_info(scans)")?
             .query_map([], |r| r.get::<_, String>(1))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
-        for column in ["scan_scope", "not_assessed"] {
+        for column in ["scan_scope", "not_assessed", "coverage"] {
             if !columns.iter().any(|c| c == column) {
                 store
                     .db
                     .execute_batch(&format!("ALTER TABLE scans ADD COLUMN {column} TEXT"))?;
             }
         }
-        store.db.execute("INSERT INTO scans(host,started,finished,status,seconds,findings,errors,scan_scope,not_assessed) VALUES(?,?,?,?,?,?,?,?,?)",params![crate::store::hostname()?,finished-result["seconds"].as_f64().unwrap_or(0.0),finished,result["status"].as_str(),result["seconds"].as_f64(),result["findings"].as_array().map(Vec::len),result["errors"].to_string(),scope,json!(array(&result["not_assessed"])).to_string()])?;
-        store.persist_assessment(&scope, &result)?;
-        crate::store::storage_admit(&store.root, 0)?;
-        Ok(())
+        let seconds = result["seconds"].as_f64().unwrap_or(0.0);
+        store.db.execute(
+            "INSERT INTO scans(host,started,finished,status,seconds,findings,errors,scan_scope,not_assessed,coverage) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            params![crate::store::hostname()?, finished-seconds, finished, result["status"].as_str(),
+                seconds, result["findings"].as_array().map(Vec::len), result["errors"].to_string(),
+                scope, json!(array(&result["not_assessed"])).to_string(),
+                coverage::compact(&result["coverage_evidence"]).to_string()],
+        )?;
+        store.checkpoint_reconciled(&scope, &result)
     })();
-    if let Err(error) = publish {
+    let sequence = publish.inspect_err(|_| {
         // A failure such as a full database can end the transaction itself; the failed
         // rollback that follows must not hide the error that caused it.
         let _ = store
             .db
             .execute_batch("ROLLBACK TO assessment; RELEASE assessment");
-        return Err(error);
-    }
+    })?;
     store.db.execute_batch("RELEASE assessment")?;
     if store.db.is_autocommit() {
         store.recover_exports()?;
     }
-    Ok(result.as_object().unwrap().clone())
+    Ok((result.as_object().unwrap().clone(), sequence))
 }
 
 pub fn check(options: &ScanOptions, store: &mut Store) -> Result<Record> {
+    commit_check(options, store)?.finish(store)
+}
+
+struct CommittedCheck {
+    sequence: i64,
+    result: Value,
+    delivery: Option<crate::delivery::Options>,
+}
+
+fn commit_check(options: &ScanOptions, store: &mut Store) -> Result<CommittedCheck> {
     if options.inventory.scheduled && store.root.join("config.json").exists() {
         let config: Value =
             serde_json::from_slice(&std::fs::read(store.root.join("config.json"))?)?;
@@ -3618,7 +3719,9 @@ pub fn check(options: &ScanOptions, store: &mut Store) -> Result<Record> {
     let lock = store.locked()?;
     let assessment = assess(options, store)?;
     print_warnings(assessment.result.get("warnings").unwrap_or(&Value::Null));
-    let mut result = Value::Object(commit_assessment(assessment, store)?);
+    let current = assessment.channels.clone();
+    let (record, sequence) = commit_assessment_selected(assessment, store, false)?;
+    let mut result = Value::Object(record);
     if array(&result["packages"]).iter().any(|p| {
         p["ecosystem"]
             .as_str()
@@ -3626,31 +3729,28 @@ pub fn check(options: &ScanOptions, store: &mut Store) -> Result<Record> {
     }) {
         result["experimental"] = json!([format!("os-packages on Ubuntu: {UBUNTU_EXPERIMENTAL}")]);
     }
-    let delivery = crate::delivery::Options {
-        webhook: options.webhook.clone(),
-        ntfy: options.ntfy.clone(),
-        desktop: options.desktop,
-    };
-    let current = crate::delivery::channel_keys(&delivery)?;
+    let delivery = crate::delivery::Options::from(options);
     if let Err(error) = crate::delivery::expire(store, &current) {
         eprintln!("Warning: delivery housekeeping skipped: {error}");
     }
     drop(lock);
-    if !current.is_empty() {
-        result["delivery_errors"] = crate::delivery::drain(store, &delivery)?;
-        if result["status"] != "vulnerable"
-            && result["delivery_errors"]
-                .as_array()
-                .is_some_and(|a| !a.is_empty())
-        {
-            result["status"] = json!("unknown");
+    Ok(CommittedCheck {
+        sequence,
+        result,
+        delivery: (!current.is_empty()).then_some(delivery),
+    })
+}
+
+impl CommittedCheck {
+    fn finish(self, store: &mut Store) -> Result<Record> {
+        let mut result = self.result;
+        if let Some(delivery) = self.delivery {
+            let _lock = store.locked()?;
+            crate::delivery::finish_check_locked(store, &delivery, self.sequence, &mut result)?;
+            store.record_delivery(self.sequence, &result)?;
         }
-        atomic(
-            &store.root.join("last-scan.json"),
-            &serde_json::to_string_pretty(&result)?,
-        )?;
+        Ok(result.as_object().unwrap().clone())
     }
-    Ok(result.as_object().unwrap().clone())
 }
 
 pub(crate) fn commit_capture_native(
@@ -3669,7 +3769,8 @@ pub(crate) fn commit_capture_native(
             channels: vec![],
             packages,
             scope,
-            complete: false,
+            rechecked: BTreeSet::new(),
+            removals: BTreeSet::new(),
             started: Instant::now(),
             observed: None,
         },
@@ -3817,6 +3918,104 @@ mod tests {
             text.contains("1 advisory; no fixed version listed (chrono is unmaintained)\n"),
             "{text}"
         );
+    }
+
+    #[test]
+    fn an_earlier_check_cannot_send_later_alerts_to_a_shared_webhook() {
+        use super::{commit_check, ScanOptions, Store};
+        let tmp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&tmp.path().join("state")).unwrap();
+        let mut options = ScanOptions {
+            offline: true,
+            webhook: Some("http://127.0.0.1:0/shared".into()),
+            ..Default::default()
+        };
+        let mut queue = |name: &str| {
+            let project = tmp.path().join(name);
+            std::fs::create_dir(&project).unwrap();
+            std::fs::write(project.join("requirements.txt"), "example==1.2.3\n").unwrap();
+            options.inventory.roots = vec![project];
+            commit_check(&options, &mut store).unwrap()
+        };
+        let earlier = queue("first");
+        let later = queue("second");
+        let first = earlier.finish(&mut store).unwrap();
+        assert_eq!(first["delivery_errors"][0]["channel"], "webhook");
+
+        // Check before retry timing can disguise an attempt by the wrong check.
+        let untouched: i64 = store
+            .db
+            .query_row(
+                "SELECT COUNT(*) FROM outbox WHERE sequence=? AND attempts=0 AND delivered=0",
+                [later.sequence],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert!(later.result["new_messages"].as_u64().unwrap() > 0);
+        assert_eq!(later.result["new_messages"], untouched);
+        let second = later.finish(&mut store).unwrap();
+        assert_eq!(second["delivery_errors"][0]["channel"], "webhook");
+    }
+
+    #[test]
+    fn finishing_an_earlier_delivery_cannot_replace_the_latest_check() {
+        use super::{commit_check, ScanOptions, Store};
+        use std::fs;
+        for same_scope in [false, true] {
+            for later_channel in ["none", "webhook", "ntfy"] {
+                for finish_later_first in [true, false] {
+                    let tmp = tempfile::tempdir().unwrap();
+                    let root = tmp.path().join("state");
+                    let first = tmp.path().join("first");
+                    let second = tmp.path().join("second");
+                    for project in [&first, &second] {
+                        fs::create_dir(project).unwrap();
+                        fs::write(project.join("requirements.txt"), "example==1.2.3\n").unwrap();
+                    }
+                    let mut a = Store::open(&root).unwrap();
+                    let mut options = ScanOptions::default();
+                    options.inventory.roots = vec![first];
+                    options.offline = true;
+                    options.webhook = Some("http://127.0.0.1:0/first".into());
+                    let earlier = commit_check(&options, &mut a).unwrap();
+                    // B commits while A is between the scan lock and the delivery lock.
+                    let mut b = Store::open(&root).unwrap();
+                    if !same_scope {
+                        options.inventory.roots = vec![second];
+                    }
+                    let second_url = || "http://127.0.0.1:0/second".into();
+                    options.webhook = (later_channel == "webhook").then(second_url);
+                    options.ntfy = (later_channel == "ntfy").then(second_url);
+                    let later = commit_check(&options, &mut b).unwrap();
+                    let path = root.join("last-scan.json");
+                    let read =
+                        || serde_json::from_slice::<Value>(&fs::read(&path).unwrap()).unwrap();
+                    let finish_a = || {
+                        let saved = read();
+                        let result = earlier.finish(&mut a).unwrap();
+                        assert_eq!(result["delivery_errors"].as_array().unwrap().len(), 1);
+                        assert_eq!(read()["scan_scope"], saved["scan_scope"]);
+                        assert_eq!(read(), saved);
+                    };
+                    let latest = if finish_later_first {
+                        let latest = later.finish(&mut b).unwrap();
+                        finish_a();
+                        latest
+                    } else {
+                        finish_a();
+                        later.finish(&mut b).unwrap()
+                    };
+                    let latest = Value::Object(latest);
+                    assert_eq!(read(), latest);
+                    drop((a, b));
+                    drop(Store::open(&root).unwrap());
+                    assert_eq!(read(), latest);
+                    fs::remove_file(&path).unwrap();
+                    drop(Store::open(&root).unwrap());
+                    assert_eq!(read(), latest);
+                }
+            }
+        }
     }
 
     #[test]
@@ -4318,6 +4517,13 @@ mod tests {
             "{piped}"
         );
         assert!(piped.starts_with("Experimental: os-packages on Ubuntu: OSV-decided findings miss Canonical's not-affected or won't-fix status, causing false alarms; kernel-header packages (linux-libc-dev) add many findings.\nVorda scan: no-known-findings, 4 of 1976 packages checked, 1972 not assessed\n"), "{piped}");
+        machine["coverage_evidence"] =
+            json!({"counts":{"assessed":0, "failed":1974, "not_assessed":2}});
+        let piped = super::summary_for("scan", &machine, None);
+        assert!(
+            piped.contains("0 of 1976 packages checked, 1974 failed, 2 not assessed"),
+            "{piped}"
+        );
     }
 
     #[test]

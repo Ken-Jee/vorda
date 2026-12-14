@@ -147,7 +147,15 @@ pub(super) fn scan_problem(h: &Value, now: f64) -> String {
         "never" => "Never scanned".into(),
         "stale" => format!("Last scan {}", ago(number(&h["last"], "finished"), now)),
         "partial" => {
+            let skipped = h["last"]["coverage"]["skipped_files"].as_u64().unwrap_or(0);
+            if skipped > 0 {
+                let unit = if skipped == 1 { "file" } else { "files" };
+                return format!("{skipped} {unit} skipped. Run vorda scan --json in the project and look under warnings for the paths.");
+            }
             let (n, sources) = super::data::not_assessed(&h["last"]);
+            if sources.is_empty() {
+                return "Coverage is partial. Run vorda scan --json to inspect the coverage evidence.".into();
+            }
             match n {
                 0 => format!("Not assessed: {}", sources.join(", ")),
                 1 => format!("1 package not assessed: {}", sources.join(", ")),

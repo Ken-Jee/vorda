@@ -204,6 +204,32 @@ impl Hook {
     fn set_up(&self, up: bool) {
         self.up.store(up, std::sync::atomic::Ordering::SeqCst);
     }
+    fn options(&self) -> vorda::delivery::Options {
+        vorda::delivery::Options {
+            webhook: Some(self.url("hook")),
+            ..Default::default()
+        }
+    }
+
+    fn channel(&self) -> String {
+        webhook_channel(&self.url("hook"))
+    }
+
+    fn sent(&self) -> Vec<String> {
+        self.bodies()
+            .iter()
+            .flat_map(|body| {
+                let batch: Value = serde_json::from_str(body).unwrap();
+                batch["messages"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|m| m["title"].as_str().unwrap().to_owned())
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     fn bodies(&self) -> Vec<String> {
         self.bodies.lock().unwrap().clone()
     }
@@ -400,4 +426,208 @@ fn a_quiet_week_clears_only_that_channels_warning_and_the_queued_message_sends_w
         other_queued,
         "the other channel's rows are untouched"
     );
+}
+
+#[test]
+fn a_webhook_only_gets_messages_from_checks_that_selected_it() {
+    use vorda::delivery::drain;
+    for failed_first in [false, true] {
+        let t = tempfile::tempdir().unwrap();
+        let mut store = Store::open(t.path()).unwrap();
+        let one = Hook::start();
+        let two = Hook::start();
+        one.set_up(!failed_first);
+        two.set_up(true);
+        let queue = |s: &mut Store, title: &str, channels: &[String]| {
+            s.reconcile(&[finding(title, title)], &BTreeSet::new(), channels)
+                .unwrap();
+        };
+        queue(&mut store, "prior", &[]);
+        queue(&mut store, "A", &[one.channel()]);
+        let first = drain(&mut store, &one.options()).unwrap();
+        assert_eq!(first.as_array().unwrap().len(), usize::from(failed_first));
+        queue(&mut store, "B", &[]);
+        queue(&mut store, "C", &[two.channel()]);
+        drain(&mut store, &two.options()).unwrap();
+        assert_eq!(two.sent(), ["C"]);
+        drop(store);
+        let mut store = Store::open(t.path()).unwrap();
+        one.set_up(true);
+        store
+            .db
+            .execute("UPDATE outbox SET next_attempt=0", [])
+            .unwrap();
+        queue(&mut store, "D", &[one.channel()]);
+        drain(&mut store, &one.options()).unwrap();
+        assert_eq!(one.sent(), ["A", "D"], "failed first = {failed_first}");
+        assert_eq!(one.bodies().len(), if failed_first { 1 } else { 2 });
+    }
+}
+
+#[test]
+fn unverified_pending_mail_from_an_older_database_stays_local() {
+    use vorda::delivery::drain;
+    let t = tempfile::tempdir().unwrap();
+    let mut store = Store::open(t.path()).unwrap();
+    let hook = Hook::start();
+    hook.set_up(true);
+    let channel = hook.channel();
+    store
+        .reconcile(
+            &[
+                finding("never selected", "A"),
+                finding("already tried", "B"),
+            ],
+            &BTreeSet::new(),
+            &[],
+        )
+        .unwrap();
+    store
+        .persist_assessment("current", &json!({"scan_scope":"current"}))
+        .unwrap();
+    store.recover_exports().unwrap();
+    let export = t.path().join("last-scan.json");
+    std::fs::write(&export, r#"{"scan_scope":"older"}"#).unwrap();
+    // This version recorded only the first use of a channel. Even a previous
+    // attempt is no proof the message was meant for that destination.
+    store.db.execute_batch("DROP TABLE outbox;
+        CREATE TABLE outbox(message INTEGER,channel TEXT,attempts INTEGER DEFAULT 0,last_error TEXT,next_attempt REAL DEFAULT 0,delivered INTEGER DEFAULT 0,PRIMARY KEY(message,channel));
+        CREATE TABLE IF NOT EXISTS delivery_channels(channel TEXT PRIMARY KEY,watermark INTEGER NOT NULL);
+        PRAGMA user_version=3;").unwrap();
+    store
+        .db
+        .execute("INSERT INTO delivery_channels VALUES(?,0)", [&channel])
+        .unwrap();
+    store.db.execute("INSERT INTO outbox(message,channel,attempts,last_error) VALUES(1,?1,0,NULL),(2,?1,1,'timeout')", [&channel]).unwrap();
+    drop(store);
+    for _ in 0..2 {
+        let mut store = Store::open(t.path()).unwrap();
+        drain(&mut store, &hook.options()).unwrap();
+        assert!(hook.bodies().is_empty(), "{:?}", hook.sent());
+        assert_eq!(store.active().unwrap().len(), 2);
+        assert_eq!(outbox(&store, &channel), [(0, false, -2), (1, true, -2)]);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&std::fs::read(&export).unwrap()).unwrap()
+                ["scan_scope"],
+            "current"
+        );
+    }
+    let mut store = Store::open(t.path()).unwrap();
+    store
+        .reconcile(&[finding("new", "C")], &BTreeSet::new(), &[channel])
+        .unwrap();
+    drain(&mut store, &hook.options()).unwrap();
+    assert_eq!(hook.sent(), ["new"]);
+}
+
+#[test]
+fn opting_back_in_never_replays_other_updates_to_the_same_finding() {
+    use vorda::delivery::drain;
+    let t = tempfile::tempdir().unwrap();
+    let mut store = Store::open(t.path()).unwrap();
+    let one = Hook::start();
+    let two = Hook::start();
+    one.set_up(true);
+    two.set_up(true);
+    let both = [one.channel(), two.channel()];
+    let update = |title: &str| {
+        let mut f = finding("key", "scope");
+        f.insert("title".into(), json!(title));
+        f
+    };
+    let empty = BTreeSet::new();
+    store.reconcile(&[update("shared")], &empty, &both).unwrap();
+    store.reconcile(&[update("private")], &empty, &[]).unwrap();
+    store
+        .reconcile(&[update("private")], &empty, &both)
+        .unwrap();
+    store
+        .reconcile(&[update("second")], &empty, &both[1..])
+        .unwrap();
+    let mut health = finding("health", "scope");
+    health.insert("kind".into(), json!("health"));
+    store.reconcile(&[health], &empty, &[]).unwrap();
+    store
+        .reconcile(&[], &BTreeSet::from(["key".into()]), &both)
+        .unwrap();
+    store
+        .reconcile(
+            &[update("reopened")],
+            &empty,
+            &[one.channel(), one.channel()],
+        )
+        .unwrap();
+    store
+        .reconcile(&[update("first")], &empty, &both[..1])
+        .unwrap();
+    store.reconcile(&[], &empty, &both).unwrap();
+    for hook in [&one, &two] {
+        drain(&mut store, &hook.options()).unwrap();
+        drain(&mut store, &hook.options()).unwrap();
+    }
+    assert_eq!(one.sent(), ["shared", "reopened", "first"]);
+    assert_eq!(two.sent(), ["shared", "second"]);
+}
+
+#[test]
+fn a_successful_batch_keeps_the_warning_until_the_queue_is_settled() {
+    use vorda::delivery::{drain, expire};
+    for count in [1, 49, 50, 51, 101] {
+        for delayed in [true, false] {
+            let t = tempfile::tempdir().unwrap();
+            let mut store = Store::open(t.path()).unwrap();
+            let hook = Hook::start();
+            let channels = [hook.channel()];
+            let options = hook.options();
+            store
+                .reconcile(&[finding("retry", "A")], &BTreeSet::new(), &channels)
+                .unwrap();
+            let failed = drain(&mut store, &options).unwrap();
+            assert_eq!(failed[0]["channel"], "webhook");
+            assert!(health_open(&store, &channels[0]));
+            store
+                .db
+                .execute(
+                    "UPDATE outbox SET next_attempt=?",
+                    [if delayed {
+                        vorda::store::now() + 86400.0
+                    } else {
+                        0.0
+                    }],
+                )
+                .unwrap();
+            hook.set_up(true);
+            let newer: Vec<_> = (0..count).map(|n| finding(&n.to_string(), "B")).collect();
+            store
+                .reconcile(&newer, &BTreeSet::new(), &channels)
+                .unwrap();
+            let mut due = count + usize::from(!delayed);
+            while due > 0 {
+                assert_eq!(drain(&mut store, &options).unwrap(), json!([]));
+                due = due.saturating_sub(50);
+                assert_eq!(
+                    health_open(&store, &channels[0]),
+                    delayed || due > 0,
+                    "new={count}, delayed={delayed}, due={due}"
+                );
+                expire(&mut store, &channels).unwrap();
+                assert_eq!(health_open(&store, &channels[0]), delayed || due > 0);
+            }
+            if delayed {
+                drop(store);
+                store = Store::open(t.path()).unwrap();
+                assert_eq!(drain(&mut store, &options).unwrap(), json!([]));
+                assert!(health_open(&store, &channels[0]));
+                assert!(!hook.sent().iter().any(|s| s == "retry"));
+                store
+                    .db
+                    .execute("UPDATE outbox SET next_attempt=0", [])
+                    .unwrap();
+                assert_eq!(drain(&mut store, &options).unwrap(), json!([]));
+            }
+            assert_eq!(hook.sent().len(), count + 1);
+            assert_eq!(hook.sent().iter().filter(|s| *s == "retry").count(), 1);
+            assert!(!health_open(&store, &channels[0]));
+        }
+    }
 }

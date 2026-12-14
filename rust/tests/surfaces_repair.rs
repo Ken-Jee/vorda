@@ -1,3 +1,4 @@
+mod program;
 use serde_json::{json, Value};
 use std::{collections::BTreeMap, fs, io::Write, path::Path, process::Command};
 use vorda::{
@@ -516,13 +517,34 @@ fn repair_uses_the_saved_offline_database_to_verify_a_fix() {
     use std::io::Write;
     use std::net::TcpListener;
 
-    for local_index in [false, true] {
+    enum Mode {
+        MissingIndex,
+        LocalIndex,
+        Unreadable,
+        UnreadableWithCache,
+    }
+    for mode in [
+        Mode::MissingIndex,
+        Mode::LocalIndex,
+        Mode::Unreadable,
+        Mode::UnreadableWithCache,
+    ] {
+        let unreadable = matches!(mode, Mode::Unreadable | Mode::UnreadableWithCache);
+        let local_index = matches!(mode, Mode::LocalIndex);
         let temp = tempfile::tempdir().unwrap();
         let (root, state, _store, mut repairs, _) = manifest_fixture(
             temp.path(),
             json!([std::env::current_exe().unwrap(), "--list"]),
         );
-        fs::write(state.join("config.json"), r#"{"advisories":"offline-db"}"#).unwrap();
+        let settings = state.join("config.json");
+        if unreadable {
+            fs::create_dir(&settings).unwrap();
+            if matches!(mode, Mode::Unreadable) {
+                fs::rename(state.join("cache"), temp.path().join("saved-cache")).unwrap();
+            }
+        } else {
+            fs::write(&settings, r#"{"advisories":"offline-db"}"#).unwrap();
+        }
         let db = temp.path().join("advisories");
         let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
         proxy.set_nonblocking(true).unwrap();
@@ -575,7 +597,11 @@ fn repair_uses_the_saved_offline_database_to_verify_a_fix() {
         }
 
         draft_example_repair(&mut repairs, &root);
-        let output = vorda()
+        let mut apply = vorda();
+        if unreadable {
+            apply.env("VORDA_FEED_BUDGET_SECONDS", "1");
+        }
+        let output = apply
             .args(["repair", "--config"])
             .arg(temp.path().join("fix.json"))
             .args(["apply", "--apply", "--item", "example", "--agent", "test"])
@@ -589,8 +615,13 @@ fn repair_uses_the_saved_offline_database_to_verify_a_fix() {
             assert_eq!(result["proof"]["scan"]["advisory_source"], "offline-db");
         } else {
             assert_eq!(output.status.code(), Some(2), "{output:?}");
+            let reason = if unreadable {
+                "config.json"
+            } else {
+                "unverified"
+            };
             assert!(
-                String::from_utf8_lossy(&output.stderr).contains("unverified"),
+                String::from_utf8_lossy(&output.stderr).contains(reason),
                 "{output:?}"
             );
             assert_eq!(git(&root, &["branch", "--show-current"]).trim(), "main");
@@ -1134,4 +1165,604 @@ fn epss_file(rows: &str) -> Vec<u8> {
     )
     .unwrap();
     gz.finish().unwrap()
+}
+
+#[test]
+fn repair_integrity_rollback_keeps_the_original_mailbox_evidence() {
+    for (mail, trigger) in [
+        (false, "BEFORE UPDATE ON claims WHEN NEW.status='verified'"),
+        (false, "AFTER UPDATE ON claims WHEN NEW.status='verified'"),
+        (false, "BEFORE INSERT ON audit WHEN NEW.event='verified'"),
+        (false, "AFTER INSERT ON audit WHEN NEW.event='verified'"),
+        (true, "BEFORE UPDATE ON findings WHEN NEW.active=0"),
+        (true, "AFTER UPDATE ON findings WHEN NEW.active=0"),
+        (true, "BEFORE INSERT ON messages WHEN NEW.kind='closed'"),
+        (true, "AFTER INSERT ON messages WHEN NEW.kind='closed'"),
+        (true, "BEFORE UPDATE ON state_generation"),
+        (true, "AFTER UPDATE ON state_generation"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let (root, state, store, mut repairs, original) = manifest_fixture(
+            temp.path(),
+            json!([std::env::current_exe().unwrap(), "--list"]),
+        );
+        draft_example_repair(&mut repairs, &root);
+        let db = if mail { &store.db } else { &repairs.db };
+        db.execute_batch(&format!(
+            "CREATE TRIGGER fail_verification {trigger} BEGIN SELECT RAISE(ABORT, 'injected failure'); END;"
+        )).unwrap();
+        let error = repairs.apply("example", "test", false).unwrap_err();
+        assert!(
+            error.to_string().contains("injected failure"),
+            "{trigger}: {error}"
+        );
+        drop((repairs, store));
+
+        let store = Store::open(&state).unwrap();
+        let repairs = Repairs::open(&state, &temp.path().join("fix.json")).unwrap();
+        assert_eq!(repairs.row("example").unwrap()["status"], "rolled-back");
+        assert_eq!(
+            fs::read_to_string(root.join("package.json")).unwrap(),
+            original
+        );
+        assert_eq!(git(&root, &["branch", "--show-current"]).trim(), "main");
+        let active = store.active().unwrap();
+        assert!(active.iter().any(|f| f["key"] == "other"));
+        assert!(
+            active
+                .iter()
+                .any(|f| f["key"] == "example" && f["package"]["version"] == "1.2.3"),
+            "{trigger}: {active:?}"
+        );
+        assert_eq!(
+            store
+                .db
+                .query_row(
+                    "SELECT count(*) FROM messages WHERE kind='closed'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            0
+        );
+    }
+}
+
+#[test]
+fn repair_integrity_export_failure_cannot_undo_a_committed_verification() {
+    for name in ["INBOX.md", "inbox.jsonl", "exports-generation"] {
+        let temp = tempfile::tempdir().unwrap();
+        let (root, state, store, mut repairs, _) = manifest_fixture(
+            temp.path(),
+            json!([std::env::current_exe().unwrap(), "--list"]),
+        );
+        draft_example_repair(&mut repairs, &root);
+        store.recover_exports().unwrap();
+        let blocked = state.join(name);
+        fs::remove_file(&blocked).unwrap();
+        fs::create_dir(&blocked).unwrap();
+        let result = repairs.apply("example", "test", false);
+        drop((repairs, store));
+        fs::remove_dir(&blocked).unwrap();
+
+        let store = Store::open(&state).unwrap();
+        let repairs = Repairs::open(&state, &temp.path().join("fix.json")).unwrap();
+        let version = commands::read_json(&root.join("package.json")).unwrap()["dependencies"]
+            ["example"]
+            .clone();
+        let active = store.active().unwrap();
+        assert_eq!(
+            active.iter().any(|f| f["key"] == "example"),
+            version == "1.2.3",
+            "{name}: {result:?}"
+        );
+        if name == "exports-generation" {
+            // A broken generation marker prevents the initial read of the mailbox.
+            assert!(result.is_err());
+            assert_eq!(version, "1.2.3");
+        } else {
+            assert_eq!(version, "1.2.4", "{name}: {result:?}");
+            assert_eq!(result.unwrap_err().class, "verification-committed");
+            assert_eq!(repairs.row("example").unwrap()["status"], "verified");
+            assert!(fs::read_to_string(state.join("INBOX.md"))
+                .unwrap()
+                .contains("[closed] closed: example"));
+        }
+    }
+}
+
+#[test]
+fn repair_integrity_audit_commit_failure_recovers_exactly_once() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, state, store, mut repairs, _) = manifest_fixture(
+        temp.path(),
+        json!([std::env::current_exe().unwrap(), "--list"]),
+    );
+    draft_example_repair(&mut repairs, &root);
+    // The insert succeeds, but the deferred constraint makes COMMIT fail.
+    repairs.db.execute_batch("PRAGMA foreign_keys=ON;
+        CREATE TABLE missing_parent(id INTEGER PRIMARY KEY);
+        CREATE TABLE deferred_check(id INTEGER REFERENCES missing_parent(id) DEFERRABLE INITIALLY DEFERRED);
+        CREATE TRIGGER fail_commit AFTER INSERT ON audit WHEN NEW.event='verified'
+        BEGIN INSERT INTO deferred_check VALUES(1); END;").unwrap();
+    let error = repairs.apply("example", "test", false).unwrap_err();
+    assert!(error.to_string().contains("FOREIGN KEY"), "{error}");
+    repairs
+        .db
+        .execute_batch("DROP TRIGGER fail_commit")
+        .unwrap();
+    drop((repairs, store));
+    for _ in 0..2 {
+        let store = Store::open(&state).unwrap();
+        let repairs = Repairs::open(&state, &temp.path().join("fix.json")).unwrap();
+        let version = commands::read_json(&root.join("package.json")).unwrap()["dependencies"]
+            ["example"]
+            .clone();
+        assert_eq!(
+            store
+                .active()
+                .unwrap()
+                .iter()
+                .any(|f| f["key"] == "example"),
+            version == "1.2.3"
+        );
+        assert_eq!(version, "1.2.4");
+        let row = repairs.row("example").unwrap();
+        assert_eq!(row["status"], "verified");
+        assert_eq!(row["proof"]["version"], version);
+        assert_eq!(
+            repairs
+                .db
+                .query_row(
+                    "SELECT count(*) FROM audit WHERE event='verified'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
+    }
+}
+
+#[test]
+fn repair_integrity_an_old_receipt_cannot_verify_a_new_attempt_on_the_same_item() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, state, store, mut repairs, _) = manifest_fixture(
+        temp.path(),
+        json!([std::env::current_exe().unwrap(), "--list"]),
+    );
+    draft_example_repair(&mut repairs, &root);
+    repairs.apply("example", "test", false).unwrap();
+
+    // Model a later attempt interrupted before its mailbox transaction.
+    repairs
+        .db
+        .execute_batch(
+            "UPDATE claims SET status='applying', proof=NULL WHERE item='example';
+        INSERT OR REPLACE INTO pending_verification VALUES(1,'example','new-attempt');",
+        )
+        .unwrap();
+    drop((repairs, store));
+    let repairs = Repairs::open(&state, &temp.path().join("fix.json")).unwrap();
+    let row = repairs.row("example").unwrap();
+    assert_eq!(row["status"], "applying");
+    assert!(row["proof"].is_null());
+    repairs.recover("example", "local-owner", "tester").unwrap();
+    assert_eq!(repairs.row("example").unwrap()["status"], "failed");
+}
+
+#[cfg(unix)]
+fn checked_candidate(root: &Path, locked: bool, script: &str) -> Value {
+    repo(root);
+    fs::write(root.join("keep"), "tracked\n").unwrap();
+    let candidate = locked.then(|| {
+        let manifest = fs::read_to_string(root.join("package.json")).unwrap();
+        let lock = r#"{"packages":{"node_modules/example":{"version":"1.2.3"}}}"#;
+        fs::write(root.join("package-lock.json"), lock).unwrap();
+        json!({"before":{"package.json":manifest,"package-lock.json":lock},
+               "after":{"package.json":manifest.replace("1.2.3","1.2.4"),"package-lock.json":lock.replace("1.2.3","1.2.4")},
+               "package_delta":[]})
+    });
+    git(root, &["add", "."]);
+    git(root, &["commit", "-m", "Fixture"]);
+    commands::repo_plan(
+        root,
+        "example",
+        "1.2.3",
+        "1.2.4",
+        &json!(["sh", "-ec", script]),
+        candidate.as_ref(),
+    )
+    .unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_integrity_rejects_unrelated_staged_work_without_discarding_it() {
+    for locked in [false, true] {
+        for script in [
+            "echo generated > extra && git add extra",
+            "echo edited > keep && git add keep && echo unstaged >> keep",
+            "git rm keep",
+            "git mv keep renamed",
+            "git update-index --chmod=+x keep",
+            "ln -s keep link && git add link",
+            "mkdir sub && echo nested > sub/extra && git add sub",
+            "echo spaces > 'two words' && git add 'two words'",
+            "echo dash > ./-name && git add -- -name",
+            "echo newline > 'one\ntwo' && git add 'one\ntwo'",
+            r#"git update-index --add --cacheinfo "160000,$(git rev-parse HEAD),linked""#,
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().join("repo");
+            let saved = temp.path().join("expected");
+            let check = format!("{script}\ngit diff --cached --binary > ../expected");
+            let plan = checked_candidate(&root, locked, &check);
+            let result = commands::apply_repo(&plan, "vorda/check");
+            let expected = fs::read_to_string(saved).unwrap();
+            assert!(!expected.is_empty(), "{script}");
+            assert_eq!(
+                git(&root, &["rev-parse", "HEAD"]).trim(),
+                plan["head"],
+                "{script}: {result:?}"
+            );
+            assert_eq!(result.unwrap_err().class, "rolled-back", "{script}");
+            assert_eq!(git(&root, &["branch", "--show-current"]).trim(), "main");
+            assert_eq!(
+                git(&root, &["diff", "--cached", "--binary"]),
+                expected,
+                "{script}"
+            );
+            if script.contains("unstaged") {
+                assert_eq!(
+                    fs::read_to_string(root.join("keep")).unwrap(),
+                    "edited\nunstaged\n"
+                );
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_integrity_rejects_edits_outside_the_exact_candidate() {
+    for locked in [false, true] {
+        for script in [
+            r#"sed 's/"dependencies"/"extra":true,"dependencies"/' package.json > edited && mv edited package.json"#,
+            "echo >> package.json",
+            "chmod +x package.json",
+            "cp package.json good && echo changed > package.json && git add package.json && mv good package.json",
+            "git update-index --chmod=+x package.json",
+            "echo >> package-lock.json",
+            "mv package.json ../copy && ln -s ../copy package.json",
+        ] {
+            if !locked && script.contains("package-lock.json") {
+                continue;
+            }
+            let temp = tempfile::tempdir().unwrap();
+            let root = temp.path().join("repo");
+            let plan = checked_candidate(&root, locked, script);
+            let result = commands::apply_repo(&plan, "vorda/check");
+            assert_eq!(
+                git(&root, &["rev-parse", "HEAD"]).trim(),
+                plan["head"],
+                "{script}: {result:?}"
+            );
+            assert_eq!(result.unwrap_err().class, "rolled-back", "{script}");
+            assert!(git(&root, &["status", "--porcelain"]).is_empty(), "{script}");
+            if script.contains("ln -s") {
+                assert!(fs::read_to_string(temp.path().join("copy")).unwrap().contains("1.2.4"));
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_integrity_accepts_only_the_expected_files_and_leaves_unstaged_work_alone() {
+    for locked in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        let plan = checked_candidate(&root, locked, "echo work > keep && git add package.json");
+        commands::apply_repo(&plan, "vorda/check").unwrap();
+        let paths = git(&root, &["diff", "--name-only", "HEAD^", "HEAD"]);
+        assert_eq!(
+            paths,
+            if locked {
+                "package-lock.json\npackage.json\n"
+            } else {
+                "package.json\n"
+            }
+        );
+        assert_eq!(git(&root, &["status", "--porcelain"]), " M keep\n");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_signing_uses_the_configured_key_in_draft_and_apply() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, _, _, mut repairs, _) = manifest_fixture(
+        temp.path(),
+        json!([std::env::current_exe().unwrap(), "--list"]),
+    );
+    let key = temp.path().join("test key");
+    assert!(Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-f"])
+        .arg(&key)
+        .status()
+        .unwrap()
+        .success());
+    let allowed = temp.path().join("allowed");
+    let public = fs::read_to_string(key.with_extension("pub")).unwrap();
+    fs::write(&allowed, format!("example@example.invalid {public}")).unwrap();
+    git(&root, &["config", "commit.gpgsign", "yes"]);
+    git(&root, &["config", "gpg.format", "ssh"]);
+    git(&root, &["config", "user.signingkey", key.to_str().unwrap()]);
+    draft_example_repair(&mut repairs, &root);
+    let draft = repairs.draft("example", "test").unwrap();
+    repairs.apply("example", "test", false).unwrap();
+    for repo in [
+        Path::new(draft["repository"].as_str().unwrap()),
+        root.as_path(),
+    ] {
+        let raw = git(repo, &["cat-file", "commit", "HEAD"]);
+        assert!(
+            raw.contains("\ngpgsig -----BEGIN SSH SIGNATURE-----"),
+            "{raw}"
+        );
+        git(
+            repo,
+            &[
+                "-c",
+                &format!("gpg.ssh.allowedSignersFile={}", allowed.display()),
+                "verify-commit",
+                "HEAD",
+            ],
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_signing_never_falls_back_to_unsigned_on_failure() {
+    for locked in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        let plan = checked_candidate(&root, locked, "true");
+        git(&root, &["config", "commit.gpgsign", "true"]);
+        git(
+            &root,
+            &[
+                "config",
+                "user.signingkey",
+                "nonexistent-test-key@example.invalid",
+            ],
+        );
+        let error = commands::apply_repo(&plan, "vorda/sign").unwrap_err();
+        assert!(error.to_string().contains("signing"), "{error}");
+        assert_eq!(error.class, "rolled-back");
+        assert_eq!(git(&root, &["branch", "--show-current"]).trim(), "main");
+        assert_eq!(
+            git(&root, &["rev-parse", "vorda/sign"]).trim(),
+            plan["head"]
+        );
+        assert!(git(&root, &["status", "--porcelain"]).is_empty());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_signing_off_leaves_the_commit_unsigned_and_hooks_disabled() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let plan = checked_candidate(&root, false, "true");
+    git(&root, &["config", "commit.gpgsign", "off"]);
+    git(&root, &["config", "gpg.format", "ssh"]);
+    git(&root, &["config", "user.signingkey", "missing"]);
+    let hook = root.join(".git/hooks/pre-commit");
+    program::write(&hook, "#!/bin/sh\ntouch ran-hook\nexit 1\n");
+    fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
+    commands::apply_repo(&plan, "vorda/unsigned").unwrap();
+    assert!(!git(&root, &["cat-file", "commit", "HEAD"]).contains("\ngpgsig "));
+    assert!(!root.join("ran-hook").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_checks_permissions_even_when_git_ignores_modes() {
+    for (locked, name) in [
+        (false, "package.json"),
+        (true, "package.json"),
+        (true, "package-lock.json"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        let plan = checked_candidate(&root, locked, &format!("chmod +x {name}"));
+        git(&root, &["config", "core.filemode", "false"]);
+        let before = fs::metadata(root.join(name)).unwrap().permissions();
+        let error = commands::apply_repo(&plan, "vorda/mode").unwrap_err();
+        assert_eq!(error.class, "rolled-back");
+        assert_eq!(fs::metadata(root.join(name)).unwrap().permissions(), before);
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]).trim(), plan["head"]);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn repair_nested_scan_refuses_a_busy_state_without_waiting_for_its_parent() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = temp.path().join("state with spaces");
+    let armed = temp.path().join("armed");
+    // Bound the regression itself. An actual lock wait exits through timeout
+    // without the diagnostic, even when the repair eventually rolls back.
+    let check = json!([
+        "sh",
+        "-ec",
+        r#"if test -e "$1"; then exec timeout 6 "$2" --state "$3" check --root . --offline; fi"#,
+        "fixture",
+        armed,
+        env!("CARGO_BIN_EXE_vorda"),
+        state
+    ]);
+    let (root, _, store, mut repairs, original) = manifest_fixture(temp.path(), check);
+    draft_example_repair(&mut repairs, &root);
+    fs::write(armed, "").unwrap();
+    let error = repairs.apply("example", "test", false).unwrap_err();
+    assert!(
+        error.to_string().contains("separate state directory"),
+        "{error}"
+    );
+    assert_eq!(error.class, "rolled-back");
+    assert_eq!(
+        fs::read_to_string(root.join("package.json")).unwrap(),
+        original
+    );
+    assert_eq!(store.active().unwrap().len(), 2);
+}
+
+#[test]
+fn repair_verify_shows_the_receipt_while_audit_replay_keeps_failing() {
+    let temp = tempfile::tempdir().unwrap();
+    let (root, state, store, mut repairs, _) = manifest_fixture(
+        temp.path(),
+        json!([std::env::current_exe().unwrap(), "--list"]),
+    );
+    let config = temp.path().join("fix.json");
+    draft_example_repair(&mut repairs, &root);
+    repairs
+        .db
+        .execute_batch(
+            "PRAGMA foreign_keys=ON;
+        CREATE TABLE parent(id INTEGER PRIMARY KEY);
+        CREATE TABLE deferred_check(id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED);
+        CREATE TRIGGER fail_commit AFTER INSERT ON audit WHEN NEW.event='verified'
+        BEGIN INSERT INTO deferred_check VALUES(1); END;",
+        )
+        .unwrap();
+    let error = repairs.apply("example", "test", false).unwrap_err();
+    assert_eq!(error.class, "verification-committed");
+    repairs
+        .db
+        .execute_batch(
+            "DROP TRIGGER fail_commit;
+        CREATE TRIGGER block_replay BEFORE INSERT ON audit WHEN NEW.event='verified'
+        BEGIN SELECT RAISE(ABORT, 'persistent audit failure'); END;",
+        )
+        .unwrap();
+
+    let args = json!({"item":"example","agent":"test"});
+    let assert_pending = |status: Value| {
+        assert_eq!(status["status"], "applying", "{status}");
+        assert_eq!(status["audit_pending"], true);
+        assert!(status["audit_error"]
+            .as_str()
+            .unwrap()
+            .contains("persistent audit failure"));
+        assert_eq!(status["proof"]["version"], "1.2.4");
+    };
+    for _ in 0..2 {
+        let output = Command::new(env!("CARGO_BIN_EXE_vorda"))
+            .arg("--state")
+            .arg(&state)
+            .args(["repair", "--config"])
+            .arg(&config)
+            .args(["verify", "--item", "example", "--agent", "test"])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_pending(serde_json::from_slice(&output.stdout).unwrap());
+    }
+    assert_pending(repairs.dispatch("verify", &args).unwrap());
+    assert!(repairs.dispatch("release", &args).is_err());
+    assert!(repairs.recover("example", "local-owner", "tester").is_err());
+    assert_eq!(repairs.row("example").unwrap()["status"], "applying");
+    assert!(!store
+        .active()
+        .unwrap()
+        .iter()
+        .any(|f| f["key"] == "example"));
+    repairs
+        .db
+        .execute_batch("DROP TRIGGER block_replay")
+        .unwrap();
+    // The same long-lived connection can now finish the audit without restart.
+    for _ in 0..2 {
+        let verified = repairs.dispatch("verify", &args).unwrap();
+        assert_eq!(verified["status"], "verified");
+        assert_eq!(verified["proof"]["version"], "1.2.4");
+    }
+    assert_eq!(
+        repairs
+            .db
+            .query_row(
+                "SELECT count(*) FROM audit WHERE event='verified'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+        1
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn repair_signing_refuses_a_changed_policy_or_custom_signer() {
+    for script in [
+        "git config commit.gpgsign false",
+        "git config user.signingkey changed",
+        "git config gpg.format openpgp",
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        let plan = checked_candidate(&root, false, script);
+        git(&root, &["config", "commit.gpgsign", "true"]);
+        git(&root, &["config", "gpg.format", "ssh"]);
+        let error = commands::apply_repo(&plan, "vorda/policy").unwrap_err();
+        assert!(
+            error.to_string().contains("signing policy changed"),
+            "{error}"
+        );
+        assert_eq!(error.class, "rolled-back");
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]).trim(), plan["head"]);
+    }
+    for key in [
+        "gpg.program",
+        "gpg.ssh.program",
+        "gpg.ssh.defaultKeyCommand",
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        let plan = checked_candidate(&root, false, "true");
+        git(&root, &["config", key, "untrusted-command"]);
+        let error = commands::apply_repo(&plan, "vorda/program").unwrap_err();
+        assert!(error.to_string().contains("executable Git setting"));
+        assert_eq!(git(&root, &["rev-parse", "HEAD"]).trim(), plan["head"]);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn repair_nested_scan_can_use_a_separate_state_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let other = temp.path().join("isolated scan");
+    // An offline inventory-only scan exits 2 after saving the assessment.
+    let check = json!([
+        "sh",
+        "-ec",
+        r#"timeout 6 "$1" --state "$2" check --root . --offline || test $? = 2
+           test -s "$2/last-scan.json""#,
+        "fixture",
+        env!("CARGO_BIN_EXE_vorda"),
+        other
+    ]);
+    let (root, _, _, mut repairs, _) = manifest_fixture(temp.path(), check);
+    draft_example_repair(&mut repairs, &root);
+    fs::remove_file(other.join("last-scan.json")).unwrap();
+    assert_eq!(
+        repairs.apply("example", "test", false).unwrap()["status"],
+        "verified"
+    );
+    assert!(other.join("last-scan.json").is_file());
 }

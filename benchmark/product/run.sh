@@ -7,7 +7,8 @@
 # default $BENCH_HOME/product/src), VORDA_BIN, and OUT (a fresh folder).
 # Network: Semgrep fetches its p/default rules, Vorda/Trivy/osv-scanner fetch advisory databases,
 # and the dependency labels query OSV.dev. Every other scan reads files only.
-set -uo pipefail
+set -euo pipefail
+export LC_ALL=C
 here=$(cd "$(dirname "$0")" && pwd)
 : "${BENCH_HOME:?set BENCH_HOME}" "${VORDA_BIN:?set VORDA_BIN to the vorda executable to test}" "${OUT:?set OUT}"
 src=${PRODUCT_SRC:-$BENCH_HOME/product/src}
@@ -18,6 +19,10 @@ real_home=$HOME
 # shellcheck source=../env.sh
 . "$here/../env.sh"
 mkdir -p "$OUT" "$TMPDIR" "$HOME"
+if [[ -n $(ls -A "$OUT") ]]; then
+  echo "benchmark output folder must be empty: $OUT" >&2
+  exit 1
+fi
 tools=$BENCH_HOME/tools
 semgrep=${SEMGREP_BIN:-$tools/semgrep/bin/semgrep}
 checkov=${CHECKOV_BIN:-$tools/checkov/bin/checkov}
@@ -27,12 +32,14 @@ meta=$OUT/runs.tsv
 # run NAME OUTFILE CMD...: stdout to OUTFILE (unless the tool writes it itself), exit and seconds to runs.tsv.
 run() {
   local name=$1 outfile=$2; shift 2
-  local start end rc
+  local start end rc=0
+  mkdir -p "$(dirname "$outfile")"
   start=$(date +%s.%N)
-  "$@" > "$outfile.stdout" 2> "$outfile.stderr"; rc=$?
+  "$@" > "$outfile.stdout" 2> "$outfile.stderr" || rc=$?
   end=$(date +%s.%N)
   [ -s "$outfile" ] || cp "$outfile.stdout" "$outfile"
-  printf '%s\t%s\t%s\t%s\n' "$name" "$(basename "$outfile")" "$rc" "$(echo "$end - $start" | bc)" >> "$meta"
+  printf '%s\t%s\t%s\t%s\n' "$name" "${outfile#"$OUT/"}" "$rc" "$(awk -v a="$start" -v b="$end" 'BEGIN {print b - a}')" >> "$meta"
+  last_exit=$rc
   echo "$name rc=$rc"
 }
 
@@ -65,15 +72,16 @@ run trivy "$OUT/sec-trivy.sarif" "$tools/trivy" fs --scanners secret --offline-s
   --output "$OUT/sec-trivy.sarif" "$sec"
 
 # 3. CI workflows: zizmor's own test inputs and the KICS GitHub Actions cases, one file at a time.
-mapfile -t wf < <(find "$cases/workflows" -type f \( -name '*.yml' -o -name '*.yaml' \) | sort)
+find "$cases/workflows" -type f \( -name '*.yml' -o -name '*.yaml' \) -print0 | sort -z > "$OUT/workflows.list"
+mapfile -d '' -t wf < "$OUT/workflows.list"
+(( ${#wf[@]} > 0 ))
 run vorda "$OUT/wf-vorda.sarif" "$VORDA_BIN" workflows "${wf[@]}" --sarif
 mkdir -p "$OUT/wf-zizmor"
 for f in "${wf[@]}"; do
   rel=${f#"$cases/workflows/"}
-  "$tools/zizmor" --offline --no-config --no-ignores --format sarif --no-progress "$f" \
-    > "$OUT/wf-zizmor/${rel//\//__}.sarif" 2>> "$OUT/wf-zizmor.stderr"
+  run zizmor "$OUT/wf-zizmor/$rel.sarif" "$tools/zizmor" \
+    --offline --no-config --no-ignores --format sarif --no-progress "$f"
 done
-printf 'zizmor\twf-zizmor\t0\t0\n' >> "$meta"
 run checkov "$OUT/wf-checkov.sarif" "$checkov" -d "$cases/workflows" --framework github_actions \
   -o sarif --output-file-path "$OUT/wf-checkov-dir" --quiet --compact --skip-download
 [ -f "$OUT/wf-checkov-dir/results_sarif.sarif" ] && cp "$OUT/wf-checkov-dir/results_sarif.sarif" "$OUT/wf-checkov.sarif"
@@ -81,10 +89,8 @@ run checkov "$OUT/wf-checkov.sarif" "$checkov" -d "$cases/workflows" --framework
 # 4. Dockerfile, Kubernetes and Terraform: every KICS positive test file, each in its own folder.
 iac=$cases/iac
 run vorda "$OUT/iac-vorda.sarif" "$VORDA_BIN" iac "$iac" --sarif
-# Trivy stops on a panic in some cases, so it runs on batches of 100 case folders and a batch
-# that fails is rerun one case at a time; cases it still cannot read are listed in iac-trivy.failed.
+# Retry a failed batch one case at a time. runs.tsv records each attempt.
 mkdir -p "$OUT/iac-trivy"
-: > "$OUT/iac-trivy.failed"
 trivy_iac() {  # trivy_iac OUTNAME DIR...: scan the case folders through one symlink-free temp root
   local name=$1 batch=$TMPDIR/trivy-batch/$1 rel; shift
   for d in "$@"; do
@@ -92,30 +98,27 @@ trivy_iac() {  # trivy_iac OUTNAME DIR...: scan the case folders through one sym
     mkdir -p "$batch/$(dirname "$rel")"
     cp -r "$d" "$batch/$rel"
   done
-  "$tools/trivy" config --format sarif --quiet --output "$OUT/iac-trivy/$name.sarif" "$batch" \
-    2>> "$OUT/iac-trivy.stderr"
-  local rc=$?
+  run trivy "$OUT/iac-trivy/$name.sarif" "$tools/trivy" config --format sarif --quiet \
+    --output "$OUT/iac-trivy/$name.sarif" "$batch"
   rm -r "$batch"
-  return $rc
 }
-start=$(date +%s.%N)
-mapfile -t iac_cases < <(find "$iac" -mindepth 2 -maxdepth 2 -type d | sort)
+find "$iac" -mindepth 2 -maxdepth 2 -type d -print0 | sort -z > "$OUT/iac.list"
+mapfile -d '' -t iac_cases < "$OUT/iac.list"
 for ((i = 0; i < ${#iac_cases[@]}; i += 100)); do
   chunk=("${iac_cases[@]:i:100}")
-  trivy_iac "batch-$i" "${chunk[@]}" && continue
-  rm -f "$OUT/iac-trivy/batch-$i.sarif"
+  trivy_iac "batch-$i" "${chunk[@]}"
+  if (( last_exit == 0 )); then continue; fi
   for d in "${chunk[@]}"; do
     one=${d#"$iac/"}
-    trivy_iac "${one//\//__}" "$d" || { echo "$one" >> "$OUT/iac-trivy.failed"; rm -f "$OUT/iac-trivy/${one//\//__}.sarif"; }
+    trivy_iac "${one//\//__}" "$d"
   done
 done
-printf 'trivy\tiac-trivy\t0\t%s\n' "$(echo "$(date +%s.%N) - $start" | bc)" >> "$meta"
 run checkov "$OUT/iac-checkov.sarif" "$checkov" -d "$iac" --framework dockerfile kubernetes terraform \
   -o sarif --output-file-path "$OUT/iac-checkov-dir" --quiet --compact --skip-download
 [ -f "$OUT/iac-checkov-dir/results_sarif.sarif" ] && cp "$OUT/iac-checkov-dir/results_sarif.sarif" "$OUT/iac-checkov.sarif"
 
 # 5. Dependencies: deliberately vulnerable apps' lockfiles and manifests.
-"$VORDA_BIN" db update > "$OUT/vorda-db.log" 2>&1
+run vorda "$OUT/vorda-db.log" "$VORDA_BIN" db update
 for t in juice-shop nodegoat nodejs-goof pygoat railsgoat webgoat; do
   run vorda "$OUT/dep-$t-vorda.json" "$VORDA_BIN" scan "$src/$t" --offline-db --json
   run vorda-online "$OUT/dep-$t-vorda-online.json" "$VORDA_BIN" scan "$src/$t" --online --json

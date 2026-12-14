@@ -87,12 +87,24 @@ impl Repairs {
         db.pragma_update(None, "max_page_count", (256 * 1024 * 1024_u64) / page_size)?;
         db.busy_timeout(Duration::from_secs(30))?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS claims(item TEXT PRIMARY KEY,agent TEXT,status TEXT,plan TEXT,approved INTEGER DEFAULT 0,proof TEXT);CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY,item TEXT,event TEXT,payload TEXT,created REAL);CREATE TABLE IF NOT EXISTS drafts(item TEXT PRIMARY KEY,payload TEXT,dismissed INTEGER DEFAULT 0);CREATE TABLE IF NOT EXISTS approvals(item TEXT,actor TEXT,kind TEXT,channel TEXT,PRIMARY KEY(item,actor,kind));")?;
-        Ok(Self {
+        // Only one repair may be applying. Keep a bounded operation slot in
+        // each database so a later attempt on the same item cannot inherit it.
+        db.execute_batch(
+            "CREATE TABLE IF NOT EXISTS pending_verification(
+            slot INTEGER PRIMARY KEY CHECK(slot=1), item TEXT NOT NULL, operation TEXT NOT NULL)",
+        )?;
+        let repairs = Self {
             state: state.into(),
             config,
             db,
             changes: 0,
-        })
+        };
+        if let Err(error) = repairs.retry_verification() {
+            // The applying claim still blocks release, recovery and another
+            // apply. Keep verify and unrelated reads available during an outage.
+            eprintln!("Warning: repair audit replay pending: {error}");
+        }
+        Ok(repairs)
     }
     pub fn fleet(&self) -> Result<Modes> {
         if let Some(path) = self.config.get("fleet").and_then(Value::as_str) {
@@ -353,6 +365,7 @@ impl Repairs {
                 ]),
                 None,
             )?;
+            copy_signing(Path::new(field(plan, "root")?), &target)?;
             for key in ["user.name", "user.email"] {
                 let value = identity(Path::new(field(plan, "root")?), key)?;
                 run(
@@ -433,6 +446,11 @@ impl Repairs {
                 return Err(Error::rejected(403, "reviewer is not permitted"));
             }
             self.db.execute_batch("BEGIN IMMEDIATE")?;
+            // A long-lived connection can predate a committed mailbox receipt.
+            if self.pending()?.is_some_and(|(key, _)| key == item) && self.resume_verification()? {
+                self.db.execute_batch("COMMIT")?;
+                return Err(Error::new("verification already committed"));
+            }
             let row = self.row(item)?;
             let from = row["status"].as_str().unwrap_or_default().to_string();
             if !["applying", "rollback-failed", "pr-pushed"].contains(&from.as_str()) {
@@ -513,6 +531,9 @@ impl Repairs {
     fn finish(&self, item: &str, stage: &str, result: Result<Value>) -> Result<Value> {
         if let Err(e) = &result {
             let _ = self.db.execute_batch("ROLLBACK");
+            if e.class == "verification-committed" {
+                return result;
+            }
             self.audit(
                 item,
                 "refused",
@@ -571,7 +592,23 @@ impl Repairs {
                     Ok(json!({"status":"planned","decision":decision,"plan":plan}))
                 }
                 "verify" => {
-                    let row = self.owned(item, agent)?;
+                    let mut row = self.owned(item, agent)?;
+                    if row["status"] == "applying" {
+                        // Long-lived clients may have missed the original commit.
+                        if let Err(error) = self.retry_verification() {
+                            let mut result = json!({"status":"applying","proof":null,
+                                "audit_pending":true,"audit_error":error.to_string()});
+                            // An unreadable receipt can itself be the reason
+                            // replay failed. Keep the status and error readable.
+                            if let Ok(Some((key, receipt))) = self.verification_receipt() {
+                                if key == item {
+                                    result["proof"] = receipt["proof"].clone();
+                                }
+                            }
+                            return Ok(result);
+                        }
+                        row = self.owned(item, agent)?;
+                    }
                     Ok(json!({"status":row["status"],"proof":row["proof"]}))
                 }
                 "release" => {
@@ -628,9 +665,76 @@ impl Repairs {
         })();
         self.finish(item, name, result)
     }
-    fn rescan(&self, item: &str, plan: &Value) -> Result<Value> {
-        let mut store = Store::open(&self.state)?;
-        let _lock = store.locked()?;
+    fn pending(&self) -> Result<Option<(String, String)>> {
+        Ok(self.db.query_row(
+            "SELECT item,operation FROM pending_verification JOIN claims USING(item) WHERE status='applying'",
+            [], |r| Ok((r.get(0)?, r.get(1)?)),
+        ).optional()?)
+    }
+
+    fn record_verified(&self, item: &str, payload: &Value) -> Result<()> {
+        if self.db.execute(
+            "UPDATE claims SET status='verified',proof=? WHERE item=? AND status='applying'",
+            params![payload["proof"].to_string(), item],
+        )? != 1
+        {
+            return Err(Error::new("claim changed while verifying"));
+        }
+        self.audit(item, "verified", payload)?;
+        self.db
+            .execute("DELETE FROM pending_verification WHERE item=?", [item])?;
+        Ok(())
+    }
+
+    fn retry_verification(&self) -> Result<()> {
+        if self.pending()?.is_some() {
+            let tx = rusqlite::Transaction::new_unchecked(
+                &self.db,
+                rusqlite::TransactionBehavior::Immediate,
+            )?;
+            self.resume_verification()?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    // Both callers hold the repairs write lock. A matching receipt means the
+    // mailbox commit survived but the claim and audit commit did not.
+    fn resume_verification(&self) -> Result<bool> {
+        let Some((item, payload)) = self.verification_receipt()? else {
+            return Ok(false);
+        };
+        self.record_verified(&item, &payload)?;
+        Ok(true)
+    }
+
+    fn verification_receipt(&self) -> Result<Option<(String, Value)>> {
+        let Some((item, operation)) = self.pending()? else {
+            return Ok(None);
+        };
+        let mail = Connection::open_with_flags(
+            self.state.join("mail.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        if !mail.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='repair_verification')",
+            [], |r| r.get::<_, bool>(0),
+        )? {
+            return Ok(None);
+        }
+        let payload: Option<String> = mail
+            .query_row(
+                "SELECT payload FROM repair_verification WHERE operation=? AND item=?",
+                params![operation, item],
+                |r| r.get(0),
+            )
+            .optional()?;
+        payload
+            .map(|text| Ok((item, serde_json::from_str(&text)?)))
+            .transpose()
+    }
+
+    fn rescan(&self, store: &mut Store, item: &str, plan: &Value) -> Result<Value> {
         let finding = self.validate(item, plan)?;
         let mut package: crate::domain::Package =
             serde_json::from_value(finding["package"].clone())?;
@@ -696,6 +800,9 @@ impl Repairs {
         }) {
             return Err(Error::new("the finding persists after repair"));
         }
+        // reconcile uses a savepoint. Keep its messages and closure private
+        // until the verification receipt can commit in the same transaction.
+        store.db.execute_batch("BEGIN IMMEDIATE")?;
         let mut findings = store
             .active()?
             .into_iter()
@@ -719,6 +826,10 @@ impl Repairs {
         let row = self.owned(item, agent)?;
         self.validate(item, &row["plan"])?;
         self.draft(item, agent)?;
+        // Keep ordinary scans from publishing a transient version during
+        // either the mutation or its rollback.
+        let mut store = Store::open(&self.state)?;
+        let _lock = if dry_run { None } else { Some(store.locked()?) };
         self.db.execute_batch("BEGIN IMMEDIATE")?;
         let row = self.owned(item, agent)?;
         let plan = &row["plan"];
@@ -789,6 +900,11 @@ impl Repairs {
         }
         self.db
             .execute("UPDATE claims SET status='applying' WHERE item=?", [item])?;
+        let operation = uuid::Uuid::new_v4().to_string();
+        self.db.execute(
+            "INSERT OR REPLACE INTO pending_verification VALUES(1,?,?)",
+            params![item, operation],
+        )?;
         self.audit(item, "snapshot", plan)?;
         self.db.execute_batch("COMMIT")?;
         self.changes += 1;
@@ -819,25 +935,34 @@ impl Repairs {
                 undo = Some(json!({"undo":plan["undo"]}));
                 run(&vector(&plan["apply"])?, None)?;
             }
-            let proof = self.rescan(item, plan)?;
+            let proof = self.rescan(&mut store, item, plan)?;
             self.db.execute_batch("BEGIN IMMEDIATE")?;
-            let updated = self.db.execute(
-                "UPDATE claims SET status='verified',proof=? WHERE item=? AND status='applying'",
-                params![proof.to_string(), item],
-            )?;
-            if updated == 0 {
+            if !self
+                .pending()?
+                .is_some_and(|(key, id)| key == item && id == operation)
+            {
                 self.audit(item, "late-result-ignored", &json!({"outcome":"verified"}))?;
                 self.db.execute_batch("COMMIT")?;
                 let mut late = Error::new("claim changed while applying; result ignored");
                 late.class = "late-result-ignored".into();
                 return Err(late);
             }
-            self.audit(item, "verified", &json!({"proof":proof,"undo":undo}))?;
-            self.db.execute_batch("COMMIT")?;
+            let payload = json!({"proof":proof,"undo":undo,"operation":operation});
+            self.record_verified(item, &payload)?;
+            store.db.execute_batch("CREATE TABLE IF NOT EXISTS repair_verification(
+                slot INTEGER PRIMARY KEY CHECK(slot=1), item TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL)")?;
+            store.db.execute(
+                "INSERT OR REPLACE INTO repair_verification VALUES(1,?,?,?)",
+                params![item, operation, payload.to_string()],
+            )?;
+            // The mailbox is in WAL mode. Separate database commits can be
+            // interrupted, so the receipt is the durable point of no return.
+            store.db.execute_batch("COMMIT")?;
             Ok(json!({"status":"verified","proof":proof,"snapshot":undo}))
         })();
         if let Err(error) = attempt {
             let _ = self.db.execute_batch("ROLLBACK");
+            let _ = store.db.execute_batch("ROLLBACK");
             if error.class == "late-result-ignored" {
                 return Err(error);
             }
@@ -880,8 +1005,9 @@ impl Repairs {
             }
             self.db.execute_batch("BEGIN IMMEDIATE")?;
             let updated = self.db.execute(
-                "UPDATE claims SET status=? WHERE item=? AND status='applying'",
-                params![status, item],
+                "UPDATE claims SET status=? WHERE item=? AND status='applying'
+                 AND EXISTS(SELECT 1 FROM pending_verification WHERE item=? AND operation=?)",
+                params![status, item, item, operation],
             )?;
             if updated == 0 {
                 let late = json!({"outcome":status,"error":message});
@@ -894,6 +1020,19 @@ impl Repairs {
             e.class = status;
             return Err(e);
         }
+        // After the receipt commits, failures are recovered by reopening the
+        // stores. They must never run undo or append a refusal to the audit.
+        let committed = |message: String| {
+            let mut error = Error::new(format!("repair verified; {message}"));
+            error.class = "verification-committed".into();
+            error
+        };
+        self.db
+            .execute_batch("COMMIT")
+            .map_err(|e| committed(format!("reopen to finish recording the audit: {e}")))?;
+        store
+            .mirror()
+            .map_err(|e| committed(format!("mailbox export needs recovery: {e}")))?;
         attempt
     }
 }
@@ -926,7 +1065,7 @@ mod tests {
                 &[],
             )
             .unwrap();
-        let error = repairs.rescan("item", &plan).unwrap_err();
+        let error = repairs.rescan(&mut store, "item", &plan).unwrap_err();
         assert_eq!(error.to_string(), "an active finding is required");
         assert!(store.active().unwrap().is_empty());
     }

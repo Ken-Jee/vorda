@@ -18,8 +18,7 @@ use std::{
 
 /// Where OSV publishes the per-ecosystem exports.
 pub const EXPORTS: &str = "https://osv-vulnerabilities.storage.googleapis.com";
-/// The advisory source an ordinary scan uses when no flag, `VORDA_ADVISORIES` or
-/// `advisories` config key says otherwise. This is the single switch for the default.
+/// Default for agent inventory and repairs. Ordinary scans default to the local database.
 pub const DEFAULT_ADVISORIES: &str = "online";
 /// An index older than this is not trusted: OSV adds advisories every day, so a missed
 /// daily refresh is tolerated, a missed weekend of refreshes is reported. Override with
@@ -108,22 +107,41 @@ pub fn installed() -> bool {
 
 const CONFIG_ADVISORIES: &str = "\"advisories\" in config.json";
 
+// NotFound can also mean a dangling link to the settings file or its folder.
+// Only default when the nearest existing parent really is a directory.
+fn settings_absent(path: &Path) -> bool {
+    for entry in path.ancestors() {
+        match fs::symlink_metadata(entry) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Ok(_) => return entry != path && entry.is_dir(),
+            Err(_) => return false,
+        }
+    }
+    true
+}
+
 fn configured_default(state: &Path, default: &str) -> Result<bool> {
-    let from_env = std::env::var("VORDA_ADVISORIES")
-        .ok()
-        .filter(|v| !v.is_empty());
+    let from_env = std::env::var_os("VORDA_ADVISORIES").filter(|v| !v.is_empty());
     let (value, source) = match from_env {
-        Some(v) => (v, "VORDA_ADVISORIES"),
+        Some(v) => (
+            v.into_string()
+                .map_err(|_| error("VORDA_ADVISORIES must be online or offline-db"))?,
+            "VORDA_ADVISORIES",
+        ),
         None => {
             let path = state.join("config.json");
-            let config: Value = match fs::read(&path) {
-                Ok(bytes) => serde_json::from_slice(&bytes)?,
-                Err(_) => Value::Null,
+            let config: serde_json::Map<String, Value> = match fs::read(&path) {
+                Ok(bytes) => serde_json::from_slice(&bytes)
+                    .map_err(|e| error(format!("{}: {e}", path.display())))?,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && settings_absent(&path) => {
+                    serde_json::Map::new()
+                }
+                Err(e) => return Err(error(format!("{}: {e}", path.display()))),
             };
-            match &config["advisories"] {
-                Value::Null => (default.to_owned(), "the default"),
-                Value::String(v) => (v.clone(), CONFIG_ADVISORIES),
-                other => {
+            match config.get("advisories") {
+                None => (default.to_owned(), "the default"),
+                Some(Value::String(v)) => (v.clone(), CONFIG_ADVISORIES),
+                Some(other) => {
                     return Err(error(format!(
                         "{CONFIG_ADVISORIES} must be online or offline-db, not {other}"
                     )))

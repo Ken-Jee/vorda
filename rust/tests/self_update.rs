@@ -173,3 +173,95 @@ fn a_requested_version_must_be_the_release_served() {
     .unwrap();
     assert_eq!(outcome, Outcome::Installed("9.9.9".into()));
 }
+
+#[test]
+fn unusable_signature_destination_cannot_replace_the_executable() {
+    let (dir, exe) = installed();
+    let sig = dir.path().join("vorda.minisig");
+    fs::create_dir(&sig).unwrap();
+    assert!(install(&serve("good", as_is), &key(), &exe, "0.1.0", None, false).is_err());
+    assert_eq!(fs::read_to_string(&exe).unwrap(), RUNNING);
+    assert!(sig.is_dir());
+}
+
+#[test]
+fn a_broken_upgrade_restores_the_previous_signature() {
+    let (dir, exe) = installed();
+    let sig = dir.path().join("vorda.minisig");
+    fs::write(&sig, "previous").unwrap();
+    assert!(install(&serve("broken", as_is), &key(), &exe, "0.1.0", None, false).is_err());
+    assert_eq!(fs::read_to_string(&exe).unwrap(), RUNNING);
+    assert_eq!(fs::read_to_string(sig).unwrap(), "previous");
+}
+
+#[test]
+fn blocked_recovery_identifies_the_journal_and_next_step() {
+    for owner in [
+        None,
+        Some(String::new()),
+        Some("invalid".into()),
+        Some(std::process::id().to_string()),
+    ] {
+        let (dir, exe) = installed();
+        let txn = dir.path().join("vorda.update");
+        fs::create_dir(&txn).unwrap();
+        if let Some(pid) = owner {
+            fs::write(txn.join("owner"), pid).unwrap();
+        }
+        let offline = |_: &str| panic!("blocked recovery must not fetch");
+        let error = install(&offline, &key(), &exe, "0.1.0", None, false).unwrap_err();
+        assert!(
+            error.message.contains(&txn.display().to_string()),
+            "{error}"
+        );
+        assert!(error.message.contains("retry"), "{error}");
+        assert!(txn.is_dir());
+        assert_eq!(fs::read_to_string(exe).unwrap(), RUNNING);
+    }
+}
+
+#[test]
+fn interrupted_replacements_are_recovered_before_fetching() {
+    for signed in [true, false] {
+        for moved in 0..=2 {
+            let (dir, exe) = installed();
+            let sig = dir.path().join("vorda.minisig");
+            let txn = dir.path().join("vorda.update");
+            fs::create_dir(&txn).unwrap();
+            fs::write(txn.join("owner"), "2147483647\n").unwrap();
+            fs::write(txn.join("old"), RUNNING).unwrap();
+            if signed {
+                fs::write(txn.join("old.minisig"), "previous").unwrap();
+                fs::write(&sig, "previous").unwrap();
+            } else {
+                fs::write(txn.join("absent.minisig"), "").unwrap();
+            }
+            fs::write(txn.join("pending"), "").unwrap();
+            if moved >= 1 {
+                fs::write(&exe, "new").unwrap();
+            }
+            if moved == 2 {
+                fs::write(&sig, "new signature").unwrap();
+            }
+            let offline = |_: &str| panic!("must recover before fetching");
+            assert!(install(&offline, &key(), &exe, "9.9.9", None, false).is_err());
+            assert_eq!(fs::read_to_string(&exe).unwrap(), RUNNING);
+            assert_eq!(
+                fs::read_to_string(sig).ok(),
+                signed.then(|| "previous".into())
+            );
+            assert!(!txn.exists());
+        }
+    }
+}
+
+#[test]
+fn failing_to_save_the_previous_executable_rolls_back_both_files() {
+    let (dir, exe) = installed();
+    let sig = dir.path().join("vorda.minisig");
+    fs::write(&sig, "previous").unwrap();
+    fs::create_dir(old(&exe)).unwrap();
+    assert!(install(&serve("good", as_is), &key(), &exe, "0.1.0", None, false).is_err());
+    assert_eq!(fs::read_to_string(&exe).unwrap(), RUNNING);
+    assert_eq!(fs::read_to_string(sig).unwrap(), "previous");
+}

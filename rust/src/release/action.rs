@@ -89,7 +89,7 @@ fn run_scan() -> Result<i32> {
             "::{} title=vorda::Coverage partial{}: {} not assessed ({}). advisories: online checks ecosystems the offline database does not cover.",
             if fail { "error" } else { "warning" },
             if fail { ", so this is not a pass" } else { "" },
-            not_assessed(gaps),
+            not_assessed(&result),
             sources.join(", ")
         );
     }
@@ -103,6 +103,32 @@ fn run_scan() -> Result<i32> {
     let errors = crate::scanner::array(&result["errors"]);
     if status == "vulnerable" && !errors.is_empty() {
         println!("::warning title=vorda::Findings reported, but some files or entries were not checked (see the scan errors in this step's log), so no SARIF is uploaded.");
+    }
+    if coverage == "partial"
+        && status != "unknown"
+        && errors.is_empty()
+        && gaps.is_empty()
+        && !nothing_to_scan(&result)
+    {
+        let skipped = result["coverage_evidence"]["skipped_files"]
+            .as_u64()
+            .unwrap_or(0);
+        let why = match skipped {
+            0 => match result["coverage_evidence"]["reason"].as_str() {
+                Some("unverified-paths") => "Some previously scanned paths could not be verified",
+                Some("incomplete-discovery") => "The scan could not confirm all dependency files",
+                Some("scan-errors") => "Some package checks failed",
+                _ => "Scan coverage is incomplete",
+            }
+            .to_owned(),
+            1 => "1 file skipped".to_owned(),
+            n => format!("{n} files skipped"),
+        };
+        println!(
+            "::{} title=vorda::{why}{}, and no SARIF is uploaded.",
+            if fail { "error" } else { "warning" },
+            if fail { ", so this is not a pass" } else { "" }
+        );
     }
     if nothing_to_scan(&result) {
         println!(
@@ -127,10 +153,10 @@ fn nothing_to_scan(result: &Value) -> bool {
         && crate::scanner::array(&result["completed_paths"]).is_empty()
 }
 
-fn not_assessed(gaps: &[Value]) -> usize {
-    gaps.iter()
-        .map(|n| n["packages"].as_array().map_or(0, Vec::len))
-        .sum()
+fn not_assessed(result: &Value) -> u64 {
+    result["coverage_evidence"]["counts"]["not_assessed"]
+        .as_u64()
+        .unwrap_or(0)
 }
 
 fn write_outputs(
@@ -146,14 +172,10 @@ fn write_outputs(
         Some("no-known-findings") => "no-known-findings",
         _ => "unknown",
     };
-    let gaps = crate::scanner::array(&result["not_assessed"]);
-    // Only a complete scan may upload: its SARIF closes alerts for anything it leaves out (a gap,
-    // or a file a vulnerable scan could not check), and an empty one (nothing to scan) would
-    // replace a real analysis.
-    let errors = crate::scanner::array(&result["errors"]);
-    let coverage = if status != "unknown"
-        && gaps.is_empty()
-        && errors.is_empty()
+    // Uploading SARIF can close previous alerts. Require affirmative evidence,
+    // and never replace a real analysis with an empty directory.
+    let coverage = if result["coverage_evidence"]["status"] == "complete"
+        && status != "unknown"
         && !nothing_to_scan(result)
     {
         "complete"
@@ -164,7 +186,7 @@ fn write_outputs(
     writeln!(
         output,
         "status={status}\nfindings={findings}\ncoverage={coverage}\nnot-assessed={}",
-        not_assessed(gaps)
+        not_assessed(result)
     )?;
     println!("vorda: {status}, {findings} findings");
     Ok((status, findings, coverage))

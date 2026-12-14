@@ -5,6 +5,8 @@
 //! `SHA256SUMS` must carry a minisign signature from that key, and the downloaded executable
 //! must match its SHA-256 line. Nothing else (a key file, a URL, an environment variable) can
 //! change which key is trusted.
+mod pair;
+
 use crate::cli::outln;
 use crate::{Error, Result};
 use minisign_verify::{PublicKey, Signature};
@@ -70,11 +72,7 @@ pub fn run(args: &[String], state: &Path) -> Result<i32> {
                     .ok_or_else(|| Error::usage("--version requires a value"))?;
                 let value = value.strip_prefix('v').unwrap_or(value);
                 // It becomes part of the release URL path.
-                if value.is_empty()
-                    || !value
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b))
-                {
+                if release_version(value).is_none() {
                     return Err(Error::usage(format!("invalid --version value: {value}")));
                 }
                 version = Some(value.to_owned());
@@ -115,7 +113,7 @@ pub fn run(args: &[String], state: &Path) -> Result<i32> {
             "{}",
             UPDATE_DONE
                 .replace("{version}", v)
-                .replace("{old}", &old_path(&exe).display().to_string())
+                .replace("{old}", &sibling(&exe, ".old").display().to_string())
         ))?,
     }
     if !refresh_db {
@@ -140,6 +138,9 @@ pub fn install(
     want: Option<&str>,
     check_only: bool,
 ) -> Result<Outcome> {
+    if !check_only {
+        pair::recover(exe)?;
+    }
     let sums = fetch("SHA256SUMS")?.ok_or_else(|| Error::new(UPDATE_NO_RELEASE))?;
     let signature = fetch("SHA256SUMS.minisig")?.ok_or_else(|| Error::new(UPDATE_UNSIGNED))?;
     verify(&sums, &signature, key)
@@ -167,12 +168,7 @@ pub fn install(
     let own = fetch(&format!("{name}.minisig"))?.ok_or_else(|| Error::new(UPDATE_UNSIGNED))?;
     verify(&bytes, &own, key)
         .map_err(|detail| Error::new(format!("{UPDATE_BAD_SIGNATURE} ({detail})")))?;
-    swap(exe, &bytes, &version)?;
-    let mut sig = exe.as_os_str().to_owned();
-    sig.push(".minisig");
-    let mut file = tempfile::NamedTempFile::new_in(exe.parent().unwrap_or(Path::new(".")))?;
-    std::io::Write::write_all(&mut file, &own)?;
-    file.persist(sig).map_err(|e| Error::from(e.error))?;
+    pair::replace(exe, &bytes, &own, &version)?;
     Ok(Outcome::Installed(version))
 }
 
@@ -193,7 +189,7 @@ fn entry(line: &str, target: &str) -> Option<(String, String, String)> {
         .strip_suffix(target)?
         .strip_suffix('-')?;
     let valid = digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit());
-    (valid && !version.is_empty() && !version.contains('/')).then(|| {
+    (valid && release_version(version).is_some()).then(|| {
         (
             digest.to_ascii_lowercase(),
             name.to_owned(),
@@ -216,19 +212,26 @@ fn target() -> &'static str {
     }
 }
 
-/// True when `a` is a later version than `b` (`MAJOR.MINOR.PATCH`, a pre-release sorts first).
-fn newer(a: &str, b: &str) -> bool {
-    fn parse(v: &str) -> (Vec<u64>, bool) {
-        let (core, pre) = match v.split_once(['-', '+']) {
-            Some((core, _)) => (core, v.as_bytes()[core.len()] == b'-'),
-            None => (v, false),
-        };
-        (
-            core.split('.').map(|p| p.parse().unwrap_or(0)).collect(),
-            !pre,
-        )
+/// Asset names use canonical SemVer, without the optional tag prefix accepted by the CLI.
+fn release_version(value: &str) -> Option<node_semver::Version> {
+    if !value.is_ascii() {
+        return None;
     }
-    parse(a) > parse(b)
+    let mut version = node_semver::Version::parse(value).ok()?;
+    // Build identifiers may have leading zeros and do not participate in precedence.
+    version.build.clear();
+    let core = value.split('+').next()?;
+    // Reject the parser's loose spellings and oversized numeric identifiers it treats as text.
+    if version.to_string() != core || version.pre_release.iter().any(|id| {
+        matches!(id, node_semver::Identifier::AlphaNumeric(s) if s.bytes().all(|c| c.is_ascii_digit()))
+    }) {
+        return None;
+    }
+    Some(version)
+}
+
+fn newer(a: &str, b: &str) -> bool {
+    matches!((release_version(a), release_version(b)), (Some(a), Some(b)) if a > b)
 }
 
 /// Package-manager installs are updated by their package manager.
@@ -246,56 +249,10 @@ fn managed(exe: &Path) -> bool {
     .any(|p| path.contains(p))
 }
 
-fn old_path(exe: &Path) -> PathBuf {
+fn sibling(exe: &Path, suffix: &str) -> PathBuf {
     let mut name = exe.as_os_str().to_owned();
-    name.push(".old");
+    name.push(suffix);
     PathBuf::from(name)
-}
-
-/// Put `bytes` at `exe`, keeping the running version at `exe.old`. The new file is written
-/// beside `exe` and renamed over it, so `exe` is never missing or half written. If the new
-/// executable does not report `version`, the previous one is put back.
-fn swap(exe: &Path, bytes: &[u8], version: &str) -> Result<()> {
-    let dir = exe
-        .parent()
-        .ok_or_else(|| Error::new("executable has no folder"))?;
-    let mut new = tempfile::Builder::new()
-        .prefix(".vorda-update-")
-        .suffix(std::env::consts::EXE_SUFFIX)
-        .tempfile_in(dir)?;
-    std::io::Write::write_all(&mut new, bytes)?;
-    new.as_file().sync_all()?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(new.path(), fs::Permissions::from_mode(0o755))?;
-    }
-    let old = old_path(exe);
-    // Windows cannot replace a running executable, but it can rename it.
-    if cfg!(windows) {
-        fs::rename(exe, &old)?;
-    } else {
-        fs::copy(exe, &old)?;
-    }
-    if let Err(e) = new.persist(exe) {
-        if cfg!(windows) {
-            fs::rename(&old, exe)?;
-        }
-        return Err(e.error.into());
-    }
-    if reports(exe, version) {
-        return Ok(());
-    }
-    if cfg!(windows) {
-        fs::rename(
-            exe,
-            dir.join(format!(".vorda-failed-{}.exe", std::process::id())),
-        )?;
-        fs::rename(&old, exe)?;
-    } else {
-        fs::rename(&old, exe)?;
-    }
-    Err(Error::new(UPDATE_ROLLED_BACK.replace("{version}", version)))
 }
 
 /// True when `exe --version` runs and prints `vorda VERSION`.
@@ -384,6 +341,56 @@ mod tests {
         assert!(!newer("0.2.0-rc.1", "0.2.0"));
         assert!(!newer("0.1.1", "0.1.1"));
         assert!(!newer("0.1.0", "0.1.1"));
+    }
+
+    #[test]
+    fn release_precedence_and_invalid_asset_names() {
+        let versions = [
+            "0.3.0-0",
+            "0.3.0-1",
+            "0.3.0-alpha",
+            "0.3.0-alpha.1",
+            "0.3.0-alpha.beta",
+            "0.3.0-beta",
+            "0.3.0-beta.2",
+            "0.3.0-beta.11",
+            "0.3.0-rc.1",
+            "0.3.0-rc.2",
+            "0.3.0-rc.10",
+            "0.3.0",
+            "0.3.1-alpha",
+        ];
+        for pair in versions.windows(2) {
+            assert!(newer(pair[1], pair[0]), "{pair:?}");
+            assert!(!newer(pair[0], pair[1]));
+        }
+        for base in ["0.3.0", "0.3.0-rc.2"] {
+            assert!(!newer(&format!("{base}+b"), &format!("{base}+a")));
+            assert!(!newer(base, &format!("{base}+other")));
+        }
+        for invalid in [
+            "",
+            "dev",
+            "1",
+            "1.2",
+            "1.2.3.4",
+            "01.2.3",
+            "1.2.3-",
+            "1.2.3-01",
+            "1.2.3-rc..1",
+            "1.2.3+",
+            "1.2.3+..",
+            "1.2.3+bad/dir",
+            "v1.2.3",
+        ] {
+            let line = format!(
+                "{}  vorda-{invalid}-{}{}",
+                "a".repeat(64),
+                target(),
+                std::env::consts::EXE_SUFFIX
+            );
+            assert!(entry(&line, target()).is_none(), "{invalid}");
+        }
     }
 
     #[test]

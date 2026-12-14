@@ -635,6 +635,8 @@ exit: 3
     }
   ],
   "not_assessed": [],
+  "browser_fixed_version": null,
+  "chrome_release_notes": [],
   "ecosystems": {
     "Go": {
       "found": 1,
@@ -647,15 +649,22 @@ exit: 3
       "not_assessed": 0
     }
   },
-  "browser_fixed_version": null,
-  "chrome_release_notes": [],
-  "advisory_source": "offline-db",
-  "warnings": [],
-  "inventory_observed_at": <N>,
-  "advisories_checked_at": <N>,
-  "inventory_sources": [],
   "coverage_evidence": {
+    "counts": {
+      "found": 5,
+      "assessed": 5,
+      "not_assessed": 0
+    },
+    "package_outcomes": [
+      "checked",
+      "checked",
+      "checked",
+      "checked",
+      "checked"
+    ],
     "status": "complete",
+    "reason": null,
+    "skipped_files": 0,
     "observations": [
       {
         "kind": "supported-input",
@@ -667,6 +676,11 @@ exit: 3
       }
     ]
   },
+  "advisory_source": "offline-db",
+  "warnings": [],
+  "inventory_observed_at": <N>,
+  "advisories_checked_at": <N>,
+  "inventory_sources": [],
   "seconds": <N>,
   "status": "vulnerable",
   "scan_scope": "df25c173694baffb00039e8a",

@@ -34,6 +34,15 @@ pub fn execute(
     input: Option<&str>,
     checked: bool,
 ) -> Result<String> {
+    execute_inner(argv, cwd, input, checked, false)
+}
+fn execute_inner(
+    argv: &[String],
+    cwd: Option<&Path>,
+    input: Option<&str>,
+    checked: bool,
+    host_check: bool,
+) -> Result<String> {
     if argv.is_empty() || argv.iter().any(|a| a.contains('\0')) {
         return Err(Error::new("command is empty or contains a null byte"));
     }
@@ -59,10 +68,22 @@ pub fn execute(
                 None,
                 true,
                 true,
+                false,
             )?;
             let parts: Vec<_> = out.split('\0').collect();
             for fields in parts.as_chunks::<3>().0 {
                 let key = fields[2].split('\n').next().unwrap_or("").to_lowercase();
+                // Git handles these data settings itself. Never run a signing
+                // program or default-key command selected by a repository.
+                if matches!(
+                    key.as_str(),
+                    "gpg.format"
+                        | "gpg.ssh.allowedsignersfile"
+                        | "gpg.ssh.revocationfile"
+                        | "gpg.mintrustlevel"
+                ) {
+                    continue;
+                }
                 if ["filter.", "gpg.", "diff."]
                     .iter()
                     .any(|p| key.starts_with(p))
@@ -96,8 +117,6 @@ pub fn execute(
             "-c",
             "core.fsmonitor=false",
             "-c",
-            "commit.gpgsign=false",
-            "-c",
             "tag.gpgsign=false",
             "-c",
             "submodule.recurse=false",
@@ -109,7 +128,7 @@ pub fn execute(
             args.push("--ignore-submodules=all".into());
         }
     }
-    plain(&args, cwd, input, checked, git)
+    plain(&args, cwd, input, checked, git, host_check)
 }
 fn plain(
     argv: &[String],
@@ -117,6 +136,7 @@ fn plain(
     input: Option<&str>,
     checked: bool,
     isolated_git: bool,
+    host_check: bool,
 ) -> Result<String> {
     let empty_global = if isolated_git {
         Some(tempfile::NamedTempFile::new()?)
@@ -139,6 +159,9 @@ fn plain(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    if host_check {
+        command.env("VORDA_REPAIR_CHECK", "1");
+    }
     if let Some(global) = &empty_global {
         command
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -173,6 +196,7 @@ pub fn identity(root: &Path, key: &str) -> Result<String> {
         Some(root),
         None,
         true,
+        false,
         false,
     )?;
     if value.trim().is_empty() {
@@ -492,6 +516,40 @@ pub fn repo_plan(
     }
     Ok(plan)
 }
+// commit-tree does not consult commit.gpgsign. Use Git's own boolean
+// parser so a missing setting and an invalid setting are distinct.
+fn signing_config(root: &Path) -> Result<Option<[String; 2]>> {
+    let config = |args: &[&str]| {
+        let mut argv = strings(&["git", "config"]);
+        argv.extend(strings(args));
+        run(&argv, Some(root)).map(|s| s.trim_end_matches(['\r', '\n']).to_owned())
+    };
+    if config(&["--type=bool", "--default=false", "--get", "commit.gpgsign"])? == "false" {
+        return Ok(None);
+    }
+    Ok(Some([
+        config(&["--default=openpgp", "--get", "gpg.format"])?,
+        config(&["--default=", "--get", "user.signingkey"])?,
+    ]))
+}
+
+pub(super) fn copy_signing(source: &Path, draft: &Path) -> Result<()> {
+    if let Some([format, key]) = signing_config(source)? {
+        let set = |name, value| {
+            run(
+                &strings(&["git", "config", "--local", name, value]),
+                Some(draft),
+            )
+        };
+        set("commit.gpgsign", "true")?;
+        set("gpg.format", &format)?;
+        if !key.is_empty() {
+            set("user.signingkey", &key)?;
+        }
+    }
+    Ok(())
+}
+
 pub fn apply_repo(plan: &Value, branch: &str) -> Result<Value> {
     let root = Path::new(field(plan, "root")?);
     if repo_plan(
@@ -516,72 +574,156 @@ pub fn apply_repo(plan: &Value, branch: &str) -> Result<Value> {
     } else {
         vec!["package.json"]
     };
-    let originals: Vec<_> = names
+    let originals = names
         .iter()
-        .map(|n| fs::read(root.join(n)))
-        .collect::<std::io::Result<_>>()?;
-    run(&strings(&["git", "switch", "-c", branch]), Some(root))?;
+        .map(|name| {
+            let path = root.join(name);
+            Ok((fs::read(&path)?, fs::metadata(path)?.permissions()))
+        })
+        .collect::<std::io::Result<Vec<_>>>()?;
+    let candidate = if let Some(locked) = plan.get("locked") {
+        names
+            .iter()
+            .map(|name| field(&locked["after"], name).map(str::to_owned))
+            .collect::<Result<Vec<_>>>()?
+    } else {
+        let mut data: Value = serde_json::from_slice(&originals[0].0)?;
+        data[field(plan, "section")?][field(plan, "package")?] = plan["new"].clone();
+        vec![format!("{}\n", serde_json::to_string_pretty(&data)?)]
+    };
+    let head = field(plan, "head")?;
+    let git = |args: &[&str]| run(&strings(args), Some(root));
+    let named = |args: &[&str]| {
+        let mut argv = strings(args);
+        argv.extend(names.iter().map(|s| s.to_string()));
+        run(&argv, Some(root))
+    };
+    let signing = signing_config(root)?;
+    git(&["git", "switch", "-c", branch])?;
     let mutation = (|| -> Result<()> {
-        if let Some(locked) = plan.get("locked") {
-            for name in &names {
-                fs::write(root.join(name), field(&locked["after"], name)?)?;
-            }
-        } else {
-            let mut data: Value = serde_json::from_slice(&originals[0])?;
-            data[field(plan, "section")?][field(plan, "package")?] = plan["new"].clone();
-            fs::write(
-                root.join("package.json"),
-                format!("{}\n", serde_json::to_string_pretty(&data)?),
-            )?;
+        for (name, contents) in names.iter().zip(&candidate) {
+            fs::write(root.join(name), contents)?;
         }
-        run(&vector(&plan["check"])?, Some(root))?;
-        if read_json(&root.join("package.json"))?[field(plan, "section")?][field(plan, "package")?]
-            != plan["new"]
+
+        // Pin the exact Git representation (including modes and line endings)
+        // before the host check. Let the check see the usual unstaged patch.
+        named(&["git", "add", "--"])?;
+        let expected = git(&["git", "write-tree"])?;
+        let changed = git(&[
+            "git",
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "-z",
+            head,
+            expected.trim(),
+            "--",
+        ])?;
+        let paths = changed.split_terminator('\0').collect::<Vec<_>>();
+        if paths.len() != names.len() || names.iter().any(|name| !paths.contains(name)) {
+            return Err(Error::new("candidate must change only the reviewed files"));
+        }
+        named(&["git", "restore", "--staged", "--"])?;
+        execute_inner(&vector(&plan["check"])?, Some(root), None, true, true)?;
+        for ((name, contents), (_, permissions)) in names.iter().zip(&candidate).zip(&originals) {
+            let path = root.join(name);
+            regular(&path, 4_000_000)?;
+            if fs::metadata(&path)?.permissions() != *permissions
+                || fs::read(path)? != contents.as_bytes()
+            {
+                return Err(Error::new(if plan.get("locked").is_some() {
+                    "check command changed the reviewed locked candidate"
+                } else {
+                    "check command changed the reviewed manifest"
+                }));
+            }
+        }
+        // Check staged edits before add can overwrite them, even if the
+        // working copy has since been put back. Never reset unrelated paths.
+        let staged = git(&[
+            "git",
+            "diff",
+            "--cached",
+            "--name-only",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "-z",
+            head,
+            "--",
+        ])?;
+        let paths = staged.split_terminator('\0').collect::<Vec<_>>();
+        if paths.iter().any(|path| !names.contains(path)) {
+            return Err(Error::new("check command staged unrelated changes"));
+        }
+        if !paths.is_empty() {
+            let mut args = vec!["git", "diff", "--cached", "--quiet", expected.trim(), "--"];
+            args.extend(paths);
+            git(&args)?;
+        }
+        named(&["git", "add", "--"])?;
+        if signing_config(root)? != signing {
+            return Err(Error::new(
+                "commit signing policy changed during the repair check",
+            ));
+        }
+        if git(&["git", "write-tree"])? != expected
+            || git(&["git", "symbolic-ref", "HEAD"])?.trim() != format!("refs/heads/{branch}")
         {
-            return Err(Error::new("check command changed the dependency"));
+            return Err(Error::new("repository changed during the repair check"));
         }
-        if let Some(locked) = plan.get("locked") {
-            for name in &names {
-                if fs::read_to_string(root.join(name))? != field(&locked["after"], name)? {
-                    return Err(Error::new(
-                        "check command changed the reviewed locked candidate",
-                    ));
-                }
-            }
-        }
-        let mut add = strings(&["git", "add", "--"]);
-        add.extend(names.iter().map(|s| s.to_string()));
-        run(&add, Some(root))?;
         let author = identity(root, "user.name")?;
         let email = identity(root, "user.email")?;
-        run(
-            &strings(&[
-                "git",
-                "-c",
-                &format!("user.name={author}"),
-                "-c",
-                &format!("user.email={email}"),
-                "commit",
-                "-m",
-                &format!(
-                    "Bump {} to {}",
-                    field(plan, "package")?,
-                    field(plan, "new")?
-                ),
-            ]),
-            Some(root),
-        )?;
+        // A concurrent change to the index cannot enter this immutable tree.
+        let mut args = strings(&[
+            "git",
+            "-c",
+            &format!("user.name={author}"),
+            "-c",
+            &format!("user.email={email}"),
+            "commit-tree",
+        ]);
+        if signing.is_some() {
+            args.push("-S".into());
+        }
+        args.extend(strings(&[
+            expected.trim(),
+            "-p",
+            head,
+            "-m",
+            &format!(
+                "Bump {} to {}",
+                field(plan, "package")?,
+                field(plan, "new")?
+            ),
+        ]));
+        let commit = run(&args, Some(root)).map_err(|error| {
+            if signing.is_some() {
+                Error::new(format!("required commit signing failed: {error}"))
+            } else {
+                error
+            }
+        })?;
+        git(&[
+            "git",
+            "update-ref",
+            &format!("refs/heads/{branch}"),
+            commit.trim(),
+            head,
+        ])?;
         Ok(())
     })();
     if let Err(error) = mutation {
         let rollback = (|| -> Result<()> {
-            for (name, bytes) in names.iter().zip(originals) {
-                fs::write(root.join(name), bytes)?;
+            for (name, (bytes, permissions)) in names.iter().zip(originals) {
+                // Replace a path the check may have swapped for a symlink.
+                let restored = tempfile::NamedTempFile::new_in(root)?;
+                fs::write(restored.path(), bytes)?;
+                restored.as_file().set_permissions(permissions)?;
+                restored.persist(root.join(name)).map_err(|e| e.error)?;
             }
-            let mut args = strings(&["git", "restore", "--staged", "--"]);
-            args.extend(names.iter().map(|s| s.to_string()));
-            run(&args, Some(root))?;
-            run(&strings(&["git", "switch", &previous]), Some(root))?;
+            named(&["git", "restore", "--staged", "--"])?;
+            git(&["git", "switch", &previous])?;
             Ok(())
         })();
         let mut e = Error::new(match &rollback {

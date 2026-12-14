@@ -379,14 +379,10 @@ fn call_with_store(
                     if session.is_none() {
                         *session = Some(Store::open(state)?);
                     }
-                    let mail = session.as_mut().unwrap().mail(
-                        reader,
-                        name,
-                        id.as_number().unwrap(),
-                        &3600.into(),
-                    )?;
+                    let store = session.as_mut().unwrap();
+                    let id = id.as_number().unwrap();
                     if name == "list" {
-                        let (page, remaining) = crate::store::page(mail, after, limit);
+                        let (page, remaining) = store.mail_page(reader, id, after, limit)?;
                         let marker = json!({"truncated":true,"returned":page.len(),"remaining":remaining,"next_after":page.last().map(|m| m["id"].clone())});
                         let mut content =
                             vec![json!({"type":"text","text":Value::Array(page).to_string()})];
@@ -395,7 +391,7 @@ fn call_with_store(
                         }
                         return Ok(json!({"content":content}));
                     }
-                    mail
+                    store.mail(reader, name, id, &3600.into())?
                 }
             };
             Ok(json!({"content":[{"type":"text","text":data.to_string()}]}))

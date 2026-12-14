@@ -2,6 +2,8 @@
 
 import json
 import os
+from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -59,6 +61,19 @@ def fake_post(url, body):
 
 
 class RefreshTest(unittest.TestCase):
+    def test_ranges_match_the_scanner_and_do_not_invent_fixes(self):
+        root = Path(__file__).resolve().parents[1]
+        for case in json.loads((root / "fixtures/advisory-ranges.json").read_text()):
+            with self.subTest(case=case):
+                events = case["events"]
+                rows = rs.ranges_of({"ranges": [{"type": "SEMVER", "events": events}]})
+                self.assertEqual([r["fixed"] for r in rows if "fixed" in r],
+                                 [e["fixed"] for e in events if "fixed" in e])
+                script = """const format = require('./docs/site.js');
+                    console.log(JSON.stringify(JSON.parse(process.argv[1]).map(format)));"""
+                texts = subprocess.check_output(["node", "-e", script, json.dumps(rows)], cwd=root)
+                self.assertEqual(json.loads(texts), case["text"])
+
     def test_build_trims_merges_and_orders(self):
         snap = rs.build(PREVIOUS, "2026-11-26T00:00:00Z", post=fake_post)
         self.assertEqual(snap["generatedAt"], "2026-11-26T00:00:00Z")
@@ -100,7 +115,7 @@ class RefreshTest(unittest.TestCase):
             path = os.path.join(d, "snapshot.json")
             with open(path, "w") as f:
                 json.dump(PREVIOUS, f)
-            before = open(path).read()
+            before = Path(path).read_text()
 
             def boom(url, body):
                 raise OSError("network down")
@@ -110,7 +125,7 @@ class RefreshTest(unittest.TestCase):
                     rs.main(["--out", path])
             finally:
                 rs.post_json = real
-            self.assertEqual(open(path).read(), before)
+            self.assertEqual(Path(path).read_text(), before)
             self.assertEqual(os.listdir(d), ["snapshot.json"])
 
 

@@ -218,6 +218,9 @@ pub fn debian(packages: &[Package], tracker: &Value) -> Result<(Vec<Value>, BTre
     let mut findings = Vec::new();
     let mut covered = BTreeSet::new();
     for p in packages {
+        if p.version.is_empty() || p.version == "unknown" {
+            continue;
+        }
         let release = match p.ecosystem.as_str() {
             "Debian:11" => "bullseye",
             "Debian:12" => "bookworm",

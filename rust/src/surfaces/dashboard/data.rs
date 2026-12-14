@@ -1,5 +1,5 @@
 use super::english::*;
-use crate::{Error, Result};
+use crate::{scanner::coverage, Error, Result};
 use rusqlite::{types::ValueRef, Connection, OpenFlags};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -93,7 +93,9 @@ pub fn scan_state(last: &Value, now: f64, problem: bool) -> &str {
         "failed"
     } else if now - number(last, "finished") > 172800. {
         "stale"
-    } else if !not_assessed(last).1.is_empty() {
+    } else if !last["coverage"].is_null() && last["coverage"]["status"] != "complete"
+        || !not_assessed(last).1.is_empty()
+    {
         "partial"
     } else {
         "ok"
@@ -107,7 +109,10 @@ pub fn not_assessed(last: &Value) -> (usize, Vec<String>) {
         .unwrap_or_else(|| last["not_assessed"].clone());
     let list = list.as_array().map(Vec::as_slice).unwrap_or_default();
     (
-        list.iter().map(|n| a(n, "packages").len()).sum(),
+        last["coverage"]["counts"]["not_assessed"]
+            .as_u64()
+            .map(|n| n as usize)
+            .unwrap_or_else(|| list.iter().map(|n| a(n, "packages").len()).sum()),
         list.iter()
             .map(|n| s(n, "source").to_owned())
             .collect::<BTreeSet<_>>()
@@ -256,22 +261,13 @@ struct Fact<'a> {
     id: String,
 }
 fn projects(
-    db: &Connection,
-    tables: &BTreeSet<String>,
+    checkpoints: &BTreeMap<String, Value>,
     scans: &BTreeMap<String, Vec<Value>>,
     groups: &BTreeMap<String, Vec<Value>>,
     grouped: &dyn Fn(&str, &[Value]) -> Value,
     now: f64,
     local: &str,
 ) -> Result<Vec<Value>> {
-    let checkpoints: BTreeMap<_, _> = if tables.contains("assessment_checkpoints") {
-        query(db, "SELECT scope,payload FROM assessment_checkpoints")?
-            .into_iter()
-            .map(|r| (s(&r, "scope").to_string(), load(&r["payload"])))
-            .collect()
-    } else {
-        BTreeMap::new()
-    };
     let mut latest = BTreeMap::new();
     for run in scans.values().flatten() {
         latest.insert((s(run, "host"), s(run, "scan_scope")), run);
@@ -548,14 +544,7 @@ pub fn snapshot(state: &Path, now: f64, scopes: Option<&BTreeSet<String>>) -> Re
     if scopes.is_some() {
         crate::assets::restrict(&db, &assets)?;
     }
-    let local = std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| {
-            std::fs::read_to_string("/etc/hostname")
-                .unwrap_or_else(|_| "localhost".into())
-                .trim()
-                .into()
-        });
+    let local = crate::store::hostname().unwrap_or_else(|_| "localhost".into());
     let first: BTreeMap<_, _> = query(
         &db,
         "SELECT key,MIN(created) AS first_seen FROM messages GROUP BY key",
@@ -637,10 +626,41 @@ pub fn snapshot(state: &Path, now: f64, scopes: Option<&BTreeSet<String>>) -> Re
             .then_with(|| number(y, "epss").total_cmp(&number(x, "epss")))
             .then_with(|| number(y, "count").total_cmp(&number(x, "count")))
     });
+    let checkpoints: BTreeMap<_, _> = if tables.contains("assessment_checkpoints") {
+        query(&db, "SELECT scope,payload FROM assessment_checkpoints")?
+            .into_iter()
+            .map(|r| (s(&r, "scope").to_string(), load(&r["payload"])))
+            .collect()
+    } else {
+        BTreeMap::new()
+    };
     let mut scans: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     if tables.contains("scans") {
-        for r in query(&db, "SELECT * FROM scans ORDER BY finished")? {
+        for mut r in query(&db, "SELECT * FROM scans ORDER BY finished")? {
+            if let Some(text) = r["coverage"].as_str() {
+                r["coverage"] = serde_json::from_str(text).unwrap_or(json!({"status":"partial"}));
+            }
             scans.entry(s(&r, "host").into()).or_default().push(r);
+        }
+        // A checkpoint represents only the last local run of its scope. Never
+        // copy it to older history, even if the same scope was checked repeatedly.
+        if let Some(runs) = scans.get_mut(&local) {
+            let mut seen = HashSet::new();
+            for run in runs.iter_mut().rev() {
+                let scope = s(run, "scan_scope");
+                if !seen.insert(scope.to_owned()) || !run["coverage"].is_null() {
+                    continue;
+                }
+                if let Some(saved) = checkpoints.get(scope) {
+                    if saved["coverage_evidence"].is_object()
+                        && (saved["status"].is_null() || saved["status"] == run["status"])
+                        && (saved["seconds"].is_null()
+                            || saved["seconds"].as_f64() == run["seconds"].as_f64())
+                    {
+                        run["coverage"] = coverage::compact(&saved["coverage_evidence"]);
+                    }
+                }
+            }
         }
     } else {
         let last = state.join("last-scan.json");
@@ -656,11 +676,11 @@ pub fn snapshot(state: &Path, now: f64, scopes: Option<&BTreeSet<String>>) -> Re
                 .iter()
                 .any(|scope| data.get("scan_scope") == Some(scope))
             {
-                scans.insert(local.clone(),vec![json!({"host":local,"started":finished-number(&data,"seconds"),"finished":finished,"status":data.get("status").unwrap_or(&json!("unknown")),"seconds":data["seconds"],"findings":a(&data,"findings").len(),"errors":data.get("errors").unwrap_or(&json!([])).to_string(),"not_assessed":data.get("not_assessed").unwrap_or(&json!([])).to_string()})]);
+                scans.insert(local.clone(),vec![json!({"host":local,"coverage":coverage::compact(&data["coverage_evidence"]),"started":finished-number(&data,"seconds"),"finished":finished,"status":data.get("status").unwrap_or(&json!("unknown")),"seconds":data["seconds"],"findings":a(&data,"findings").len(),"errors":data.get("errors").unwrap_or(&json!([])).to_string(),"not_assessed":data.get("not_assessed").unwrap_or(&json!([])).to_string()})]);
             }
         }
     }
-    let projects = projects(&db, &tables, &scans, &groups, &grouped, now, &local)?;
+    let projects = projects(&checkpoints, &scans, &groups, &grouped, now, &local)?;
     name_nested_projects(&mut issues, &projects);
     let names: BTreeSet<_> = scans
         .keys()

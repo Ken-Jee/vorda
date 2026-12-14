@@ -1,0 +1,32 @@
+[
+  {
+    "events": [{"introduced":"0"},{"limit":"2.0.0"}],
+    "affected": ["0.0.0","1.9.9","2.0.0-rc.1"], "clear": ["2.0.0","2.0.1"],
+    "text": ["Every version before 2.0.0, no fixed version listed"]
+  },
+  {
+    "events": [{"limit":"3.0.0"},{"introduced":"1.2.0"}],
+    "affected": ["1.2.0","2.0.0"], "clear": ["1.1.0","3.0.0"],
+    "text": ["From 1.2.0 up to, but not including, 3.0.0, no fixed version listed"]
+  },
+  {
+    "events": [{"introduced":"0"},{"limit":"*"}],
+    "affected": ["1.0.0","999.0.0"], "clear": [],
+    "text": ["Every version, no fixed version listed"]
+  },
+  {
+    "events": [{"introduced":"1.0.0"},{"fixed":"1.1.0"},{"introduced":"2.0.0"},{"limit":"3.0.0"}],
+    "affected": ["1.0.0","2.0.0"], "clear": ["1.1.0","1.9.9","3.0.0"],
+    "text": ["From 1.0.0 up to, but not including, 1.1.0 (also limited to versions before 3.0.0)", "From 2.0.0 up to, but not including, 3.0.0, no fixed version listed"]
+  },
+  {
+    "events": [{"introduced":"0"},{"last_affected":"5.0.0"},{"limit":"3.0.0"}],
+    "affected": ["2.0.0"], "clear": ["3.0.0","5.0.0"],
+    "text": ["Up to and including 5.0.0 (also limited to versions before 3.0.0)"]
+  },
+  {
+    "events": [{"introduced":"0"},{"limit":"2.0.0"},{"limit":"10.0.0"}],
+    "affected": ["2.0.0","9.9.9"], "clear": ["10.0.0"],
+    "text": ["Every version before 2.0.0 or 10.0.0, no fixed version listed"]
+  }
+]

@@ -10,6 +10,16 @@ pub struct Options {
     pub ntfy: Option<String>,
     pub desktop: bool,
 }
+impl From<&crate::domain::ScanOptions> for Options {
+    fn from(options: &crate::domain::ScanOptions) -> Self {
+        Self {
+            webhook: options.webhook.clone(),
+            ntfy: options.ntfy.clone(),
+            desktop: options.desktop,
+        }
+    }
+}
+
 /// A delivery endpoint: an http(s) URL with a host.
 pub fn endpoint_url(endpoint: &str) -> Option<url::Url> {
     url::Url::parse(endpoint)
@@ -176,6 +186,19 @@ pub fn channel_keys(options: &Options) -> Result<Vec<String>> {
         })
         .collect()
 }
+
+// A batch can leave delayed messages or messages beyond its size limit.
+// Only an unused channel may go quiet with messages still pending.
+fn has_pending(store: &Store, channel: &str, in_use: bool) -> Result<bool> {
+    Ok(store.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM outbox o JOIN messages m ON m.id=o.message
+         WHERE o.channel=?1 AND o.delivered=0 AND o.sequence IS NOT NULL
+         AND (?2 OR MAX(o.next_attempt,m.created)>=?3))",
+        params![channel, in_use, crate::store::now() - IDLE_SECONDS],
+        |r| r.get(0),
+    )?)
+}
+
 /// Closes the delivery-health finding of every channel with nothing left to retry,
 /// and of every channel outside `current` (the channels this run delivers to) that
 /// has had no attempt for a week. Queued rows are never changed: they send the next
@@ -192,38 +215,60 @@ pub fn expire(store: &mut Store, current: &[String]) -> Result<()> {
             continue;
         };
         let in_use = current.iter().any(|c| c == channel);
-        let live: i64 = store.db.query_row(
-            "SELECT COUNT(*) FROM outbox o JOIN messages m ON m.id=o.message WHERE o.channel=?1 AND o.delivered=0 AND (?2 OR MAX(o.next_attempt,m.created)>=?3)",
-            params![channel, in_use, crate::store::now() - IDLE_SECONDS],
-            |r| r.get(0),
-        )?;
-        if live == 0 {
+        if !has_pending(store, channel, in_use)? {
             settled.insert(key.to_string());
         }
     }
     if settled.is_empty() {
         return Ok(());
     }
-    let remaining: Vec<_> = active
-        .into_iter()
-        .filter(|f| {
-            !f.get("key")
-                .and_then(Value::as_str)
-                .is_some_and(|k| settled.contains(k))
-        })
-        .collect();
-    store.reconcile(&remaining, &settled, &[])?;
+    store.reconcile_resolved(&[], &Default::default(), &settled, &[])?;
     Ok(())
 }
+
 pub fn drain(store: &mut Store, options: &Options) -> Result<Value> {
     let _lock = store.locked()?;
+    drain_locked(store, options, store.generation()?)
+}
+
+/// A delayed check may retry older alerts, but cannot send a newer check's batch.
+/// Hold the scan lock through both delivery and recording its outcome.
+pub(crate) fn finish_check_locked(
+    store: &mut Store,
+    options: &Options,
+    through: i64,
+    result: &mut Value,
+) -> Result<()> {
+    result["delivery_errors"] = drain_locked(store, options, through)?;
+    if result["status"] != "vulnerable"
+        && result["delivery_errors"]
+            .as_array()
+            .is_some_and(|a| !a.is_empty())
+    {
+        result["status"] = json!("unknown");
+    }
+    Ok(())
+}
+
+fn drain_locked(store: &mut Store, options: &Options, through: i64) -> Result<Value> {
     let mut errors = Vec::new();
     for (channel, endpoint) in endpoints(options) {
         let Some(endpoint) = endpoint else {
             continue;
         };
         let key = crate::store::identity(&json!([channel, endpoint]))?;
-        let rows:Vec<(i64,i64,String,String)>=store.db.prepare("SELECT o.message,o.attempts,m.payload,m.kind FROM outbox o JOIN messages m ON m.id=o.message WHERE o.channel=? AND delivered=0 AND next_attempt<=? ORDER BY message LIMIT 50")?.query_map(params![key,crate::store::now()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?.collect::<std::result::Result<_,_>>()?;
+        let rows: Vec<(i64, i64, String, String)> = store
+            .db
+            .prepare(
+                "SELECT o.message,o.attempts,m.payload,m.kind FROM outbox o
+                 JOIN messages m ON m.id=o.message
+                 WHERE o.channel=? AND o.delivered=0 AND o.sequence<=? AND o.next_attempt<=?
+                 ORDER BY o.message LIMIT 50",
+            )?
+            .query_map(params![key, through, crate::store::now()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?
+            .collect::<std::result::Result<_, _>>()?;
         let mut size = 0;
         let mut selected = Vec::new();
         let mut messages = Vec::new();
@@ -249,19 +294,19 @@ pub fn drain(store: &mut Store, options: &Options) -> Result<Value> {
             _ => opt.desktop = true,
         };
         let health_key = format!("health:delivery:{key}");
-        let mut active: Vec<crate::domain::Record> = store
-            .db
-            .prepare("SELECT payload FROM findings WHERE active=1")?
-            .query_map([], |r| r.get::<_, String>(0))?
-            .map(|r| -> Result<crate::domain::Record> { Ok(serde_json::from_str(&r?)?) })
-            .collect::<Result<_>>()?;
-        active.retain(|r| r.get("key").and_then(Value::as_str) != Some(&health_key));
         match deliver(&messages, &opt) {
             Ok(()) => {
                 for row in selected {
                     store.db.execute("UPDATE outbox SET delivered=1,last_error=NULL WHERE channel=? AND message=?",params![key,row.0])?;
                 }
-                store.reconcile(&active, &[health_key].into_iter().collect(), &[])?;
+                if !has_pending(store, &key, true)? {
+                    store.reconcile_resolved(
+                        &[],
+                        &Default::default(),
+                        &[health_key].into_iter().collect(),
+                        &[],
+                    )?;
+                }
             }
             Err(e) => {
                 errors.push(json!({"channel":channel,"error":e.to_string()}));
@@ -274,8 +319,12 @@ pub fn drain(store: &mut Store, options: &Options) -> Result<Value> {
                     };
                     store.db.execute("UPDATE outbox SET attempts=?,last_error=?,next_attempt=?,delivered=? WHERE channel=? AND message=?",params![attempts,e.to_string(),crate::store::now()+(1u64<<attempts.min(10)) as f64,delivered,key,row.0])?;
                 }
-                active.push(json!({"key":health_key,"asset":health_key,"kind":"health","title":format!("Delivery unavailable: {channel}"),"error":e.to_string()}).as_object().unwrap().clone());
-                store.reconcile(&active, &Default::default(), &[])?;
+                let warning = json!({"key":health_key,"asset":health_key,"kind":"health","title":format!("Delivery unavailable: {channel}"),"error":e.to_string()});
+                store.reconcile(
+                    &[warning.as_object().unwrap().clone()],
+                    &Default::default(),
+                    &[],
+                )?;
             }
         }
     }

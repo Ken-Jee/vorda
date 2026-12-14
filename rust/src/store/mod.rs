@@ -2,7 +2,7 @@ pub mod capture;
 use crate::domain::{Package, Record};
 use crate::{Error, Result};
 use fs2::FileExt;
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Number, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -14,18 +14,31 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 /// How many unread messages `mail list` and the MCP `list` tool return by default.
 pub const MAIL_PAGE: usize = 20;
 
-/// Messages with an id above `after`, at most `limit` of them, and how many were left out.
-pub fn page(messages: Value, after: i64, limit: usize) -> (Vec<Value>, usize) {
-    let mut rest: Vec<Value> = match messages {
-        Value::Array(all) => all
-            .into_iter()
-            .filter(|m| m["id"].as_i64().is_some_and(|id| id > after))
-            .collect(),
-        _ => Vec::new(),
-    };
-    let more = rest.len().saturating_sub(limit);
-    rest.truncate(limit);
-    (rest, more)
+const MAIL_SELECT: &str = "SELECT m.id, m.payload, m.kind, m.created, COALESCE(f.active, 0)
+     FROM messages m LEFT JOIN findings f ON f.key = m.key";
+const AVAILABLE_MAIL: &str = "LEFT JOIN receipts r ON r.message = m.id AND r.reader = ?1
+     WHERE COALESCE(r.ack, 0) = 0 AND COALESCE(r.snooze, 0) <= ?2
+       AND (?3 = 0 OR m.id = ?3)";
+
+type MailRow = (i64, String, String, f64, bool);
+
+fn mail_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<MailRow> {
+    Ok((
+        row.get(0)?,
+        row.get(1)?,
+        row.get(2)?,
+        row.get(3)?,
+        row.get(4)?,
+    ))
+}
+
+fn mail_item((id, payload, kind, created, active): MailRow) -> Result<Value> {
+    let mut value: Value = serde_json::from_str(&payload)?;
+    value["id"] = json!(id);
+    value["kind"] = json!(kind);
+    value["created"] = json!(created);
+    value["state"] = json!(if active { "open" } else { "closed" });
+    Ok(value)
 }
 
 pub fn now() -> f64 {
@@ -330,6 +343,8 @@ pub fn semantic(value: &Value) -> Value {
                         "published",
                         // Display text: a new or edited advisory title is not a new finding.
                         "summary",
+                        // Rechecking a finding from another root changes no advisory data.
+                        "scan_scope",
                         "inventory_observed_at",
                         "advisories_checked_at",
                     ]
@@ -342,6 +357,8 @@ pub fn semantic(value: &Value) -> Value {
         other => other.clone(),
     }
 }
+
+const MAILBOX_VERSION: i64 = 4;
 
 pub struct Store {
     pub root: PathBuf,
@@ -377,7 +394,7 @@ impl Store {
         let mut db = Connection::open(path)?;
         db.busy_timeout(Duration::from_secs(30))?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        if version > 3 {
+        if version > MAILBOX_VERSION {
             return Err(Error::new("mailbox schema is newer than this tool"));
         }
         let journal: String = db.pragma_query_value(None, "journal_mode", |r| r.get(0))?;
@@ -400,10 +417,10 @@ impl Store {
                 }
             }
         }
-        if version < 3 {
+        if version < MAILBOX_VERSION {
             let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
             let version: i64 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
-            if version > 3 {
+            if version > MAILBOX_VERSION {
                 return Err(Error::new("mailbox schema is newer than this tool"));
             }
             if version < 3 {
@@ -411,8 +428,7 @@ impl Store {
         CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,key TEXT,kind TEXT,payload TEXT,created REAL);
         CREATE TABLE IF NOT EXISTS readers(name TEXT PRIMARY KEY,cursor INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS receipts(reader TEXT,message INTEGER,ack INTEGER DEFAULT 0,snooze REAL DEFAULT 0,PRIMARY KEY(reader,message));
-        CREATE TABLE IF NOT EXISTS outbox(message INTEGER,channel TEXT,attempts INTEGER DEFAULT 0,last_error TEXT,next_attempt REAL DEFAULT 0,delivered INTEGER DEFAULT 0,PRIMARY KEY(message,channel));
-        CREATE TABLE IF NOT EXISTS delivery_channels(channel TEXT PRIMARY KEY,watermark INTEGER NOT NULL);")?;
+        CREATE TABLE IF NOT EXISTS outbox(message INTEGER,channel TEXT,attempts INTEGER DEFAULT 0,last_error TEXT,next_attempt REAL DEFAULT 0,delivered INTEGER DEFAULT 0,PRIMARY KEY(message,channel));")?;
                 let columns: Vec<String> = tx
                     .prepare("PRAGMA table_info(receipts)")?
                     .query_map([], |r| r.get(1))?
@@ -421,9 +437,32 @@ impl Store {
                     tx.execute_batch("ALTER TABLE receipts ADD COLUMN seen INTEGER DEFAULT 0")?;
                 }
                 tx.execute_batch("CREATE INDEX IF NOT EXISTS messages_key_id ON messages(key,id); CREATE TABLE IF NOT EXISTS assessment_checkpoints(scope TEXT PRIMARY KEY,payload TEXT,sequence INTEGER); CREATE TABLE IF NOT EXISTS state_generation(id INTEGER PRIMARY KEY CHECK(id=1),generation INTEGER NOT NULL); INSERT OR IGNORE INTO state_generation VALUES(1,0);")?;
-                tx.pragma_update(None, "user_version", 3)?;
+            }
+            // Earlier mailboxes recorded first use of a channel, not consent for
+            // each queued message. Keep those rows and their errors for inspection.
+            let mut held = 0;
+            if version < 4 {
+                if !tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM pragma_table_info('outbox') WHERE name='sequence')",
+                    [], |r| r.get::<_, bool>(0),
+                )? {
+                    tx.execute_batch("ALTER TABLE outbox ADD COLUMN sequence INTEGER")?;
+                }
+                held = tx.execute(
+                    "UPDATE outbox SET delivered=-2 WHERE delivered=0 AND sequence IS NULL",
+                    [],
+                )?;
+                // A previous export could have the right marker but the wrong scan.
+                tx.execute(
+                    "UPDATE state_generation SET generation=generation+1 WHERE id=1",
+                    [],
+                )?;
+                tx.pragma_update(None, "user_version", MAILBOX_VERSION)?;
             }
             tx.commit()?;
+            if held > 0 {
+                eprintln!("Warning: {held} queued alerts kept locally because their original delivery choices could not be verified. Check your mailbox.");
+            }
         }
         let page_size: u64 = db.pragma_query_value(None, "page_size", |r| r.get(0))?;
         let pages: u64 = db.pragma_query_value(None, "page_count", |r| r.get(0))?;
@@ -457,6 +496,11 @@ impl Store {
             if file.try_lock_exclusive().is_ok() {
                 return Ok(ScanLock(file));
             }
+            // A host check can invoke Vorda through a wrapper. Waiting here
+            // could block on its own parent until the repair times out.
+            if std::env::var_os("VORDA_REPAIR_CHECK").is_some() {
+                return Err(Error::new("scan lock is busy during a repair check; use --state with a separate state directory"));
+            }
             if start.elapsed() >= Duration::from_secs(300) {
                 let mut active = self.active()?;
                 active.push(json!({"key":"health:lock","asset":"health:lock","kind":"health","title":"Scanner lock timed out"}).as_object().unwrap().clone());
@@ -465,6 +509,30 @@ impl Store {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    /// Project files can be rechecked from a different root. An imported inventory
+    /// can name the same paths, and a machine scan skips parts of its home root.
+    pub(crate) fn shares_project_files(
+        &self,
+        scope: &str,
+        roots: &[String],
+        machine: bool,
+    ) -> Result<bool> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT COALESCE(json_extract(payload, '$.machine'), 0) = ?1
+                    OR json_extract(payload, '$.scan_roots') <> ?2
+             FROM assessment_checkpoints WHERE scope=?3
+               AND COALESCE(json_extract(payload, '$.coverage_evidence.observations[0].kind'), '')
+                   NOT IN ('imported-inventory', 'completed-archive')
+               AND json_type(payload, '$.scan_roots')='array'",
+                params![machine, serde_json::to_string(roots)?, scope],
+                |r| r.get(0),
+            )
+            .optional()?
+            .unwrap_or(false))
     }
 
     pub fn active(&self) -> Result<Vec<Record>> {
@@ -494,16 +562,32 @@ impl Store {
         resolved: &BTreeSet<String>,
         channels: &[String],
     ) -> Result<Vec<Record>> {
+        self.reconcile_in_scope(
+            findings,
+            covered,
+            resolved,
+            channels,
+            None,
+            &BTreeSet::new(),
+        )
+    }
+
+    pub(crate) fn reconcile_in_scope(
+        &mut self,
+        findings: &[Record],
+        covered: &BTreeSet<String>,
+        resolved: &BTreeSet<String>,
+        channels: &[String],
+        scope: Option<&str>,
+        rechecked: &BTreeSet<String>,
+    ) -> Result<Vec<Record>> {
         storage_admit(&self.root, 64 * 1024)?;
         let tx = self.db.savepoint()?;
-        let watermark: i64 =
-            tx.query_row("SELECT COALESCE(MAX(id),0) FROM messages", [], |r| r.get(0))?;
-        for channel in channels {
-            tx.execute(
-                "INSERT OR IGNORE INTO delivery_channels VALUES(?,?)",
-                params![channel, watermark],
-            )?;
-        }
+        let sequence: i64 = tx.query_row(
+            "UPDATE state_generation SET generation=generation+1 WHERE id=1 RETURNING generation",
+            [],
+            |r| r.get(0),
+        )?;
         let old: HashMap<String, String> = tx
             .prepare("SELECT key,payload FROM findings WHERE active=1")?
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -532,6 +616,15 @@ impl Store {
                 .map(|s| serde_json::from_str::<Value>(s))
                 .transpose()?;
             if let Some(prior) = &previous {
+                // A narrower scan must not take ownership of a full scan's finding.
+                // A full scan which inspected the same project file can take it over.
+                if scope.is_some() && !rechecked.contains(&key) {
+                    if let Some(owner) = prior.get("scan_scope") {
+                        f.insert("scan_scope".into(), owner.clone());
+                    } else {
+                        f.remove("scan_scope");
+                    }
+                }
                 for field in ["kev", "epss"] {
                     if f.get(field).is_none_or(Value::is_null) {
                         f.insert(field.into(), prior[field].clone());
@@ -559,15 +652,30 @@ impl Store {
                 "INSERT OR REPLACE INTO findings VALUES(?,?,1)",
                 params![key, payload],
             )?;
-            tx.execute(
-                "INSERT INTO messages(key,kind,payload,created) VALUES(?,?,?,?)",
+            let id: i64 = tx.query_row(
+                "INSERT INTO messages(key,kind,payload,created) VALUES(?,?,?,?) RETURNING id",
                 params![key, kind, payload, now()],
+                |r| r.get(0),
             )?;
+            // Only the scan that creates a message can choose its destinations.
+            if matches!(kind, "finding" | "changed" | "health") {
+                for channel in channels {
+                    tx.execute(
+                        "INSERT INTO outbox(message,channel,sequence) VALUES(?,?,?)
+                         ON CONFLICT(message,channel) DO NOTHING",
+                        params![id, channel, sequence],
+                    )?;
+                }
+            }
             changed.push(f);
         }
         for (key, payload) in old {
             let prior: Value = serde_json::from_str(&payload)?;
             if !current.contains(&key)
+                && (scope.is_none()
+                    || prior["scan_scope"].as_str() == scope
+                    || rechecked.contains(&key)
+                    || key == "health:lock")
                 && (resolved.contains(&key)
                     || prior["asset"].as_str().is_some_and(|a| covered.contains(a)))
             {
@@ -578,13 +686,6 @@ impl Store {
                 )?;
             }
         }
-        for channel in channels {
-            tx.execute("INSERT OR IGNORE INTO outbox(message,channel) SELECT id,? FROM messages WHERE id>(SELECT watermark FROM delivery_channels WHERE channel=?) AND kind IN ('finding','changed','health')",params![channel,channel])?;
-        }
-        tx.execute(
-            "UPDATE state_generation SET generation=generation+1 WHERE id=1",
-            [],
-        )?;
         tx.commit()?;
         if self.db.is_autocommit() {
             self.mirror()?;
@@ -665,6 +766,51 @@ impl Store {
         Ok(result)
     }
 
+    fn mail_transaction(
+        &mut self,
+        reader: &str,
+        id: &Number,
+    ) -> Result<(rusqlite::Transaction<'_>, i64)> {
+        storage_admit(&self.root, 64 * 1024)?;
+        let message = id
+            .as_i64()
+            .ok_or_else(|| Error::new("integer is too large to convert to SQLite INTEGER"))?;
+        let tx = self.db.transaction()?;
+        tx.execute("INSERT OR IGNORE INTO readers(name) VALUES(?)", [reader])?;
+        Ok((tx, message))
+    }
+
+    /// List unread mail without marking it seen. Count and page share a snapshot
+    /// and a snooze cutoff, even if a message wakes up between queries.
+    pub(crate) fn mail_page(
+        &mut self,
+        reader: &str,
+        id: &Number,
+        after: i64,
+        limit: usize,
+    ) -> Result<(Vec<Value>, usize)> {
+        let (tx, message) = self.mail_transaction(reader, id)?;
+        let cutoff = now();
+        let unread = format!("{AVAILABLE_MAIL} AND COALESCE(r.seen, 0) = 0 AND m.id > ?4");
+        let bound = i64::try_from(limit).unwrap_or(i64::MAX);
+        let rows = tx
+            .prepare(&format!("{MAIL_SELECT} {unread} ORDER BY m.id LIMIT ?5"))?
+            .query_map(params![reader, cutoff, message, after, bound], mail_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let remaining = if let Some(last) = rows.last().filter(|_| rows.len() == limit) {
+            tx.query_row(
+                &format!("SELECT COUNT(*) FROM messages m {unread}"),
+                params![reader, cutoff, message, last.0],
+                |r| r.get(0),
+            )?
+        } else {
+            0
+        };
+        let page = rows.into_iter().map(mail_item).collect::<Result<_>>()?;
+        tx.commit()?;
+        Ok((page, remaining))
+    }
+
     pub fn mail(
         &mut self,
         reader: &str,
@@ -672,12 +818,10 @@ impl Store {
         id: &Number,
         seconds: &Number,
     ) -> Result<Value> {
-        storage_admit(&self.root, 64 * 1024)?;
-        let message = id
-            .as_i64()
-            .ok_or_else(|| Error::new("integer is too large to convert to SQLite INTEGER"))?;
-        let tx = self.db.transaction()?;
-        tx.execute("INSERT OR IGNORE INTO readers(name) VALUES(?)", [reader])?;
+        if action == "list" {
+            return Ok(Value::Array(self.mail_page(reader, id, 0, usize::MAX)?.0));
+        }
+        let (tx, message) = self.mail_transaction(reader, id)?;
         if action == "ack" || action == "snooze" {
             if !tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM messages WHERE id=?)",
@@ -710,7 +854,10 @@ impl Store {
             result[action] = Value::Bool(true);
             return Ok(result);
         }
-        let mut rows: Vec<(i64,String,String,f64,bool)> = tx.prepare("SELECT m.id,m.payload,m.kind,m.created,COALESCE(f.active,0) FROM messages m LEFT JOIN findings f ON f.key=m.key LEFT JOIN receipts r ON r.message=m.id AND r.reader=? WHERE COALESCE(r.ack,0)=0 AND COALESCE(r.snooze,0)<=? AND (?=0 OR m.id=?) AND (? != 'list' OR COALESCE(r.seen,0)=0) ORDER BY m.id")?.query_map(params![reader,now(),message,message,action],|r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?)))?.collect::<std::result::Result<_,_>>()?;
+        let rows = tx
+            .prepare(&format!("{MAIL_SELECT} {AVAILABLE_MAIL} ORDER BY m.id"))?
+            .query_map(params![reader, now(), message], mail_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         if action == "read" && !rows.is_empty() {
             tx.execute(
                 "UPDATE readers SET cursor=MAX(cursor,?) WHERE name=?",
@@ -720,19 +867,9 @@ impl Store {
                 tx.execute("INSERT INTO receipts(reader,message,seen) VALUES(?,?,1) ON CONFLICT(reader,message) DO UPDATE SET seen=1",params![reader,row.0])?;
             }
         }
-        let result = rows
-            .drain(..)
-            .map(|(id, payload, kind, created, active)| {
-                let mut value: Value = serde_json::from_str(&payload)?;
-                value["id"] = json!(id);
-                value["kind"] = json!(kind);
-                value["created"] = json!(created);
-                value["state"] = json!(if active { "open" } else { "closed" });
-                Ok(value)
-            })
-            .collect::<Result<Vec<_>>>()?;
+        let items = rows.into_iter().map(mail_item).collect::<Result<_>>()?;
         tx.commit()?;
-        Ok(Value::Array(result))
+        Ok(Value::Array(items))
     }
 
     pub fn persist_assessment(&self, scope: &str, result: &Value) -> Result<()> {
@@ -740,16 +877,50 @@ impl Store {
             "UPDATE state_generation SET generation=generation+1 WHERE id=1",
             [],
         )?;
-        self.db.execute("INSERT INTO assessment_checkpoints(scope,payload,sequence) VALUES(?,?,(SELECT generation FROM state_generation WHERE id=1)) ON CONFLICT(scope) DO UPDATE SET payload=excluded.payload,sequence=excluded.sequence", params![scope, result.to_string()])?;
-        storage_admit(&self.root, 0)
+        self.checkpoint_reconciled(scope, result)?;
+        Ok(())
     }
 
-    pub fn recover_exports(&self) -> Result<()> {
-        let generation: i64 = self.db.query_row(
+    /// Within the assessment savepoint, use the same sequence as its queued alerts.
+    pub(crate) fn checkpoint_reconciled(&self, scope: &str, result: &Value) -> Result<i64> {
+        let sequence = self.generation()?;
+        self.db.execute(
+            "INSERT INTO assessment_checkpoints(scope,payload,sequence) VALUES(?,?,?)
+             ON CONFLICT(scope) DO UPDATE SET payload=excluded.payload,sequence=excluded.sequence",
+            params![scope, result.to_string(), sequence],
+        )?;
+        storage_admit(&self.root, 0)?;
+        Ok(sequence)
+    }
+
+    /// Finish only this check. A later check of the same scope may have replaced it.
+    /// Updating the export generation must never change the order of the checks.
+    pub(crate) fn record_delivery(&mut self, sequence: i64, result: &Value) -> Result<()> {
+        let tx = self.db.transaction()?;
+        if tx.execute(
+            "UPDATE assessment_checkpoints SET payload=? WHERE scope=? AND sequence=?",
+            params![result.to_string(), result["scan_scope"].as_str(), sequence],
+        )? != 0
+        {
+            tx.execute(
+                "UPDATE state_generation SET generation=generation+1 WHERE id=1",
+                [],
+            )?;
+        }
+        tx.commit()?;
+        self.recover_exports()
+    }
+
+    pub(crate) fn generation(&self) -> Result<i64> {
+        Ok(self.db.query_row(
             "SELECT generation FROM state_generation WHERE id=1",
             [],
             |r| r.get(0),
-        )?;
+        )?)
+    }
+
+    pub fn recover_exports(&self) -> Result<()> {
+        let generation = self.generation()?;
         let marker = self.root.join("exports-generation");
         if self.root.join("inbox.jsonl").exists()
             && self.root.join("INBOX.md").exists()
@@ -769,6 +940,13 @@ impl Store {
             return Ok(());
         }
         let recovery = (|| -> Result<()> {
+            // Opening the mailbox can also repair exports, outside the scan lock.
+            // Serialize writers from the fresh generation read through the rename.
+            let guard = rusqlite::Transaction::new_unchecked(
+                &self.db,
+                rusqlite::TransactionBehavior::Immediate,
+            )?;
+            let generation = self.generation()?;
             self.mirror()?;
             let latest = self
                 .db
@@ -781,7 +959,9 @@ impl Store {
             if let Some(payload) = latest {
                 atomic(&self.root.join("last-scan.json"), &payload)?;
             }
-            atomic(&marker, &generation.to_string())
+            atomic(&marker, &generation.to_string())?;
+            guard.commit()?;
+            Ok(())
         })();
         match recovery {
             Err(error)

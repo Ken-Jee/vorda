@@ -4,6 +4,8 @@ Vorda runs as a native Rust executable without Python. Releases on [GitHub Relea
 
 ## Install a release
 
+The release installers require regular files at the executable and signature destinations. If you use a symbolic link, set `VORDA_INSTALL_DIR` to the folder containing the actual files. After an interruption, rerun the installer to restore the previous files before installing again. If the installer cannot identify the owner of a recovery folder, first check that no update is running. Move the named folder aside and keep its backups until the installation succeeds.
+
 Linux (`x86_64` or `arm64`) and macOS (Apple silicon or Intel):
 
 ```sh
@@ -24,10 +26,10 @@ To inspect everything before running it, download the executable for your platfo
 
 ```sh
 minisign -Vm SHA256SUMS -P RWQbgeNwSiDlVx1es199wQE3gUxSQV2A91DIV+24xn3O8WTVFxZUh0qG
-minisign -Vm vorda-0.3.0-x86_64-unknown-linux-musl -P RWQbgeNwSiDlVx1es199wQE3gUxSQV2A91DIV+24xn3O8WTVFxZUh0qG
+minisign -Vm vorda-0.3.1-x86_64-unknown-linux-musl -P RWQbgeNwSiDlVx1es199wQE3gUxSQV2A91DIV+24xn3O8WTVFxZUh0qG
 sha256sum --check --ignore-missing SHA256SUMS
-install -D -m 755 vorda-0.3.0-x86_64-unknown-linux-musl ~/.local/bin/vorda
-cp vorda-0.3.0-x86_64-unknown-linux-musl.minisig ~/.local/bin/vorda.minisig
+install -D -m 755 vorda-0.3.1-x86_64-unknown-linux-musl ~/.local/bin/vorda
+cp vorda-0.3.1-x86_64-unknown-linux-musl.minisig ~/.local/bin/vorda.minisig
 ```
 
 Use the matching filename on other platforms (on macOS, `shasum -a 256 -c --ignore-missing SHA256SUMS` replaces `sha256sum`). The static Linux executables need no system libraries, the macOS and Windows executables use only system libraries, and none needs Python. Placing `vorda.minisig` beside the executable (`vorda.exe.minisig` on Windows) lets `vorda verify-self` report `verified`.

@@ -1315,6 +1315,27 @@ mod tests {
     }
 
     #[test]
+    fn advisory_ranges_shown_on_the_site() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../fixtures/advisory-ranges.json")).unwrap();
+        for case in cases {
+            let entry = range("SEMVER", case["events"].clone());
+            for (key, expected) in [
+                ("affected", Verdict::Affected),
+                ("clear", Verdict::NotAffected),
+            ] {
+                for version in case[key].as_array().unwrap() {
+                    assert_eq!(
+                        verdict("npm", version.as_str().unwrap(), entry.clone()),
+                        expected,
+                        "{case} at {version}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn github_actions_tags_order_as_semver_and_a_moving_tag_needs_its_whole_line() {
         let gha = |version: &str, entry: Value| verdict("GitHub Actions", version, entry);
         // actions/download-artifact, GHSA-cxww-7g56-2vh6.

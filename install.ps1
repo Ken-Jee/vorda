@@ -2,7 +2,7 @@
 #   irm https://github.com/Ken-Jee/vorda/releases/latest/download/install.ps1 | iex
 # Downloads the Windows release, checks its SHA-256 checksum, and puts vorda.exe in
 # %LOCALAPPDATA%\Programs\Vorda\bin (set VORDA_INSTALL_DIR to pick another folder, or
-# VORDA_VERSION=0.3.0 to install a specific version). Adds that folder to your user PATH
+# VORDA_VERSION=0.3.1 to install a specific version). Adds that folder to your user PATH
 # once unless VORDA_NO_MODIFY_PATH=1 is set.
 # VORDA_INSTALL_FROM=DIR installs offline from a local folder with SHA256SUMS and release
 # executables, checking the checksum without downloading anything.
@@ -54,9 +54,53 @@ function Install-Vorda {
         if ($LASTEXITCODE -ne 0) { throw "$label failed signature verification; nothing was installed." }
     }
 
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ('vorda-install-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $tmp | Out-Null
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $dest = Join-Path $dir 'vorda.exe'
+    $tmp = "$dest.update"
+    $pending = Join-Path $tmp 'pending'
+    $running = Join-Path $tmp 'running'
+    # The self-updater can recover the same journal. Delete-on-close releases
+    # the lock even if the process is killed between two renames.
     try {
+        $lock = [IO.FileStream]::new("$tmp.lock", [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite,
+            [IO.FileShare]::None, 1, [IO.FileOptions]::DeleteOnClose)
+    } catch [IO.IOException] {
+        throw "cannot lock $tmp.lock. If another update is running, wait for it to finish and retry. $($_.Exception.Message)"
+    }
+    $recover = {
+        if (!(Test-Path -LiteralPath $tmp)) { return }
+        if (((Get-Item -LiteralPath $tmp -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            !(Test-Path -LiteralPath (Join-Path $tmp 'owner') -PathType Leaf)) {
+            throw "cannot recover $tmp. Check that no update is running, then move $tmp aside and retry the installer."
+        }
+        if (Test-Path -LiteralPath $pending) {
+            foreach ($ext in @('', '.minisig')) {
+                $old = Join-Path $tmp "old$ext"
+                $restore = Test-Path -LiteralPath $old -PathType Leaf
+                if (!$restore -and !(Test-Path -LiteralPath (Join-Path $tmp "absent$ext"))) { continue }
+                if (Test-Path -LiteralPath "$dest$ext") {
+                    if ($ext -eq '') {
+                        Move-Item -LiteralPath $dest -Destination (Join-Path $tmp 'displaced')
+                    } else {
+                        Remove-Item -LiteralPath "$dest$ext" -Force
+                    }
+                }
+                if ($restore) { Move-Item -LiteralPath $old -Destination "$dest$ext" }
+            }
+            Remove-Item -LiteralPath $pending
+        }
+        foreach ($file in @($running, (Join-Path $tmp 'displaced'))) {
+            if (Test-Path -LiteralPath $file) {
+                try { Remove-Item -LiteralPath $file -Force }
+                catch { Move-Item -LiteralPath $file -Destination "$dest.old.$([Guid]::NewGuid().ToString('N'))" }
+            }
+        }
+        Remove-Item -LiteralPath $tmp -Recurse -Force
+    }
+    try {
+        & $recover
+        New-Item -ItemType Directory -Path $tmp | Out-Null
+        [IO.File]::WriteAllText((Join-Path $tmp 'owner'), "$PID")
         $sums = Join-Path $tmp 'SHA256SUMS'
         & $get 'SHA256SUMS' $sums ''
         # With minisign on PATH, SHA256SUMS must carry a valid release signature.
@@ -82,36 +126,44 @@ function Install-Vorda {
             & $check $exe $sig "$name.minisig"
         } else {
             # Best effort; an empty file is not a signature.
-            try { & $fetch "$name.minisig" $sig } catch { }
+            try { & $fetch "$name.minisig" $sig } catch {
+                if (Test-Path -LiteralPath $sig) { Remove-Item -LiteralPath $sig }
+            }
             if ((Test-Path -LiteralPath $sig) -and (Get-Item -LiteralPath $sig).Length -eq 0) { Remove-Item -LiteralPath $sig }
         }
 
-        New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        $dest = Join-Path $dir 'vorda.exe'
-        $old = "$dest.old"
-        if (Test-Path -LiteralPath $dest) {
-            # A running vorda.exe cannot be overwritten, but it can be renamed.
-            # An older copy may itself still be running; rename it aside instead of failing.
-            if (Test-Path -LiteralPath $old) {
-                try { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }
-                catch { Move-Item -LiteralPath $old -Destination "$old.$([guid]::NewGuid().ToString('N'))" }
+        foreach ($ext in @('', '.minisig')) {
+            if (Test-Path -LiteralPath "$dest$ext") {
+                $item = Get-Item -LiteralPath "$dest$ext" -Force
+                if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "not a regular file: $dest$ext"
+                }
+                Copy-Item -LiteralPath "$dest$ext" -Destination (Join-Path $tmp "old$ext")
+            } else {
+                [IO.File]::WriteAllText((Join-Path $tmp "absent$ext"), '')
             }
-            Move-Item -LiteralPath $dest -Destination $old
         }
-        try {
-            Move-Item -LiteralPath $exe -Destination $dest
-        } catch {
-            if (Test-Path -LiteralPath $old) { Move-Item -LiteralPath $old -Destination $dest }
-            throw
+        [IO.File]::WriteAllText($pending, '')
+        if (Test-Path -LiteralPath $dest) {
+            # A running executable can be renamed but cannot be overwritten.
+            Move-Item -LiteralPath $dest -Destination $running
         }
-        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue }
+        Move-Item -LiteralPath $exe -Destination $dest
         if (Test-Path -LiteralPath $sig) {
+            $sigHash = (Get-FileHash -LiteralPath $sig -Algorithm SHA256).Hash
             Move-Item -LiteralPath $sig -Destination "$dest.minisig" -Force
+            if ((Get-FileHash -LiteralPath "$dest.minisig" -Algorithm SHA256).Hash -ne $sigHash) {
+                throw 'installed signature changed'
+            }
         } elseif (Test-Path -LiteralPath "$dest.minisig") {
             Remove-Item -LiteralPath "$dest.minisig" -Force
         }
+        if ((Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
+            throw 'installed checksum changed'
+        }
+        Remove-Item -LiteralPath $pending
     } finally {
-        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        try { & $recover } finally { $lock.Dispose() }
     }
 
     Write-Host "Installed vorda ($name) to $dest."

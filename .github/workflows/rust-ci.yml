@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.paths.outputs.rust }}
+      windows: ${{ steps.paths.outputs.windows }}
       linux-runner: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || vars.VORDA_LINUX_RUNNER || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -43,23 +44,39 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          WINDOWS: ${{ github.event_name == 'workflow_dispatch' && inputs.windows }}
         run: |
-          # Manual runs get the full suite. PRs and pushes to main are path-filtered; a push whose
-          # previous commit cannot be compared also gets the full suite.
-          if [[ "$EVENT" == push ]]; then
-            changed=$(git diff --name-only "$BEFORE" "$AFTER" 2> /dev/null) || EVENT=workflow_dispatch
+          # Treat renames as delete + add and preserve path boundaries, even for quoted names.
+          paths=$(mktemp)
+          trap 'rm -f "$paths"' EXIT
+          rust=false
+          windows=false
+          if [[ $EVENT == workflow_dispatch ]]; then
+            rust=true
+            windows=$WINDOWS
           else
-            changed=$(git diff --name-only "$BASE...$HEAD")
-          fi
-          if [[ "$EVENT" == workflow_dispatch ]]; then
-            echo 'rust=true' >> "$GITHUB_OUTPUT"
-          else
-            if grep -Eq '^(rust/|plugin/|action[.]yml$|packaging/linking/|fixtures/|tests/fixtures/|[.]github/workflows/|[.]cargo/|[.]gitignore$|Cargo[.](toml|lock)$|rust-toolchain([.]toml)?$|LICENSE|LICENSES/|THIRD_PARTY_NOTICES)' <<< "$changed"; then
-              echo 'rust=true' >> "$GITHUB_OUTPUT"
+            if [[ $EVENT == push ]]; then
+              range=("$BEFORE" "$AFTER")
             else
-              echo 'rust=false' >> "$GITHUB_OUTPUT"
+              range=("$BASE...$HEAD")
             fi
+            if ! git diff --no-renames --name-only -z "${range[@]}" -- > "$paths"; then
+              rust=true
+              windows=true
+            fi
+            while IFS= read -r -d '' path; do
+              # release_exclude copies every tracked file for the export test, including
+              # .release-exclude and AGENTS.md. repo_policy also checks CHANGELOG.md.
+              rust=true
+              case "$path" in
+                install.ps1|rust/tests/windows_install.rs|rust/ci/test_install.py|.github/workflows/rust-ci.yml)
+                  windows=true ;;
+                rust/src/*|rust/Cargo.*|rust/build.rs|rust/.cargo/*|rust/release/*|rust/THIRD_PARTY_LICENSES.txt|fixtures/*|plugin/*)
+                  windows=true ;;
+              esac
+            done < "$paths"
           fi
+          printf 'rust=%s\nwindows=%s\n' "$rust" "$windows" >> "$GITHUB_OUTPUT"
   linux:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -145,6 +162,12 @@ jobs:
           test -x "$RUNNER_TEMP/vorda-controller-target/debug/vorda-ci-controller"
           sha256sum "$RUNNER_TEMP/vorda-controller-target/debug/vorda-ci-controller"
           echo "VORDA_CONTROLLER=$RUNNER_TEMP/vorda-controller-target/debug/vorda-ci-controller" >> "$GITHUB_ENV"
+      - name: Check workflow routing, installers, advisory ranges and benchmark scoring
+        run: |
+          python3 rust/ci/test_routes.py
+          python3 rust/ci/test_install.py
+          python3 -m unittest discover site-data
+          python3 -m unittest discover benchmark/product
       - name: Run native controller regressions
         run: |
           cargo test --locked --offline --manifest-path rust/ci/controller/Cargo.toml --target-dir "$RUNNER_TEMP/vorda-controller-target" -- --test-threads=1
@@ -243,7 +266,8 @@ jobs:
             ${{ env.CARGO_TARGET_DIR }}/acceptance-v2/*/last-check.json
 
   windows:
-    if: github.event_name == 'workflow_dispatch' && inputs.windows
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
     defaults:
@@ -259,6 +283,12 @@ jobs:
         with:
           path: ~/.cargo/registry/cache
           key: cargo-v2-${{ runner.os }}-${{ runner.arch }}-1.99.1-debug-default-${{ hashFiles('rust/Cargo.lock') }}
+      - name: Test the offline Windows installer
+        run: |
+          python rust/ci/test_install.py
+          cd rust
+          cargo test --locked --test windows_install
+          cargo test --locked --lib update::pair::tests
       - name: Native Windows CLI smoke
         working-directory: rust
         run: |
@@ -276,7 +306,7 @@ jobs:
           REQUIRED: ${{ needs.changes.outputs.rust }}
           LINUX: ${{ needs.linux.result }}
           WINDOWS: ${{ needs.windows.result }}
-          WINDOWS_REQUIRED: ${{ github.event_name == 'workflow_dispatch' && inputs.windows }}
+          WINDOWS_REQUIRED: ${{ needs.changes.outputs.windows }}
         run: |
           [[ "$CHANGES" == success ]]
           [[ "$REQUIRED" == true || "$REQUIRED" == false ]]

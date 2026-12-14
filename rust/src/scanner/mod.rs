@@ -7,6 +7,7 @@ pub mod agentbom;
 mod baseline;
 pub mod browsers;
 pub mod container;
+pub(crate) mod coverage;
 pub mod cpe;
 pub mod distro;
 pub mod epssdb;

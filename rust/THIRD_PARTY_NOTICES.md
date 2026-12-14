@@ -5,7 +5,7 @@ Cargo.lock, including target-specific and build-time dependencies. Not every lis
 crate is linked on every platform. Original license and notice files are retained
 verbatim, deduplicated by SHA-256. License alternatives remain alternatives.
 
-Cargo.lock SHA-256: `8e778184f74cb80017508f7de910a5de01cfe490ef37c67e8ef1f70dac029070`. Regenerate this inventory when the lockfile changes.
+Cargo.lock SHA-256: `ea6f85aa6b2ad39a1cc436c0ab428d7c49251f977ddbe17b1713f835a51afd6a`. Regenerate this inventory when the lockfile changes.
 The winapi GNU shim crates omit full license files in their published archives; their
 original source attribution is retained with the same-project winapi 0.3.9 license texts.
 The tree-sitter-java archive omits its MIT license file. The text is from the source revision recorded in that archive.

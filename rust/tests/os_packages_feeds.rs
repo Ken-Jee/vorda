@@ -404,5 +404,122 @@ fn an_unfixed_arch_advisory_applies_to_newer_builds_and_one_without_versions_is_
         .collect();
     assert_eq!(arch.len(), 1, "{result:#}");
     assert_eq!(arch[0]["packages"], json!(["zlib 1.3-1"]), "{result:#}");
+    assert_eq!(result["ecosystems"]["Arch Linux"]["assessed"], 1);
+    assert_eq!(result["ecosystems"]["Arch Linux"]["not_assessed"], 1);
+    assert_eq!(
+        result["coverage_evidence"]["package_outcomes"],
+        json!(["checked", "unsupported"])
+    );
     assert_eq!(result["errors"], json!([]), "{result:#}");
+}
+
+#[test]
+fn coverage_matrix_failed_batches_never_borrow_success_from_another_batch() {
+    struct Batches;
+    impl FeedSource for Batches {
+        fn get(&mut self, url: &str, body: Option<&Value>) -> Result<Value> {
+            let data = if url == KEV {
+                json!({"vulnerabilities":[]})
+            } else {
+                assert!(url.ends_with("/querybatch"));
+                let queries = body.unwrap()["queries"].as_array().unwrap();
+                if queries.len() == 200 {
+                    return Err(Error::new("batch unavailable"));
+                }
+                json!({"results":vec![json!({});queries.len()]})
+            };
+            Ok(json!({"data":data,"source_url":url,"fetched_at":"2026-11-26T00:00:00Z"}))
+        }
+    }
+    let package = |i, path: &str| Package {
+        name: format!("demo-{i:03}"),
+        version: "1.0.0".into(),
+        ecosystem: "npm".into(),
+        path: path.into(),
+        scope: "project".into(),
+        extra: Default::default(),
+    };
+    let mut batch: Vec<_> = (0..201).map(|i| package(i, "main")).collect();
+    for i in 0..10 {
+        batch.push(package(i, "copy"));
+    }
+    batch.push(package(200, "copy"));
+    batch.reverse();
+    let result = Value::Object(feeds::scan(&batch, &mut Batches).unwrap());
+    assert_eq!(
+        result["ecosystems"]["npm"],
+        json!({"found":212,"assessed":2,"failed":210,"not_assessed":0})
+    );
+    for (i, p) in batch.iter().enumerate() {
+        let expected = if p.name == "demo-200" {
+            "checked"
+        } else {
+            "failed"
+        };
+        assert_eq!(result["coverage_evidence"]["package_outcomes"][i], expected);
+    }
+}
+
+struct CoverageFeed;
+impl FeedSource for CoverageFeed {
+    fn get(&mut self, url: &str, body: Option<&Value>) -> Result<Value> {
+        let data = if url == KEV {
+            json!({"vulnerabilities":[]})
+        } else if url.ends_with("/querybatch") {
+            let count = body.unwrap()["queries"].as_array().unwrap().len();
+            json!({"results":vec![json!({});count]})
+        } else if url == feeds::DEBIAN {
+            json!({"demo":{}, "zlib":{}})
+        } else if url.starts_with("https://services.nvd.nist.gov/") {
+            return Err(Error::new("NVD unavailable"));
+        } else {
+            json!({})
+        };
+        Ok(json!({"data":data,"source_url":url,"fetched_at":"2026-11-26T00:00:00Z"}))
+    }
+}
+
+#[test]
+fn coverage_matrix_source_failures_do_not_become_unsupported_packages() {
+    let package = |name: &str, ecosystem: &str, version: &str| Package {
+        name: name.into(),
+        ecosystem: ecosystem.into(),
+        version: version.into(),
+        path: "inventory".into(),
+        scope: "runtime".into(),
+        extra: Default::default(),
+    };
+
+    let mut node = package("demo", "npm", "1.2.3");
+    node.extra.insert("npm_node_targets".into(), json!([]));
+    let result = Value::Object(
+        feeds::scan(
+            &[node, package("zlib", "Debian:12", "1.2.3")],
+            &mut CoverageFeed,
+        )
+        .unwrap(),
+    );
+    assert!(
+        result["errors"].to_string().contains("cpe:zlib"),
+        "{result}"
+    );
+    assert_eq!(result["coverage_evidence"]["package_outcomes"][0], "failed");
+}
+
+#[test]
+fn coverage_matrix_versionless_debian_and_unavailable_browser_feed() {
+    let packages: Vec<Package> = serde_json::from_value(json!([
+        {"name":"demo","version":"unknown","ecosystem":"Debian:12","path":"inventory","scope":"installed"},
+        {"name":"chrome","version":"107.0.0.0","ecosystem":"Chromium","path":"chrome","scope":"runtime"}
+    ])).unwrap();
+    let result = feeds::scan(&packages, &mut CoverageFeed).unwrap();
+    assert!(
+        result["errors"].to_string().contains("NVD unavailable"),
+        "{result:?}"
+    );
+    assert_eq!(
+        result["coverage_evidence"]["package_outcomes"],
+        json!(["unsupported", "failed"])
+    );
+    assert_eq!(result["covered"], json!([]));
 }

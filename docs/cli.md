@@ -81,7 +81,7 @@ When a command fails and stderr is a terminal, Vorda prints `error: MESSAGE`, th
 `vorda scan`, `check`, `secrets`, `workflows`, `iac` and `scan-code` share the same output flags and JSON envelope:
 
 - `--format FORMAT` picks the output: `text` (the default), `json` or, for `secrets`, `workflows`, `iac` and `scan-code`, `sarif`. `--json` and `--sarif` are the same as `--format json` and `--format sarif` and print the same bytes. Asking for two different outputs (`--json --sarif`, `--format text --json`) is a usage error (exit 64), and so is a `--format` value the command does not print. The exit code is the same in every format. `vorda inventory --format` keeps its own values (`json`, `cyclonedx`, `spdx`).
-- Each `--json` result ends with two keys: `schema_version` (now `1`; raised only when a key changes meaning or goes away, never when one is added) and `vorda_version` (the release that wrote it, such as `0.3.0`). No other key changed.
+- Each `--json` result ends with two keys: `schema_version` (now `1`; raised only when a key changes meaning or goes away, never when one is added) and `vorda_version` (the release that wrote it, such as `0.3.1`). No other key changed.
 - At a terminal, `secrets`, `workflows` and `iac` text counts what it found as findings, with the severities in the summary line: `4 findings (1 high, 2 medium, 1 low) in 48 files` (secrets have no severity: `2 findings in 12 scanned files`). `workflows` and `iac` lines are ordered by file, then line and column, and start with the finding's severity, such as `[high] `, colored as in `vorda scan` (no color with `NO_COLOR` set or `TERM=dumb`); a `workflows` finding without a severity gets no tag. Text sent to a file or another program reads as `3 issues found in 12 workflow or action files`, in the scanner's order, with no tags, so scripts that read it see no change. `scan-code` prints one finding per line (`PATH:LINE: RULE CWE MESSAGE`) and the count of checked Java files.
 - With `--json`, `--sarif` or a `--format` other than `text`, errors stay the one-line JSON object on stderr even at a terminal.
 
@@ -492,14 +492,21 @@ package-manager are always no, and every action is no unless the mode is fix.
 
 ```text
 Usage: vorda agentbom [--root DIR] [--home DIR] [--host HOST] [--include-home] [--offline] [--no-save] [--no-models]
+
+  --offline  Skip advisory requests and report unknown (exit 2).
+             If offline-db is selected, this flag conflicts (exit 64).
+             Omit it to use the local database. VORDA_ADVISORIES takes
+             precedence over the saved choice in config.json.
+  --no-save  Print only. Use a temporary feed cache and leave the mailbox
+             unchanged.
 ```
 
 - `--root DIR`: project folder to search for project MCP configs, skills and model files.
 - `--home DIR`: home folder to inventory (default: yours), for example a mounted Windows profile.
 - `--host HOST`: host label for fleet reports (default: hostname).
 - `--include-home`: also scan home AI tooling when `--root` selects projects.
-- `--offline`: static rules only, no feed requests. `--no-save`: print only, do not write the mailbox. `--no-models`: skip model file discovery.
-- Exits 0 with no findings, 1 with findings (including `attention`), and 2 when unknown, even if findings are listed (every `--offline` run is unknown). This differs from scan's exit 3.
+- `--no-models`: skip model file discovery.
+- Exits 0 with no findings, 1 with findings (including `attention`), and 2 when unknown, even if findings are listed. This differs from scan's exit 3.
 - `agentbom` is a preview: a clean result is not a security clearance. See [known coverage limits](reference.md#agent-inventory-preview-known-coverage-limits).
 
 ## vorda scan-code

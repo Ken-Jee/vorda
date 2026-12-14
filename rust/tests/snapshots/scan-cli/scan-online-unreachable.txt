@@ -1,6 +1,6 @@
 exit: 2
 --- stdout
-Vorda scan: unknown, 5 packages checked
+Vorda scan: unknown, 0 of 5 packages checked, 5 failed
 The scan is incomplete, so this is not a clean result. Read the errors below.
 2 errors:
   kev: error sending request for url (https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json): https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json

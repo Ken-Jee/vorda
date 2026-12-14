@@ -34,7 +34,7 @@ outputs:
     description: Number of findings
     value: ${{ steps.scan.outputs.findings }}
   coverage:
-    description: complete, or partial when the scan is unknown, some packages were not assessed, a vulnerable scan left a file unchecked, or there was nothing to scan
+    description: complete, or partial when the scan is unknown, some packages were not assessed, test, example or benchmark files were skipped, a vulnerable scan left a file unchecked, or there was nothing to scan
     value: ${{ steps.scan.outputs.coverage }}
   not-assessed:
     description: Number of packages not assessed

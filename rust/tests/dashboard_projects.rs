@@ -76,6 +76,12 @@ fn record_online_scan(state: &Path, roots: &[&Path], checked: &[&Path], status: 
 fn mark_online(state: &Path, mut saved: Value, status: &str) -> Value {
     saved["status"] = json!(status);
     saved["errors"] = json!([]);
+    if saved["coverage_evidence"]["reason"] == "offline" {
+        saved["coverage_evidence"] = json!({
+            "status":"complete",
+            "observations":saved["coverage_evidence"]["observations"]
+        });
+    }
     let scope = saved["scan_scope"].as_str().unwrap();
     Store::open(state)
         .unwrap()
@@ -83,8 +89,12 @@ fn mark_online(state: &Path, mut saved: Value, status: &str) -> Value {
         .unwrap();
     let db = rusqlite::Connection::open(state.join("mail.db")).unwrap();
     db.execute(
-        "UPDATE scans SET status=?,errors='[]' WHERE scan_scope=?",
-        [status, scope],
+        "UPDATE scans SET status=?,errors='[]',coverage=json_object('status',?) WHERE scan_scope=?",
+        [
+            status,
+            saved["coverage_evidence"]["status"].as_str().unwrap(),
+            scope,
+        ],
     )
     .unwrap();
     db.execute("UPDATE findings SET active=0 WHERE json_extract(payload,'$.kind')='health' AND json_extract(payload,'$.scan_scope')=?", [scope]).unwrap();

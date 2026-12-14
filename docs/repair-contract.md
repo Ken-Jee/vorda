@@ -55,7 +55,22 @@ refuse instead of leaving a bad lockfile. Tests run bounded with no shell, but
 they are trusted host commands that can run repo code, write files or reach the
 network; this is not a sandbox. Drafting builds a branch and tested commit in a
 state-dir clone. Applying creates a branch and commit in the source repo.
-Neither opens a PR automatically.
+Both refuse checks that edit the candidate, change its permissions or stage
+unrelated files. Unrelated staged and unstaged work stays in place. Neither
+action opens a PR automatically.
+
+Repair commits skip repository hooks, including `pre-commit` and `commit-msg`.
+Run required checks in the host command. If the repository sets
+`commit.gpgsign` to true, draft and apply use Git's signing format and key
+(`gpg.format` and `user.signingkey`). A signing failure stops the repair.
+Vorda never retries a required signature as an unsigned commit. Set these
+options in the repository because repair Git commands isolate system and
+global configuration. Custom signer programs remain disabled.
+
+A host check that runs `vorda check` needs a separate `--state` directory.
+The nested scan writes mailbox data, and apply holds the scan lock until
+verification or rollback finishes. A nested scan that finds the lock busy
+exits immediately with an explanation.
 
 OS plan flags: `--manager apt --package NAME --old VERSION --new VERSION`.
 Only apt is supported; dnf/pacman/apk/brew/winget/choco refuse changes. Vorda
@@ -68,6 +83,18 @@ The host rescans the real manifest or installed version against vulnerability
 feeds. Missing coverage or feed errors fail verification. Only a covered rescan
 showing the finding gone closes the mailbox item. Failed repo verification
 switches back to your original branch and leaves the repair branch to inspect.
+
+If Vorda reports that a repair was verified but the audit or mailbox export
+failed, the repaired version stays installed. Reopening the mailbox retries
+the export. Reopening the repair store or running `repair verify` retries
+the audit. While that write fails, `repair verify` shows `applying`,
+`audit_pending`, the error and any saved proof. Release and manual recovery
+of that claim stay blocked.
+
+Before downgrading with `vorda update --version`, run `repair verify` with
+the current version and confirm that each pending verification reports
+`verified`. Older versions can mark the claim failed and lose the chance
+to finish its audit.
 
 ## Modes and review
 
@@ -102,9 +129,10 @@ CLI), and dashboard actions also need a matching active draft. Release clears
 approvals, so a new plan needs fresh review even with the same digest. Denial
 clears votes and marks the claim denied. Repo roots must be standalone top-level
 checkouts; monorepo subdirs, linked worktrees and submodule/gitlink repos refuse
-repair. Git status ignores submodules, and executable Git filters or signers are
-refused before repo work starts. Nested scope rules and scope-specific review
-objects refuse to load; keep all scope maps and the review object at fleet level.
+repair. Git status ignores submodules. Vorda refuses executable Git filters
+and custom signing programs before repo work starts. Nested scope rules and
+scope-specific review objects refuse to load. Keep all scope maps and the
+review object at fleet level.
 
 `draft`, `drafts` and `dismiss` work in both repair CLI and MCP. Repo drafts
 hold a tested branch, commit and full manifest diff in an isolated clone under

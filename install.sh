@@ -4,7 +4,7 @@
 # On Windows use install.ps1 from the same release instead.
 # Downloads the release for your OS and CPU, checks its SHA-256 checksum, and
 # puts vorda in ~/.local/bin (set VORDA_INSTALL_DIR to pick another folder, or
-# VORDA_VERSION=0.2.0 to install a specific version). Adds that folder to your
+# VORDA_VERSION=0.3.1 to install a specific version). Adds that folder to your
 # PATH once unless VORDA_NO_MODIFY_PATH=1 is set.
 # VORDA_INSTALL_FROM=DIR installs offline from a local folder with SHA256SUMS
 # and release executables, checking the checksum without curl or wget.
@@ -68,6 +68,43 @@ add_to_path() {
   echo "Added $dir to your PATH in $profile. Open a new terminal window so you can run vorda."
 }
 
+# The self-updater uses the same journal. A missing backup after a retry means
+# its rename already succeeded. Only an explicit absent marker permits removal.
+restore_pair() {
+  [ -f "$txn/pending" ] || return 0
+  for ext in '' .minisig; do
+    if [ -f "$txn/old$ext" ]; then
+      mv -f "$txn/old$ext" "$dir/vorda$ext" || return 1
+    elif [ -f "$txn/absent$ext" ]; then
+      rm -f "$dir/vorda$ext" || return 1
+    fi
+  done
+  rm "$txn/pending"
+}
+
+begin_install() {
+  mkdir -p "$dir"
+  txn=$dir/vorda.update
+  if [ -e "$txn" ] || [ -L "$txn" ]; then
+    blocked="Check that no update is running, then move $txn aside and retry the installer."
+    if [ -L "$txn" ] || [ ! -f "$txn/owner" ] || [ -L "$txn/owner" ]; then
+      fail "cannot recover $txn. $blocked"
+    fi
+    owner=
+    read -r owner < "$txn/owner" || [ -n "$owner" ] || fail "$blocked"
+    case $owner in 0 | *[!0-9]* | '') fail "invalid update owner. $blocked" ;; esac
+    if kill -0 "$owner" 2> /dev/null; then
+      fail "another update may be in progress. Wait for it to finish and retry. If the owner is stale, move $txn aside first."
+    fi
+    restore_pair || fail "could not restore the previous installation from $txn"
+    rm -rf "$txn"
+  fi
+  mkdir -m 700 "$txn" || fail "cannot start an update in $dir"
+  echo "$$" > "$txn/owner"
+  trap 'restore_pair && rm -rf "$txn"' EXIT
+  trap 'exit 1' HUP INT TERM
+}
+
 main() {
   dir=${VORDA_INSTALL_DIR:-$HOME/.local/bin}
   detect_target
@@ -103,9 +140,8 @@ main() {
   fi
 
   signed=
-  tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT
-  trap 'exit 1' INT TERM
+  begin_install
+  tmp=$txn
 
   fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "could not download checksums from $base/SHA256SUMS"
   # With minisign on PATH, SHA256SUMS must carry a valid release signature.
@@ -133,14 +169,28 @@ main() {
     fi
   fi
 
-  mkdir -p "$dir"
   chmod 755 "$tmp/vorda"
+  for ext in '' .minisig; do
+    dest=$dir/vorda$ext
+    [ ! -L "$dest" ] || fail "refusing to replace a symbolic link: $dest"
+    if [ -e "$dest" ]; then
+      [ -f "$dest" ] || fail "not a regular file: $dest"
+      cp -p "$dest" "$txn/old$ext"
+    else
+      : > "$txn/absent$ext"
+    fi
+  done
+  : > "$txn/pending"
+  mv -f "$tmp/vorda" "$dir/vorda"
   if [ -f "$tmp/vorda.minisig" ]; then
+    sig_hash=$(digest "$tmp/vorda.minisig")
     mv -f "$tmp/vorda.minisig" "$dir/vorda.minisig"
+    [ "$(digest "$dir/vorda.minisig")" = "$sig_hash" ] || fail "installed signature changed"
   else
     rm -f "$dir/vorda.minisig"
   fi
-  mv -f "$tmp/vorda" "$dir/vorda"
+  [ "$(digest "$dir/vorda")" = "$expected" ] || fail "installed checksum changed"
+  rm "$txn/pending"
   echo "Installed vorda ($name) to $dir/vorda."
   if [ -n "$signed" ]; then
     echo "Verified SHA256SUMS and executable signatures (Vorda release key 57E5204A70E3811B) and SHA-256 checksum."

@@ -50,6 +50,7 @@ Packages Vorda found but did not check make the scan `unknown` (outside test or 
 | Finding | a vulnerable package | 3 | `vulnerable` | fails (exit 1) | `complete`, yes |
 | Finding with gaps | a vulnerable package, plus a package or file that was not checked | 3 | `vulnerable` | fails (exit 1) | `partial`, no |
 | Error | a lockfile Vorda cannot read, or a failed lookup | 2 | `unknown` | fails (exit 2) | `partial`, no |
+| Skipped file | a readable project lockfile and an unreadable test fixture, with no findings | 0 | `no-known-findings` | fails (exit 2) | `partial`, no |
 | Nothing to scan | no dependency file Vorda recognizes (prints a "Nothing to scan" notice) | 0 | `no-known-findings` | fails (exit 2) | `partial`, no |
 
 Two failures always fail the step regardless of `fail-on-findings`. Setup failures before the scan starts, including `offline-db` with no database, exit 2. Before exiting, the Action sets step outputs `status=unknown` and `findings=0`, writes an empty SARIF file at `sarif-file` without uploading it, and adds an error annotation to the run summary. For a missing database, the annotation tells you to set `advisories: online` or restore one to `VORDA_ADVISORY_DB_DIR`. Usage errors exit 64. If you upload `sarif-file` in your own step, upload it only when `coverage` is `complete`, or the file could close open code scanning alerts it never checked.

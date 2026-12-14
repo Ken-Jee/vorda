@@ -31,41 +31,80 @@ from label_deps import TARGETS as DEP_TARGETS, TOOLS as DEP_TOOLS, load as dep_l
 CWE = re.compile(r"CWE-(\d+)")
 # Semgrep tags weak ciphers CWE-326 where the Benchmark expects 327 (broken crypto); counted as the same.
 CWE_ALSO = {327: {326}}
-NAMES_BY_DIR = {"dockerfile": "Dockerfile", "k8s": "manifest.yaml", "terraform": "main.tf"}  # materialize.py
 KICS_INJECTION_KEYS = {
     "cicd/github/run_block_injection": "run",
     "cicd/github/script_block_injection": "script",
 }
 
 
-def sarif(path, root):
+def sarif(path, root, *, min_files=None):
     """[(relpath, start, end, rule, cwes)] for one SARIF log; paths relative to root."""
     try:
         doc = json.loads(pathlib.Path(path).read_text())
-    except (OSError, ValueError):
+        if doc["version"] != "2.1.0" or not isinstance(doc["runs"], list) or not doc["runs"]:
+            return None
+        if min_files is not None:
+            count = doc["runs"][0]["properties"]["filesScanned"]
+            if type(count) is not int or count < min_files:
+                return None
+        return read_runs(doc["runs"], root)
+    except (OSError, ValueError, AttributeError, TypeError, KeyError, IndexError):
         return None
+
+
+def read_runs(runs, root):
     out = []
-    for run in doc.get("runs", []):
+    for run in runs:
+        if not isinstance(run["results"], list) or not isinstance(run["tool"]["driver"], dict):
+            return None
+        if any(i.get("executionSuccessful") is not True for i in run.get("invocations", [])):
+            return None
         rules = {}
-        for r in run.get("tool", {}).get("driver", {}).get("rules", []) or []:
+        for r in run["tool"]["driver"].get("rules", []) or []:
             props = r.get("properties", {}) or {}
             text = " ".join(map(str, (props.get("tags") or []) + [props.get("cwe", "")]))
             rules[r.get("id")] = {int(c) for c in CWE.findall(text)}
         base = {k: v.get("uri", "") for k, v in (run.get("originalUriBaseIds") or {}).items()}
-        for res in run.get("results", []) or []:
-            rule = res.get("ruleId") or ""
-            for loc in (res.get("locations") or [])[:1]:
-                phys = loc.get("physicalLocation", {})
-                art = phys.get("artifactLocation", {})
-                uri = art.get("uri", "")
-                # Trivy's base is the temp batch folder; its relative uri already matches root.
-                if art.get("uriBaseId") in base and not (pathlib.Path(root) / uri).exists():
-                    uri = base[art["uriBaseId"]].rstrip("/") + "/" + uri
-                reg = phys.get("region", {}) or {}
-                start = reg.get("startLine") or 1
-                end = reg.get("endLine") or start
-                out.append((relpath(uri, root), start, end, rule.split("/")[-1], rules.get(rule, set())))
+        for res in run["results"]:
+            rule = res["ruleId"]
+            # SARIF permits locationless results, but these file/line comparisons
+            # cannot score them. Keep the report unavailable instead of losing a hit.
+            phys = res["locations"][0]["physicalLocation"]
+            art = phys["artifactLocation"]
+            uri = art["uri"]
+            if not isinstance(uri, str) or not uri.strip() or not isinstance(rule, str) or not rule:
+                return None
+            # Trivy's base is the temp batch folder; its relative uri already matches root.
+            if art.get("uriBaseId") in base and not (pathlib.Path(root) / uri).exists():
+                uri = base[art["uriBaseId"]].rstrip("/") + "/" + uri
+            reg = phys.get("region", {})
+            start = reg.get("startLine", 1)
+            end = reg.get("endLine", start)
+            if type(start) is not int or type(end) is not int or not 1 <= start <= end:
+                return None
+            out.append((relpath(uri, root), start, end, rule.split("/")[-1], rules.get(rule, set())))
     return out
+
+
+def reports(out, meta, tool, names, root, *, min_files=None):
+    """Every expected invocation must succeed. Missing data is distinct from an empty log."""
+    # zizmor in SARIF mode and Gitleaks with --exit-code 0 return zero for findings.
+    # scan-code always reports preview coverage. A clean Java run returns 2,
+    # and still has to account for every expected file and report no run errors.
+    clean_exit = 2 if min_files is not None else 0
+    findings_exit = {"vorda": 3, "checkov": 1}.get(tool, 0)
+    if not names:
+        return None
+    combined = []
+    for name in names:
+        run = meta.get(name, {})
+        if run.get("tool") != tool or run.get("exit") not in (clean_exit, findings_exit):
+            return None
+        found = sarif(out / name, root, min_files=min_files)
+        if found is None or (run["exit"] != clean_exit and not found):
+            return None
+        combined.extend(found)
+    return combined
 
 
 def relpath(uri, root):
@@ -138,18 +177,21 @@ def benchmark_java_score(cases, findings, *, historical_alias=False):
 def own_code(out, truth, src):
     res = {}
     cases = truth["benchmark_java"]
-    findings = sarif(out / "own-benchmark-java-semgrep.sarif", src / "benchmark-java")
-    native = sarif(out / "own-benchmark-java-vorda.sarif", src / "benchmark-java")
+    meta = dep_runs(out)
+    findings = reports(out, meta, "semgrep", ["own-benchmark-java-semgrep.sarif"], src / "benchmark-java")
+    native = reports(out, meta, "vorda", ["own-benchmark-java-vorda.sarif"], src / "benchmark-java",
+                     min_files=len(cases))
     res["benchmark_java"] = {
-        "semgrep": benchmark_java_score(cases, findings, historical_alias=True),
-        "semgrep_exact": benchmark_java_score(cases, findings),
-        "vorda": {"offered": False, "score": 0.0} if native is None
+        "semgrep": {"error": True} if findings is None else benchmark_java_score(cases, findings, historical_alias=True),
+        "semgrep_exact": {"error": True} if findings is None else benchmark_java_score(cases, findings),
+        "vorda": {"offered": False, "error": True} if native is None
                  else {"offered": True, **benchmark_java_score(cases, native)},
     }
-    js = by_file(sarif(out / "own-juice-shop-semgrep.sarif", src / "juice-shop"))
+    found = reports(out, meta, "semgrep", ["own-juice-shop-semgrep.sarif"], src / "juice-shop")
+    js = by_file(found)
     hits = [t for t in truth["juice_shop"] if any(covers(f, t["line"], 2) for f in js.get(t["file"], []))]
     res["juice_shop"] = {"total": len(truth["juice_shop"]),
-                         "semgrep": {"found": len(hits), "findings": sum(map(len, js.values())),
+                         "semgrep": {"error": True} if found is None else {"found": len(hits), "findings": sum(map(len, js.values())),
                                      "found_challenges": sorted({c for t in hits for c in t["challenges"]})},
                          "vorda": {"offered": False, "found": 0}}
     return res
@@ -158,8 +200,9 @@ def own_code(out, truth, src):
 def secrets(out, truth, cases):
     root = cases / "secrets" / "wrongsecrets"
     res = {"total": collections.Counter(t["tier"] for t in truth["wrongsecrets"])}
+    meta = dep_runs(out)
     for tool in ("vorda", "gitleaks", "trivy"):
-        found = sarif(out / f"sec-{tool}.sarif", root)
+        found = reports(out, meta, tool, [f"sec-{tool}.sarif"], root)
         if found is None:
             res[tool] = {"error": True}
             continue
@@ -174,14 +217,22 @@ def workflows(out, truth, cases):
     mapping = json.loads((cases / "map.json").read_text())
     back = {k.removeprefix("workflows/"): v.removeprefix("zizmor/") for k, v in mapping.items() if k.startswith("workflows/")}
     root = cases / "workflows"
-    logs = {"vorda": sarif(out / "wf-vorda.sarif", root), "checkov": sarif(out / "wf-checkov.sarif", root)}
-    z = []
-    for p in sorted((out / "wf-zizmor").glob("*.sarif")):
-        z += sarif(p, root) or []
-    logs["zizmor"] = z
+    meta = dep_runs(out)
+    inputs = {p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and p.suffix in (".yaml", ".yml")}
+    sources = {t["file"] for t in truth["zizmor"]}
+    sources.update("kics/" + t["case"] for t in truth["kics"] if t["platform"] == "cicd")
+    complete = inputs and inputs == set(back) and sources.issubset(back.values())
+    logs = {tool: reports(out, meta, tool, [f"wf-{tool}.sarif"], root) if complete else None
+            for tool in ("vorda", "checkov")}
+    expected_logs = {f"wf-zizmor/{path}.sarif" for path in back}
+    actual = {p.relative_to(out).as_posix() for p in (out / "wf-zizmor").rglob("*.sarif")}
+    recorded = {name for name in meta if name.startswith("wf-zizmor/")}
+    logs["zizmor"] = (reports(out, meta, "zizmor", expected_logs, root)
+                      if complete and expected_logs == actual == recorded else None)
     for k, v in logs.items():
-        logs[k] = by_file([(back.get(f[0], f[0]),) + f[1:] for f in v or []])
-    vorda_rules = {f[3] for fs in logs["vorda"].values() for f in fs}
+        if v is not None:
+            logs[k] = by_file([(back.get(f[0], f[0]),) + f[1:] for f in v])
+    vorda_rules = {f[3] for fs in (logs["vorda"] or {}).values() for f in fs}
     expected = [t for t in truth["zizmor"] if t["audit"]]
     in_scope = [t for t in expected if t["audit"] in vorda_rules or t["audit"] in VORDA_WORKFLOW_RULES]
     ignored = {(i["file"], i["line"], a) for i in truth["zizmor_ignored"] for a in i["audits"]}
@@ -198,6 +249,9 @@ def workflows(out, truth, cases):
     res = {"zizmor_expectations": len(expected), "in_vorda_scope": len(in_scope),
            "online_only": sum(1 for t in expected if t["online"])}
     for tool, f in logs.items():
+        if f is None:
+            res[tool] = {"error": True, "kics_total": len(kics)}
+            continue
         same = lambda t: any(x[3] == t["audit"] and covers(x, t["line"]) for x in f.get(t["file"], []))  # noqa: E731
         anyr = lambda t: any(covers(x, t["line"]) for x in f.get(t["file"], []))  # noqa: E731
         hit = same if tool != "checkov" else anyr
@@ -233,25 +287,35 @@ def iac(out, truth, cases):
     for t in truth["kics"]:
         if t["platform"] != "cicd":
             groups[t["platform"]].append(t)
-    failed_cases = (out / "iac-trivy.failed").read_text().split() if (out / "iac-trivy.failed").exists() else []
-    failed = {back.get(f"{c}/{NAMES_BY_DIR[c.split('/')[0]]}", c) for c in failed_cases}
+    meta = dep_runs(out)
+    folders = sorted({path.rsplit("/", 1)[0] for path in back})
+    complete = (folders and all((cases / "iac" / path).is_file() for path in back)
+                and {t["case"] for group in groups.values() for t in group}.issubset(back.values()))
+    # Successful batches can span platforms. On retry only the platform owning
+    # the failed input loses its score.
+    trivy = collections.defaultdict(set)
+    for i in range(0, len(folders), 100):
+        batch = f"iac-trivy/batch-{i}.sarif"
+        run = meta.get(batch, {})
+        retry = run.get("tool") == "trivy" and run.get("exit", 0) != 0
+        for folder in folders[i:i + 100]:
+            name = "iac-trivy/" + folder.replace("/", "__") + ".sarif" if retry else batch
+            trivy[folder.split("/", 1)[0]].add(name)
     for tool in ("vorda", "trivy", "checkov"):
-        if tool == "trivy":
-            logs = [sarif(p, cases / "iac") for p in sorted((out / "iac-trivy").glob("*.sarif"))]
-            found = [f for log in logs if log for f in log] if logs else None
-        else:
-            found = sarif(out / f"iac-{tool}.sarif", cases / "iac")
-        if found is None:
-            res[tool] = {"error": True}
-            continue
-        f = by_file([(back.get(x[0], x[0]),) + x[1:] for x in found])
+        if tool != "trivy":
+            found = reports(out, meta, tool, [f"iac-{tool}.sarif"], cases / "iac")
         res[tool] = {}
         for platform, items in sorted(groups.items()):
+            if tool == "trivy":
+                found = reports(out, meta, tool, sorted(trivy[platform]), cases / "iac")
+            if not complete or found is None:
+                res[tool][platform] = {"error": True}
+                continue
+            f = by_file([(back.get(x[0], x[0]),) + x[1:] for x in found])
             hit = [t for t in items if any(covers(x, t["line"]) or near(x, t["line"]) for x in f.get(t["case"], []))]
             strict = [t for t in items if any(near(x, t["line"]) for x in f.get(t["case"], []))]
             queries = {t["query"] for t in items}
             res[tool][platform] = {"total": len(items), "found": len(hit), "found_strict": len(strict),
-                                   "unscannable": sum(1 for t in items if t["case"] in failed) if tool == "trivy" else 0,
                                    "queries": len(queries), "files_flagged": sum(1 for t in {t["case"] for t in items} if f.get(t)),
                                    "queries_found": len({t["query"] for t in hit}),
                                    "high_total": sum(t["severity"] in ("HIGH", "CRITICAL") for t in items),
@@ -272,6 +336,9 @@ def deps(out):
         row = {"labelled": len(truth), "packages": len(pk)}
         for tool in DEP_TOOLS:
             n = dep_load(out, meta, target, tool)
+            if not n["ok"]:
+                row[tool] = {"status": "unavailable"}
+                continue
             got = collections.defaultdict(set)
             for f in n["findings"]:
                 got[(nz.eco_base(f["eco"] or ""), nz.key(f["eco"] or "", f["name"] or ""), ver(f["version"], f["eco"] or ""))] |= set(f["ids"])
@@ -295,16 +362,17 @@ def tables(r):
     s = java.get("semgrep_exact", java["semgrep"])
     match = "exact CWE" if "semgrep_exact" in java else "historical CWE alias"
     vorda_java = f"{native['score']} (TPR {native['tpr']}, FPR {native['fpr']})" if native["offered"] else "unavailable"
+    semgrep_java = "unavailable" if s.get("error") else f"{s['score']} (TPR {s['tpr']}, FPR {s['fpr']})"
     L += ["### Own code", "", "| set | Vorda | Semgrep CE |", "|---|---|---|",
-          f"| OWASP Benchmark Java (score = TPR - FPR, {match}, avg of 11 categories) | {vorda_java} | {s['score']} (TPR {s['tpr']}, FPR {s['fpr']}) |",
-          f"| Juice Shop coding-challenge lines ({oc['juice_shop']['total']}) | no check | {oc['juice_shop']['semgrep']['found']} |", ""]
+          f"| OWASP Benchmark Java (score = TPR - FPR, {match}, avg of 11 categories) | {vorda_java} | {semgrep_java} |",
+          f"| Juice Shop coding-challenge lines ({oc['juice_shop']['total']}) | no check | {oc['juice_shop']['semgrep'].get('found', 'unavailable')} |", ""]
     sec = r["secrets"]
     tot = sec["total"]
     L += ["### Secrets (WrongSecrets challenges)", "", "| tool | plain found | encoded found | findings | files flagged |", "|---|---|---|---|---|"]
     for tool in ("vorda", "gitleaks", "trivy"):
         t = sec[tool]
         if t.get("error"):
-            L.append(f"| {tool} | error | | | |")
+            L.append(f"| {tool} | unavailable | | | |")
             continue
         L.append(f"| {tool} | {t['found'].get('plain', 0)}/{tot['plain']} | {t['found'].get('encoded', 0)}/{tot['encoded']} | {t['findings']} | {t['files_flagged']} |")
     w = r["workflows"]
@@ -312,6 +380,9 @@ def tables(r):
           "| tool | all expectations | in Vorda's audits | extras vs zizmor tests | KICS cases |", "|---|---|---|---|---|"]
     for tool in ("vorda", "zizmor", "checkov"):
         t = w[tool]
+        if t.get("error"):
+            L.append(f"| {tool} | unavailable | | | |")
+            continue
         L.append(f"| {tool} | {t['found_all']}/{w['zizmor_expectations']} | {t['found_in_scope']}/{w['in_vorda_scope']} | {t['extras_vs_zizmor_tests'] if t['extras_vs_zizmor_tests'] is not None else 'n/a'} | {t['kics_found']}/{t['kics_total']} |")
     L += ["", "### Dockerfile, Kubernetes, Terraform (KICS test suite, medium and above)", "",
           "found = a finding covers the expected line or starts within one line of it; strict = starts within one line.",
@@ -319,18 +390,17 @@ def tables(r):
           "| platform | tool | found | strict | high found | queries with a hit |", "|---|---|---|---|---|---|"]
     for platform in ("dockerfile", "k8s", "terraform"):
         for tool in ("vorda", "trivy", "checkov"):
-            t = r["iac"][tool].get(platform) if not r["iac"][tool].get("error") else None
-            if not t:
-                L.append(f"| {platform} | {tool} | error | | |")
+            t = r["iac"][tool].get(platform)
+            if not t or t.get("error"):
+                L.append(f"| {platform} | {tool} | unavailable | | | |")
                 continue
-            note = f" ({t['unscannable']} in cases it crashed on)" if t.get("unscannable") else ""
-            L.append(f"| {platform} | {tool} | {t['found']}/{t['total']} ({pct(t['found'], t['total'])}%){note} | {t['found_strict']} ({pct(t['found_strict'], t['total'])}%) | {t['high_found']}/{t['high_total']} | {t['queries_found']}/{t['queries']} |")
+            L.append(f"| {platform} | {tool} | {t['found']}/{t['total']} ({pct(t['found'], t['total'])}%) | {t['found_strict']} ({pct(t['found_strict'], t['total'])}%) | {t['high_found']}/{t['high_total']} | {t['queries_found']}/{t['queries']} |")
     d = r["deps"]
     L += ["", f"### Dependencies (OSV.dev labels fetched {d['fetched_at']})", "",
           "| target | labelled | Vorda (offline db) | Vorda online | osv-scanner | Trivy |", "|---|---|---|---|---|---|"]
     for target in DEP_TARGETS:
         t = d[target]
-        cell = lambda k: f"{t[k]['found']} ({t[k]['status']})"  # noqa: E731
+        cell = lambda k: f"{t[k]['found']} ({t[k]['status']})" if "found" in t[k] else "unavailable"  # noqa: E731
         L.append(f"| {target} | {t['labelled']} | {cell('vorda')} | {cell('vorda-online')} | {cell('osv-scanner')} | {cell('trivy')} |")
     return "\n".join(L) + "\n"
 

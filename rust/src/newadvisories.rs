@@ -228,11 +228,7 @@ pub fn check(options: &ScanOptions, store: &mut Store, from: Option<&Path>) -> R
             );
         }
     }
-    let delivery = crate::delivery::Options {
-        webhook: options.webhook.clone(),
-        ntfy: options.ntfy.clone(),
-        desktop: options.desktop,
-    };
+    let delivery = crate::delivery::Options::from(options);
     let current = crate::delivery::channel_keys(&delivery)?;
     let lock = store.locked()?;
     // A full check that committed during the delta has the newer inventory.
@@ -323,7 +319,15 @@ pub fn check(options: &ScanOptions, store: &mut Store, from: Option<&Path>) -> R
     if let Err(error) = crate::delivery::expire(store, &current) {
         eprintln!("Warning: delivery housekeeping skipped: {error}");
     }
-    let changed = store.reconcile_resolved(&records, &covered, &BTreeSet::new(), &current)?;
+    let changed = store.reconcile_in_scope(
+        &records,
+        &covered,
+        &BTreeSet::new(),
+        &current,
+        Some(&scope),
+        &BTreeSet::new(),
+    )?;
+    let sequence = store.generation()?;
     drop(lock);
     let status = if !findings.is_empty() {
         "vulnerable"
@@ -351,14 +355,8 @@ pub fn check(options: &ScanOptions, store: &mut Store, from: Option<&Path>) -> R
         "seconds":(start.elapsed().as_secs_f64() * 1000.0).round() / 1000.0,
     });
     if !current.is_empty() {
-        result["delivery_errors"] = crate::delivery::drain(store, &delivery)?;
-        if result["status"] != "vulnerable"
-            && result["delivery_errors"]
-                .as_array()
-                .is_some_and(|a| !a.is_empty())
-        {
-            result["status"] = json!("unknown");
-        }
+        let _lock = store.locked()?;
+        crate::delivery::finish_check_locked(store, &delivery, sequence, &mut result)?;
     }
     Ok(result.as_object().unwrap().clone())
 }

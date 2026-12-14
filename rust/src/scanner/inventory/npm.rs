@@ -2640,7 +2640,7 @@ jobs:
             roots: vec![root.path().to_path_buf()],
             ..Default::default()
         };
-        let offline = super::super::collect_for_scan(&options).unwrap();
+        let offline = super::super::collect_for_scan(&options, &mut Default::default()).unwrap();
         assert_eq!(offline["status"], "unknown");
         assert_eq!(offline["packages"], json!([]));
         assert!(offline["errors"][0]
@@ -2653,7 +2653,7 @@ jobs:
             r#"{"lockfileVersion":3,"packages":{"":{"dependencies":{"example":"^1.0.0"}},"node_modules/example":{"version":"1.0.1"}}}"#,
         ).unwrap();
         options.maven_central = true;
-        let locked = super::super::collect_for_scan(&options).unwrap();
+        let locked = super::super::collect_for_scan(&options, &mut Default::default()).unwrap();
         assert_eq!(locked["status"], "complete");
         assert_eq!(locked["packages"].as_array().unwrap().len(), 1);
         assert_eq!(locked["packages"][0]["version"], "1.0.1");
@@ -2704,7 +2704,7 @@ jobs:
                 exclude: excluded.iter().map(|path| root.join(path)).collect(),
                 ..Default::default()
             };
-            let result = super::super::collect_for_scan(&options).unwrap();
+            let result = super::super::collect_for_scan(&options, &mut Default::default()).unwrap();
             let packages = result["packages"].as_array().unwrap();
             let ok = if let Some(expected) = expected {
                 result["status"] == "complete"
@@ -2767,7 +2767,7 @@ jobs:
             ("{invalid", false),
         ] {
             fs::write(&shrinkwrap, wrapped).unwrap();
-            let result = super::super::collect_for_scan(&options).unwrap();
+            let result = super::super::collect_for_scan(&options, &mut Default::default()).unwrap();
             if pinned {
                 assert_eq!(result["status"], "complete", "{wrapped}");
                 assert_eq!(result["packages"].as_array().unwrap().len(), 1, "{wrapped}");
@@ -2782,7 +2782,7 @@ jobs:
             }
         }
         options.roots = vec![package_lock];
-        let result = super::super::collect_for_scan(&options).unwrap();
+        let result = super::super::collect_for_scan(&options, &mut Default::default()).unwrap();
         assert_eq!(result["status"], "unknown");
         assert_eq!(result["packages"], json!([]));
         assert!(result["errors"]

@@ -185,6 +185,28 @@ pub(crate) fn save_selected(
     tx.commit()?;
     Ok(())
 }
+pub(crate) fn saved_paths(store: &Store, scope: &str) -> Result<BTreeSet<String>> {
+    if !has_table(&store.db, "asset_observations")? {
+        return Ok(BTreeSet::new());
+    }
+    let mut stmt = store.db.prepare(
+        "SELECT DISTINCT json_extract(payload,'$.record.path') FROM asset_observations WHERE scope=? AND json_type(payload,'$.record.path')='text'",
+    )?;
+    let rows = stmt.query_map([scope], |r| r.get::<_, String>(0))?;
+    Ok(rows.collect::<std::result::Result<_, _>>()?)
+}
+
+/// Called inside the assessment savepoint. Unread paths keep their last observations.
+pub(crate) fn retire_paths(store: &Store, scope: &str, paths: &BTreeSet<String>) -> Result<()> {
+    if !paths.is_empty() {
+        store.db.execute(
+            "DELETE FROM asset_observations WHERE scope=? AND json_extract(payload,'$.record.path') IN (SELECT value FROM json_each(?))",
+            params![scope, serde_json::to_string(paths)?],
+        )?;
+    }
+    Ok(())
+}
+
 pub fn source_contains(source: &Value, path: &str) -> bool {
     let Some(selected) = source["path"].as_str() else {
         return false;
@@ -205,27 +227,14 @@ pub fn retire_absent_sources(
     if sources.is_empty() {
         return Ok(());
     }
-    let rows = store
-        .db
-        .prepare("SELECT id,payload FROM asset_observations WHERE scope=?")?
-        .query_map([scope], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    for (id, payload) in rows {
-        let row: Value = serde_json::from_str(&payload)?;
-        if let Some(path) = row["record"]["path"].as_str() {
-            if !packages.iter().any(|p| p.path == path)
-                && sources.iter().any(|s| source_contains(s, path))
-            {
-                store.db.execute(
-                    "DELETE FROM asset_observations WHERE scope=? AND id=?",
-                    params![scope, id],
-                )?;
-            }
-        }
-    }
-    Ok(())
+    let present: BTreeSet<_> = packages.iter().map(|p| p.path.as_str()).collect();
+    let absent = saved_paths(store, scope)?
+        .into_iter()
+        .filter(|path| {
+            !present.contains(path.as_str()) && sources.iter().any(|s| source_contains(s, path))
+        })
+        .collect();
+    retire_paths(store, scope, &absent)
 }
 
 fn has_table(db: &Connection, name: &str) -> Result<bool> {

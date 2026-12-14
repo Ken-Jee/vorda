@@ -474,6 +474,71 @@ fn summary_names_a_package_version_once_across_lockfiles() {
 }
 
 #[test]
+fn mailbox_pages_decode_only_the_requested_unread_messages() {
+    let temp = tempfile::tempdir().unwrap();
+    let state = temp.path();
+    let store = vorda::store::Store::open(state).unwrap();
+    // Only requested rows are valid JSON. Decoding even one extra payload fails the page.
+    store
+        .db
+        .execute_batch(
+            "WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<1001)
+         INSERT INTO messages(id,key,kind,payload,created)
+         SELECT n, 'key', 'new', CASE WHEN n IN (1,2,3,994,995,1001) THEN '{}'
+                                      ELSE 'invalid' END, 1.0 FROM ids;
+         INSERT INTO receipts(reader,message,seen,ack,snooze) VALUES
+             ('me',991,1,0,0), ('me',992,0,1,0), ('me',993,0,0,9999999999),
+             ('me',994,0,0,1), ('other',995,1,1,0);",
+        )
+        .unwrap();
+    drop(store);
+    let list = |after: i64, limit: usize| {
+        let request = json!({"method":"tools/call","params":{"name":"list",
+            "arguments":{"reader":"me","after":after,"limit":limit}}});
+        let result = mcp::call(state, &request, None, None)?;
+        let content = result["content"].as_array().unwrap();
+        Ok::<_, vorda::Error>(
+            content
+                .iter()
+                .map(|item| serde_json::from_str::<Value>(item["text"].as_str().unwrap()).unwrap())
+                .collect::<Vec<_>>(),
+        )
+    };
+    let later = list(990, 2).unwrap();
+    assert_eq!(later[0].as_array().unwrap().len(), 2);
+    assert_eq!(later[0][0]["id"], 994);
+    assert_eq!(later[0][1]["id"], 995);
+    assert_eq!(
+        later[1],
+        json!({"truncated":true,"returned":2,"remaining":6,"next_after":995})
+    );
+    assert_eq!(list(993, 2).unwrap(), later);
+    assert_eq!(list(994, 1).unwrap()[0][0]["id"], 995);
+    assert!(
+        list(995, 1).is_err(),
+        "invalid on-page JSON must still fail"
+    );
+    let last = list(1000, 100).unwrap();
+    assert_eq!(last.len(), 1);
+    assert_eq!(last[0][0]["id"], 1001);
+    assert_eq!(list(i64::MAX, 1).unwrap(), [json!([])]);
+
+    let (exit, out, stderr) = vorda(state, &["mail", "list", "--reader", "me", "--limit", "2"]);
+    assert_eq!(exit, 0, "{stderr}");
+    let first = list(0, 2).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), first[0]);
+    assert_eq!(first[1]["remaining"], 996);
+    assert!(stderr.contains("996 more"), "{stderr}");
+    let (exit, out, stderr) = vorda(state, &["mail", "list", "--reader", "me", "--id", "1001"]);
+    assert_eq!(exit, 0, "{stderr}");
+    assert_eq!(serde_json::from_str::<Value>(&out).unwrap(), last[0]);
+    assert!(stderr.is_empty(), "{stderr}");
+    let (exit, out, stderr) = vorda(state, &["hook", "--reader", "me"]);
+    assert_eq!(exit, 0, "{stderr}");
+    assert!(out.contains("998 unread"), "{out}");
+}
+
+#[test]
 fn mcp_list_is_bounded_and_pages_with_after() {
     let temp = tempfile::tempdir().unwrap();
     let (root, state) = project(temp.path(), 25);

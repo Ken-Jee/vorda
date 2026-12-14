@@ -1,6 +1,11 @@
 (function () {
   'use strict';
 
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = rangeText;
+    return;
+  }
+
   var GROUPS = { mcp: 'MCP', agents: 'Coding agents', frameworks: 'Agent frameworks', gateways: 'Gateways and runners' };
   var SEV_RANK = { Critical: 4, High: 3, Medium: 2, Low: 1 };
   var ICONS = {
@@ -146,8 +151,13 @@
   function rangeText(r) {
     var lo = r.introduced, up = r.fixed, last = r.last_affected;
     var from = lo && lo !== '0' ? 'From ' + lo + ' ' : '';
-    if (up) return lo && lo !== '0' ? 'From ' + lo + ' up to, but not including, ' + up : 'Every version before ' + up;
-    if (last) return from + (from ? 'up to and including ' : 'Up to and including ') + last;
+    var limit = (r.limits || []).join(' or ');
+    var cap = limit ? ' (also limited to versions before ' + limit + ')' : '';
+    if (last) return from + (from ? 'up to and including ' : 'Up to and including ') + last + cap;
+    if (up || limit) {
+      var before = from ? from + 'up to, but not including, ' : 'Every version before ';
+      return before + (up ? up + cap : limit + ', no fixed version listed');
+    }
     return lo && lo !== '0' ? 'From ' + lo + ', no fixed version listed' : 'Every version, no fixed version listed';
   }
 

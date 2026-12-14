@@ -6,7 +6,7 @@ Find known vulnerabilities in dependencies and on your machine (offline by defau
 
 ## Get started
 
-1. **Install.** Release v0.3.0 ships signed executables for five targets: Linux (`x86_64` and `arm64`, static musl builds with OpenSSL compiled in), macOS (`arm64` Apple silicon and `x86_64` Intel), and Windows (`x86_64`; Windows on Arm runs it under x64 emulation). Install `minisign` first so the installer checks signatures (key ID `57E5204A70E3811B`); without it, the installer checks SHA-256 only.
+1. **Install.** Release v0.3.1 ships signed executables for five targets: Linux (`x86_64` and `arm64`, static musl builds with OpenSSL compiled in), macOS (`arm64` Apple silicon and `x86_64` Intel), and Windows (`x86_64`; Windows on Arm runs it under x64 emulation). Install `minisign` first so the installer checks signatures (key ID `57E5204A70E3811B`); without it, the installer checks SHA-256 only.
 
    Linux and macOS:
 

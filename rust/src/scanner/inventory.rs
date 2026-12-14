@@ -3068,15 +3068,44 @@ fn walked_elsewhere(link: &Path, root: &Path) -> Option<PathBuf> {
     real.is_dir().then_some(real)
 }
 
+/// Only a successful directory listing can establish that a former input disappeared.
+/// The walk keeps this proof in memory, separate from user-visible input observations.
+#[derive(Default)]
+pub(crate) struct Walk {
+    listed: std::collections::HashSet<PathBuf>,
+}
+
+impl Walk {
+    pub(crate) fn inspected(&self, dir: &Path) -> bool {
+        self.listed.contains(dir)
+    }
+
+    pub(crate) fn absent(&self, path: &Path, excluded: &[PathBuf]) -> bool {
+        if !path.is_absolute() || excluded.iter().any(|e| path.starts_with(e)) {
+            return false;
+        }
+        // A whole subtree can disappear. Check its first missing component under
+        // a directory we actually visited. A failed stat or a link proves nothing.
+        let Some(child) = path
+            .ancestors()
+            .find(|p| p.parent().is_some_and(|d| self.inspected(d)))
+        else {
+            return false;
+        };
+        input::confirmed_missing(child)
+    }
+}
+
 pub fn collect(options: &InventoryOptions) -> Result<Record> {
-    collect_inventory(options, false)
+    collect_inventory(options, None)
 }
 
-pub(crate) fn collect_for_scan(options: &InventoryOptions) -> Result<Record> {
-    collect_inventory(options, true)
+pub(crate) fn collect_for_scan(options: &InventoryOptions, walk: &mut Walk) -> Result<Record> {
+    collect_inventory(options, Some(walk))
 }
 
-fn collect_inventory(options: &InventoryOptions, scan: bool) -> Result<Record> {
+fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) -> Result<Record> {
+    let scan = walk.is_some();
     if let Some(path) = &options.oci {
         let path = input::absolute(path)?;
         let result = super::container::inventory(&path, super::container::Limits::default());
@@ -3161,10 +3190,12 @@ fn collect_inventory(options: &InventoryOptions, scan: bool) -> Result<Record> {
                 }
             };
             work += 1;
+            let mut listed = true;
             for entry in entries {
                 let entry = match entry {
                     Ok(e) => e,
                     Err(e) => {
+                        listed = false;
                         errors.push(e.to_string());
                         continue;
                     }
@@ -3178,6 +3209,7 @@ fn collect_inventory(options: &InventoryOptions, scan: bool) -> Result<Record> {
                     }
                 {
                     errors.push(format!("{}: traversal work limit exceeded", root.display()));
+                    listed = false;
                     stack.clear();
                     break;
                 }
@@ -3203,6 +3235,7 @@ fn collect_inventory(options: &InventoryOptions, scan: bool) -> Result<Record> {
                 let metadata = match fs::symlink_metadata(&path) {
                     Ok(m) => m,
                     Err(e) => {
+                        listed = false;
                         errors.push(e.to_string());
                         continue;
                     }
@@ -3267,6 +3300,11 @@ fn collect_inventory(options: &InventoryOptions, scan: bool) -> Result<Record> {
                     files.push(path);
                 } else {
                     unread.push(path);
+                }
+            }
+            if listed {
+                if let Some(walk) = &mut walk {
+                    walk.listed.insert(dir);
                 }
             }
         }

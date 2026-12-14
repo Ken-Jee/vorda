@@ -55,8 +55,13 @@ def ranges_of(affected):
     for rng in affected.get("ranges", []):
         if rng.get("type") == "GIT":
             continue
+        # Limits constrain the entire range, regardless of event order. A version must
+        # be below at least one finite limit. Only fixed events identify a patch.
+        events = rng.get("events", [])
+        limits = [ev["limit"] for ev in events if ev.get("limit") and ev["limit"] != "*"]
+        start = len(out)
         cur = None
-        for ev in rng.get("events", []):
+        for ev in events:
             if "introduced" in ev:
                 if cur:
                     out.append(cur)
@@ -69,6 +74,9 @@ def ranges_of(affected):
                 cur = None
         if cur:
             out.append(cur)
+        if limits:
+            for interval in out[start:]:
+                interval["limits"] = limits
     return out
 
 

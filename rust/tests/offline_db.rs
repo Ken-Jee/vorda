@@ -2712,3 +2712,638 @@ fn compiled_requirements_are_complete_offline_but_plain_inputs_are_partial() {
         assert_eq!(result["coverage_evidence"]["status"], "partial");
     }
 }
+
+// Use the same on-disk inputs for the scan, its text summary, the Action and both dashboard views.
+const SAMPLE_DIRS: [&str; 10] = [
+    "test",
+    "Tests",
+    "testdata",
+    "web/__tests__",
+    "__fixtures__",
+    "fixtures",
+    "app/example",
+    "EXAMPLES",
+    "benchmark",
+    "Benchmarks/nested",
+];
+
+fn coverage_world(vulnerable: bool, skipped: usize) -> World {
+    let version = if vulnerable { "1.2.3" } else { "1.2.4" };
+    let w = world(&lock(&[("example", version)]));
+    publish(&w, "npm", &zip_of(&good_npm()));
+    assert_eq!(update(&w).0, 0);
+    for dir in &SAMPLE_DIRS[..skipped] {
+        fs::create_dir_all(w.root.join(dir)).unwrap();
+        fs::write(w.root.join(dir).join("package-lock.json"), "{").unwrap();
+    }
+    w
+}
+
+#[test]
+fn coverage_matrix_action_requires_complete_input_even_with_no_scan_errors() {
+    for skipped in [0, 1, 2, 5, 10] {
+        for vulnerable in [false, true] {
+            let w = coverage_world(vulnerable, skipped);
+            let status = if vulnerable {
+                "vulnerable"
+            } else {
+                "no-known-findings"
+            };
+            let coverage = if skipped == 0 { "complete" } else { "partial" };
+            let (code, result) = scan_json(&w, &["--offline-db"], &[]);
+            assert_eq!(code, if vulnerable { 3 } else { 0 }, "{result}");
+            assert_eq!(result["coverage_evidence"]["status"], coverage);
+            assert_eq!(result["errors"], json!([]));
+            let root = w.root.to_string_lossy();
+            let outputs = w.state.with_extension("out");
+            let sarif = w.state.with_extension("sarif");
+            for strict in [false, true] {
+                fs::write(&outputs, "").unwrap();
+                let (exit, out, err) = vorda(
+                    &w,
+                    &["action-scan"],
+                    &[
+                        ("VORDA_PATH", &format!("'{root}'")),
+                        ("VORDA_ADVISORY_INPUT", "offline-db"),
+                        ("VORDA_SARIF", &sarif.to_string_lossy()),
+                        ("GITHUB_OUTPUT", &outputs.to_string_lossy()),
+                        ("VORDA_FAIL", if strict { "true" } else { "false" }),
+                    ],
+                );
+                let written = fs::read_to_string(&outputs).unwrap();
+                assert_eq!(
+                    written,
+                    format!(
+                        "status={status}\nfindings={}\ncoverage={coverage}\nnot-assessed=0\n",
+                        usize::from(vulnerable)
+                    ),
+                    "{out}{err}"
+                );
+                let expected = if !strict {
+                    0
+                } else if vulnerable {
+                    1
+                } else if skipped > 0 {
+                    2
+                } else {
+                    0
+                };
+                assert_eq!(exit, expected, "{written}{out}{err}");
+                if skipped > 0 {
+                    assert!(out.contains("no SARIF") && out.contains("skipped"), "{out}");
+                    assert_eq!(out.contains("so this is not a pass"), strict, "{out}");
+                }
+            }
+            let (_, summary, _) = vorda(&w, &["scan", "--offline-db", "--root", &root], &[]);
+            assert_eq!(
+                summary.contains("Partial coverage"),
+                skipped > 0,
+                "{summary}"
+            );
+        }
+    }
+    assert!(include_str!("../../action.yml").contains("steps.scan.outputs.coverage == 'complete'"));
+}
+
+fn dashboard_coverage(w: &World, skipped: usize) {
+    use vorda::surfaces::dashboard::{data, views};
+    let snapshot = data::snapshot(&w.state, vorda::store::now(), None).unwrap();
+    let page =
+        |screen, filter| views::render(&snapshot, screen, "", filter, "", "", false).unwrap();
+    let (overview, coverage) = (page("overview", ""), page("findings", "coverage"));
+    assert_eq!(overview.contains("Nothing needs attention"), skipped == 0);
+    assert_eq!(coverage.contains("Coverage is complete"), skipped == 0);
+    let state = if skipped == 0 { "ok" } else { "partial" };
+    for item in ["projects", "hosts"] {
+        assert_eq!(snapshot[item][0]["scan"], state, "{item}");
+    }
+    if skipped > 0 {
+        let why = format!(
+            "{skipped} file{} skipped",
+            if skipped == 1 { "" } else { "s" }
+        );
+        assert!(overview.contains(&why) && coverage.contains(&why), "{why}");
+        assert!(coverage.contains("--json"));
+    }
+}
+
+#[test]
+fn coverage_matrix_dashboard_remembers_skipped_files_until_a_full_rescan() {
+    let w = coverage_world(false, 10);
+    for skipped in (0..=10).rev() {
+        assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+        dashboard_coverage(&w, skipped);
+        if skipped > 0 {
+            fs::remove_file(
+                w.root
+                    .join(SAMPLE_DIRS[skipped - 1])
+                    .join("package-lock.json"),
+            )
+            .unwrap();
+        }
+    }
+}
+
+#[test]
+fn coverage_matrix_older_scan_uses_its_own_checkpoint() {
+    let w = coverage_world(false, 1);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    let db = rusqlite::Connection::open(w.state.join("mail.db")).unwrap();
+    db.execute_batch("CREATE TABLE legacy AS SELECT host,started,finished,status,seconds,findings,errors,scan_scope,not_assessed FROM scans;
+                      DROP TABLE scans; ALTER TABLE legacy RENAME TO scans;").unwrap();
+    db.execute("UPDATE assessment_checkpoints SET payload=json_remove(payload, '$.coverage_evidence.skipped_files', '$.coverage_evidence.reason', '$.coverage_evidence.counts', '$.coverage_evidence.package_outcomes')", []).unwrap();
+    dashboard_coverage(&w, 1);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    db.execute("DELETE FROM assessment_checkpoints", [])
+        .unwrap();
+    dashboard_coverage(&w, 1);
+}
+
+fn saved_paths(w: &World) -> Vec<std::path::PathBuf> {
+    let db = rusqlite::Connection::open(w.state.join("mail.db")).unwrap();
+    let mut stmt = db.prepare("SELECT DISTINCT json_extract(payload,'$.record.path') FROM asset_observations ORDER BY 1").unwrap();
+    stmt.query_map([], |row| row.get::<_, String>(0))
+        .unwrap()
+        .map(|r| r.unwrap().into())
+        .collect()
+}
+
+#[test]
+fn coverage_matrix_only_proven_removals_retire_during_partial_discovery() {
+    let w = coverage_world(false, 0);
+    let mut saved = vec![w.root.join("package-lock.json")];
+    for dir in SAMPLE_DIRS {
+        let path = w.root.join(dir).join("package-lock.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::copy(&saved[0], &path).unwrap();
+        saved.push(path);
+    }
+    for (name, version) in [("flagged", "1.2.3"), ("clean", "1.2.4")] {
+        fs::create_dir(w.root.join(name)).unwrap();
+        fs::write(
+            w.root.join(name).join("package-lock.json"),
+            lock(&[("example", version)]),
+        )
+        .unwrap();
+    }
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 3);
+    assert_eq!(saved_paths(&w).len(), saved.len() + 2);
+    for name in ["flagged", "clean"] {
+        fs::remove_file(w.root.join(name).join("package-lock.json")).unwrap();
+    }
+    for path in &saved[1..] {
+        fs::write(path, "{").unwrap();
+    }
+    let (exit, result) = scan_json(&w, &["--offline-db"], &[]);
+    assert_eq!(exit, 0);
+    assert_eq!(result["coverage_evidence"]["status"], "partial");
+    saved.sort();
+    assert_eq!(saved_paths(&w), saved);
+    assert!(vorda::store::Store::open(&w.state)
+        .unwrap()
+        .active()
+        .unwrap()
+        .is_empty());
+    for path in saved {
+        fs::remove_file(path).unwrap();
+    }
+    let (_, empty) = scan_json(&w, &["--offline-db"], &[]);
+    assert_eq!(empty["coverage_evidence"]["status"], "complete");
+    assert!(saved_paths(&w).is_empty());
+}
+
+#[test]
+fn coverage_matrix_excluded_absent_and_completed_paths_keep_full_scan_findings() {
+    let w = coverage_world(true, 0);
+    let sub = w.root.join("sub");
+    for dir in SAMPLE_DIRS {
+        let child = sub.join(dir);
+        fs::create_dir_all(&child).unwrap();
+        fs::copy(
+            w.root.join("package-lock.json"),
+            child.join("package-lock.json"),
+        )
+        .unwrap();
+    }
+    let active = || {
+        vorda::store::Store::open(&w.state)
+            .unwrap()
+            .active()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 3);
+    assert_eq!(active(), 11);
+    for dir in SAMPLE_DIRS {
+        fs::remove_file(sub.join(dir).join("package-lock.json")).unwrap();
+    }
+    fs::write(
+        w.root.join("package-lock.json"),
+        lock(&[("example", "1.2.4")]),
+    )
+    .unwrap();
+    let (_, partial) = scan_json(
+        &w,
+        &["--offline-db", "--exclude", &sub.to_string_lossy()],
+        &[],
+    );
+    assert!(!partial["coverage_evidence"]["observations"]
+        .to_string()
+        .contains("observed-removal"));
+    assert_eq!(active(), 11);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert_eq!(active(), 0);
+}
+
+#[test]
+fn coverage_matrix_scoped_recheck_of_the_same_asset_cannot_close_another_scope() {
+    let w = coverage_world(true, 0);
+    fs::create_dir(w.root.join("sub")).unwrap();
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 3);
+    let sub = w.root.join("sub");
+    // Seeing the same key in a narrower scan must not transfer closure rights.
+    assert_eq!(
+        scan_json(
+            &w,
+            &["--offline-db", "--exclude", &sub.to_string_lossy()],
+            &[]
+        )
+        .0,
+        3
+    );
+    withdraw_example(&w);
+    let (_, result) = scan_json(
+        &w,
+        &[
+            "--offline-db",
+            "--exclude",
+            &w.root.join("sub").to_string_lossy(),
+        ],
+        &[],
+    );
+    assert_eq!(result["findings"], json!([]));
+    let active = || {
+        vorda::store::Store::open(&w.state)
+            .unwrap()
+            .active()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(active(), 1);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert_eq!(active(), 0);
+}
+
+#[test]
+fn coverage_matrix_counts_each_occurrence_only_after_a_successful_lookup() {
+    let w = coverage_world(false, 0);
+    for dir in SAMPLE_DIRS {
+        let path = w.root.join(dir);
+        fs::create_dir_all(&path).unwrap();
+        fs::copy(
+            w.root.join("package-lock.json"),
+            path.join("package-lock.json"),
+        )
+        .unwrap();
+    }
+    for (mode, expected, checked, text) in [
+        ("--online", 2, 0, "0 of 11 packages checked"),
+        ("--offline-db", 0, 11, "11 packages checked"),
+    ] {
+        let (code, result) = scan_json(&w, &[mode], &[]);
+        assert_eq!(code, expected);
+        assert_eq!(result["ecosystems"]["npm"]["assessed"], checked);
+        let outcomes = &result["coverage_evidence"]["package_outcomes"];
+        assert_eq!(
+            outcomes,
+            &json!(vec![if checked == 0 { "failed" } else { "checked" }; 11])
+        );
+        let (_, out, _) = vorda(
+            &w,
+            &["scan", mode, "--root", &w.root.to_string_lossy()],
+            &[],
+        );
+        assert!(out.lines().next().unwrap().contains(text), "{out}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn coverage_matrix_inaccessible_exclusion_is_not_evidence_of_removal() {
+    use std::os::unix::fs::PermissionsExt;
+    let w = coverage_world(false, 0);
+    let path = w.root.join("private");
+    fs::create_dir(&path).unwrap();
+    let file = path.join("package-lock.json");
+    fs::write(&file, lock(&[("example", "1.2.3")])).unwrap();
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 3);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    let (_, result) = scan_json(
+        &w,
+        &["--offline-db", "--exclude", &path.to_string_lossy()],
+        &[],
+    );
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(file.exists());
+    assert!(!result["coverage_evidence"]["observations"]
+        .to_string()
+        .contains("observed-removal"));
+    assert_eq!(
+        vorda::store::Store::open(&w.state)
+            .unwrap()
+            .active()
+            .unwrap()
+            .len(),
+        1
+    );
+    fs::remove_file(&file).unwrap();
+    // The excluded path itself also disappeared. An unmatched exclude is still a
+    // warning, but it cannot turn a previously excluded child into a checked one.
+    fs::remove_dir(&path).unwrap();
+    let (_, result) = scan_json(
+        &w,
+        &["--offline-db", "--exclude", &path.to_string_lossy()],
+        &[],
+    );
+    assert!(!result["coverage_evidence"]["observations"]
+        .to_string()
+        .contains("observed-removal"));
+    assert!(saved_paths(&w).contains(&file));
+    assert_eq!(result["coverage_evidence"]["reason"], "unverified-paths");
+    let (_, summary, _) = vorda(
+        &w,
+        &[
+            "scan",
+            "--offline-db",
+            "--root",
+            &w.root.to_string_lossy(),
+            "--exclude",
+            &path.to_string_lossy(),
+        ],
+        &[],
+    );
+    assert!(
+        summary.contains("Partial coverage") && summary.contains("verified"),
+        "{summary}"
+    );
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert!(!saved_paths(&w).contains(&file));
+}
+
+#[test]
+fn coverage_matrix_full_scan_protects_a_key_first_seen_with_an_exclusion() {
+    let w = coverage_world(true, 0);
+    let sub = w.root.join("sub");
+    fs::create_dir(&sub).unwrap();
+    let sub = sub.to_string_lossy();
+    let excluded = ["--offline-db", "--exclude", &sub];
+    assert_eq!(scan_json(&w, &excluded, &[]).0, 3);
+    let (code, full) = scan_json(&w, &["--offline-db"], &[]);
+    assert_eq!(code, 3);
+    assert_eq!(full["new_messages"], 0);
+    fs::write(
+        w.root.join("package-lock.json"),
+        lock(&[("example", "1.2.4")]),
+    )
+    .unwrap();
+    assert_eq!(scan_json(&w, &excluded, &[]).0, 0);
+    let active = || {
+        vorda::store::Store::open(&w.state)
+            .unwrap()
+            .active()
+            .unwrap()
+    };
+    let open = active();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0]["scan_scope"], full["scan_scope"]);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert!(active().is_empty());
+}
+
+fn withdraw_example(w: &World) {
+    let mut withdrawn = good_npm();
+    withdrawn[0].1 = record(npm(
+        "GHSA-test-0001",
+        "example",
+        json!([{"introduced":"0"},{"fixed":"1.2.3"}]),
+    ));
+    publish(w, "npm", &zip_of(&withdrawn));
+    let (code, out, err) = update(w);
+    assert_eq!(code, 0, "{out}{err}");
+}
+
+#[test]
+fn scope_matrix_positive_path_evidence_closes_saved_findings() {
+    let mut failed = Vec::new();
+    for transition in [
+        "same",
+        "parent",
+        "parent-reobserved",
+        "child",
+        "full-after-exclude",
+        "deleted-excluded-dir",
+    ] {
+        for change in ["fixed", "deleted", "withdrawn"] {
+            let mut w = world(&lock(&[("example", "1.2.3")]));
+            publish(&w, "npm", &zip_of(&good_npm()));
+            assert_eq!(update(&w).0, 0);
+            let project = w.root.clone();
+            let app = project.join("app");
+            let sub = project.join("sub");
+            fs::create_dir(&app).unwrap();
+            fs::create_dir(&sub).unwrap();
+            let file = app.join("package-lock.json");
+            fs::rename(project.join("package-lock.json"), &file).unwrap();
+            if transition.starts_with("parent") {
+                w.root = app.clone();
+            }
+            let sub_arg = sub.to_string_lossy();
+            let full = ["--offline-db"];
+            let exclude = ["--offline-db", "--exclude", &sub_arg];
+            let first: &[&str] = if transition.contains("exclude") {
+                &exclude
+            } else {
+                &full
+            };
+            let (exit, initial) = scan_json(&w, first, &[]);
+            assert_eq!(exit, 3);
+            let key = initial["findings"][0]["key"].as_str().unwrap();
+            w.root = if transition == "child" { app } else { project };
+            if transition == "parent-reobserved" {
+                assert_eq!(scan_json(&w, &full, &[]).0, 3);
+            }
+            if transition == "deleted-excluded-dir" {
+                fs::remove_dir(&sub).unwrap();
+            }
+            match change {
+                "fixed" => fs::write(&file, lock(&[("example", "1.2.4")])).unwrap(),
+                "deleted" => fs::remove_file(&file).unwrap(),
+                _ => withdraw_example(&w),
+            }
+            let (exit, checked) = scan_json(&w, &full, &[]);
+            assert_eq!(exit, 0, "{transition}/{change}: {checked}");
+            assert_eq!(checked["findings"], json!([]));
+            let saved = vorda::store::Store::open(&w.state).unwrap();
+            let closed: i64 = saved
+                .db
+                .query_row(
+                    "SELECT count(*) FROM messages WHERE key=? AND kind='closed'",
+                    [key],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let dashboard =
+                vorda::surfaces::dashboard::data::snapshot(&w.state, vorda::store::now(), None)
+                    .unwrap();
+            if !saved.active().unwrap().is_empty()
+                || closed != 1
+                || dashboard["projects"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|p| p["open"] != 0)
+            {
+                failed.push(format!("{transition}/{change}"));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "unclosed findings: {failed:?}");
+}
+
+fn open_project_findings(w: &World) -> usize {
+    vorda::store::Store::open(&w.state)
+        .unwrap()
+        .active()
+        .unwrap()
+        .iter()
+        .filter(|f| f.get("kind").and_then(Value::as_str) != Some("health"))
+        .count()
+}
+
+#[test]
+fn scope_matrix_only_verified_files_cross_roots() {
+    let mut w = coverage_world(true, 0);
+    let project = w.root.clone();
+    let app = project.join("app");
+    fs::create_dir(&app).unwrap();
+    let file = app.join("package-lock.json");
+    fs::rename(project.join("package-lock.json"), &file).unwrap();
+    w.root = app.clone();
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 3);
+    w.root = project;
+    fs::write(&file, "{").unwrap();
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 2);
+    assert_eq!(open_project_findings(&w), 1);
+    fs::remove_file(&file).unwrap();
+    let excluded = app.to_string_lossy();
+    for _ in 0..2 {
+        let (_, result) = scan_json(&w, &["--offline-db", "--exclude", &excluded], &[]);
+        assert!(!result["coverage_evidence"]["observations"]
+            .to_string()
+            .contains("observed-removal"));
+        assert_eq!(open_project_findings(&w), 1);
+        if app.exists() {
+            fs::remove_dir(&app).unwrap();
+        }
+    }
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert_eq!(open_project_findings(&w), 0);
+}
+
+#[test]
+fn scope_matrix_imported_paths_are_isolated_even_when_they_match_a_project() {
+    let w = coverage_world(false, 0);
+    let file = w.root.join("package-lock.json");
+    let inventory = w.state.with_extension("json");
+    let other = w.state.with_extension("other.json");
+    let list = |version: &str| {
+        json!({"status":"complete","observed":vorda::store::now(),"packages":[
+            {"name":"example","version":version,"ecosystem":"npm",
+             "scope":"runtime","origin":"project","path":file}
+        ]})
+        .to_string()
+    };
+    fs::write(&inventory, list("1.2.3")).unwrap();
+    fs::write(&other, list("1.2.4")).unwrap();
+    let scan = |input: &std::path::Path| {
+        scan_json(
+            &w,
+            &["--offline-db", "--inventory-file", &input.to_string_lossy()],
+            &[],
+        )
+        .0
+    };
+    assert_eq!(scan(&inventory), 3);
+    assert_eq!(scan(&other), 0);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert_eq!(open_project_findings(&w), 1);
+    fs::write(&inventory, list("1.2.4")).unwrap();
+    assert_eq!(scan(&inventory), 0);
+    assert_eq!(open_project_findings(&w), 0);
+}
+
+#[test]
+fn scope_matrix_machine_and_explicit_home_remain_separate() {
+    for machine_first in [false, true] {
+        let w = coverage_world(true, 0);
+        let home = w.root.to_string_lossy();
+        let scan = |machine: bool| {
+            if machine {
+                let (_, out, err) = vorda(
+                    &w,
+                    &["scan", "--offline-db", "--json"],
+                    // Do not mix the host's installed package managers into this fixture.
+                    &[("HOME", &home), ("USERPROFILE", &home), ("PATH", &home)],
+                );
+                let result: Value =
+                    serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}{err}"));
+                assert_eq!(result["machine"], true);
+                assert!(
+                    result["completed_paths"]
+                        .to_string()
+                        .contains("package-lock.json"),
+                    "{}",
+                    errors(&result)
+                );
+            } else {
+                scan_json(&w, &["--offline-db"], &[]);
+            }
+        };
+        scan(machine_first);
+        assert_eq!(open_project_findings(&w), 1);
+        fs::write(
+            w.root.join("package-lock.json"),
+            lock(&[("example", "1.2.4")]),
+        )
+        .unwrap();
+        scan(!machine_first);
+        assert_eq!(open_project_findings(&w), 1);
+        scan(machine_first);
+        assert_eq!(open_project_findings(&w), 0);
+    }
+}
+
+#[test]
+fn scope_matrix_legacy_project_finding_requires_a_verified_path() {
+    let w = coverage_world(true, 0);
+    let file = w.root.join("package-lock.json");
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 3);
+    let store = vorda::store::Store::open(&w.state).unwrap();
+    store
+        .db
+        .execute(
+            "UPDATE findings SET payload=json_remove(payload, '$.scan_scope')",
+            [],
+        )
+        .unwrap();
+    drop(store);
+    fs::write(&file, lock(&[("example", "1.2.4")])).unwrap();
+    scan_json(
+        &w,
+        &["--offline-db", "--exclude", &file.to_string_lossy()],
+        &[],
+    );
+    assert_eq!(open_project_findings(&w), 1);
+    assert_eq!(scan_json(&w, &["--offline-db"], &[]).0, 0);
+    assert_eq!(open_project_findings(&w), 0);
+}

@@ -35,20 +35,28 @@ pub fn absolute(path: &Path) -> Result<PathBuf> {
     Ok(normalized)
 }
 
+fn is_link(m: &fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        m.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    {
+        m.file_type().is_symlink()
+    }
+}
+
 pub fn linked(path: &Path) -> bool {
-    fs::symlink_metadata(path)
-        .map(|m| {
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt;
-                m.file_attributes() & 0x400 != 0
-            }
-            #[cfg(not(windows))]
-            {
-                m.file_type().is_symlink()
-            }
-        })
-        .unwrap_or(false)
+    fs::symlink_metadata(path).is_ok_and(|m| is_link(&m))
+}
+
+pub(super) fn confirmed_missing(child: &Path) -> bool {
+    child
+        .ancestors()
+        .skip(1)
+        .all(|parent| fs::symlink_metadata(parent).is_ok_and(|m| m.is_dir() && !is_link(&m)))
+        && fs::symlink_metadata(child).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
 }
 
 pub fn refuse_links(path: &Path) -> Result<()> {
