@@ -69,3 +69,103 @@ fn sarif_regions_match_json_spans() {
         (Some(7), Some(10))
     );
 }
+
+#[test]
+fn kubernetes_results_have_catalogue_entries() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "network.yaml",
+        "apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata: {name: legacy}
+spec:
+  allowedProcMountTypes: [Unmasked]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  ports: [{port: 443}]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: jobs}
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: read}
+subjects: [{kind: ServiceAccount, name: default}]
+roleRef: {kind: Role, name: reader, apiGroup: rbac.authorization.k8s.io}
+",
+    );
+    let sarif = run(dir.path(), "--sarif");
+    let run = &sarif["runs"][0];
+    let rules = run["tool"]["driver"]["rules"].as_array().unwrap();
+    let results = run["results"].as_array().unwrap();
+    for id in [
+        "psp-proc-mount",
+        "external-load-balancer",
+        "default-account-binding",
+        "service-account-token",
+    ] {
+        assert!(results.iter().any(|r| r["ruleId"] == id), "{id}");
+        assert_eq!(rules.iter().filter(|r| r["id"] == id).count(), 1, "{id}");
+    }
+}
+
+#[test]
+fn unencrypted_secrets_has_one_catalogue_entry_and_no_key_material() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "encryption.yaml",
+        "apiVersion: apiserver.config.k8s.io/v1
+kind: EncryptionConfiguration
+resources:
+- resources: [secrets]
+  providers:
+  - identity: {}
+  - aescbc: {keys: [{name: one, secret: DO_NOT_PRINT}]}
+",
+    );
+    let sarif = run(dir.path(), "--sarif");
+    assert!(!sarif.to_string().contains("DO_NOT_PRINT"));
+    assert_single_rule(&sarif, "unencrypted-secrets", 6);
+}
+
+fn assert_single_rule(sarif: &Value, id: &str, line: u64) {
+    let run = &sarif["runs"][0];
+    let rules = run["tool"]["driver"]["rules"].as_array().unwrap();
+    let results = run["results"].as_array().unwrap();
+    assert_eq!(rules.iter().filter(|r| r["id"] == id).count(), 1);
+    assert_eq!(results.len(), 1);
+    assert_eq!(results[0]["ruleId"], id);
+    assert_eq!(
+        results[0]["locations"][0]["physicalLocation"]["region"]["startLine"],
+        line
+    );
+}
+
+#[test]
+fn kubelet_client_ca_advice_has_one_catalogue_entry_and_the_empty_path_line() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        "kubelet.yaml",
+        "apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+protectKernelDefaults: true
+authentication:
+  x509:
+    clientCAFile: ''
+",
+    );
+    let sarif = run(dir.path(), "--sarif");
+    assert_single_rule(&sarif, "kubelet-client-ca", 6);
+}

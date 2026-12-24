@@ -171,17 +171,32 @@ pub(super) fn load(kind: &Kind, file: &Path, may_be_missing: bool) -> Result<Vec
 /// (every entry when `keep_unmatched`, as a staged scan reads only changed files), then a new
 /// entry without a reason for each finding no entry covers, sorted by path. Of two entries for
 /// the same fingerprint and path, the one with a reason is kept.
-pub(super) fn updated(mut entries: Vec<Entry>, result: &Value, keep_unmatched: bool) -> Vec<Entry> {
+pub(super) fn updated(entries: Vec<Entry>, result: &Value, keep_unmatched: bool) -> Vec<Entry> {
+    updated_with_aliases(entries, result, keep_unmatched, &HashMap::new())
+}
+
+/// Like [`updated`], also treating any legacy fingerprint in `aliases` (`canonical -> legacy`) as
+/// covering its renamed finding so existing reviewed entries stay valid without duplicates.
+pub(super) fn updated_with_aliases(
+    mut entries: Vec<Entry>,
+    result: &Value,
+    keep_unmatched: bool,
+    aliases: &HashMap<String, String>,
+) -> Vec<Entry> {
     let findings = result["findings"]
         .as_array()
         .into_iter()
         .flatten()
         .filter(|finding| finding["baseline_eligible"].as_bool() != Some(false))
         .collect::<Vec<_>>();
-    let found: HashSet<_> = findings
-        .iter()
-        .map(|finding| finding_key(finding))
-        .collect();
+    let mut found = HashSet::new();
+    for finding in &findings {
+        let key = finding_key(finding);
+        if let Some(legacy_fp) = aliases.get(&key.0) {
+            found.insert((legacy_fp.clone(), key.1.clone()));
+        }
+        found.insert(key);
+    }
     let mut seen = HashSet::new();
     entries.sort_by_key(|e| !e.reviewed());
     let mut kept: Vec<Entry> = entries
@@ -192,7 +207,10 @@ pub(super) fn updated(mut entries: Vec<Entry>, result: &Value, keep_unmatched: b
         .collect();
     for finding in findings {
         let (fingerprint, path) = finding_key(finding);
-        if seen.insert((fingerprint.clone(), path.clone())) {
+        let alias_seen = aliases
+            .get(&fingerprint)
+            .is_some_and(|legacy_fp| seen.contains(&(legacy_fp.clone(), path.clone())));
+        if !alias_seen && seen.insert((fingerprint.clone(), path.clone())) {
             kept.push(Entry {
                 fingerprint,
                 path,
@@ -250,6 +268,19 @@ pub(super) fn write(kind: &Kind, file: &Path, entries: &[Entry]) -> Result<()> {
 /// again. `stale` lists entries matching no finding, left out for a staged scan, which reads only
 /// changed files.
 pub(super) fn apply(kind: &Kind, result: &mut Value, entries: &[Entry], file: &Path, stale: bool) {
+    apply_with_aliases(kind, result, entries, file, stale, &HashMap::new());
+}
+
+/// Like [`apply`], also matching any legacy fingerprint in `aliases` (`canonical -> legacy`) so
+/// reviewed entries from a renamed rule keep suppressing findings and never go stale.
+pub(super) fn apply_with_aliases(
+    kind: &Kind,
+    result: &mut Value,
+    entries: &[Entry],
+    file: &Path,
+    stale: bool,
+    aliases: &HashMap<String, String>,
+) {
     let mut by_key = HashMap::new();
     // Of two entries for the same fingerprint and path, the one with a reason counts.
     for entry in entries {
@@ -260,16 +291,29 @@ pub(super) fn apply(kind: &Kind, result: &mut Value, entries: &[Entry], file: &P
     }
     let mut used = HashSet::new();
     // Entries for findings no baseline can accept: never stale, listed apart as ignored.
-    let mut unapprovable = HashSet::new();
+    let mut unapprovable = HashMap::new();
     let (mut accepted, mut needs_reason) = (0, 0);
     for finding in result["findings"].as_array_mut().into_iter().flatten() {
         let key = finding_key(finding);
+        let alias_key = aliases.get(&key.0).map(|fp| (fp.clone(), key.1.clone()));
         if finding["baseline_eligible"].as_bool() == Some(false) {
-            unapprovable.insert(key);
             finding["accepted"] = json!(false);
+            let rule = finding["rule"].as_str().unwrap_or_default();
+            unapprovable.insert(key, rule);
+            if let Some(ak) = alias_key {
+                unapprovable.insert(ak, rule);
+            }
             continue;
         }
-        let entry = by_key.get(&key);
+        let direct = by_key.get(&key).copied();
+        let aliased = alias_key.as_ref().and_then(|ak| by_key.get(ak).copied());
+        let (matched_key, entry) = match (direct, aliased) {
+            (Some(d), _) if d.reviewed() => (Some(key), Some(d)),
+            (_, Some(a)) if a.reviewed() => (alias_key, Some(a)),
+            (Some(d), _) => (Some(key), Some(d)),
+            (None, Some(a)) => (alias_key, Some(a)),
+            (None, None) => (None, None),
+        };
         let reviewed = entry.is_some_and(|e| e.reviewed());
         match entry {
             Some(entry) if reviewed => {
@@ -279,8 +323,8 @@ pub(super) fn apply(kind: &Kind, result: &mut Value, entries: &[Entry], file: &P
             Some(_) => needs_reason += 1,
             None => {}
         }
-        if entry.is_some() {
-            used.insert(key);
+        if let Some(mk) = matched_key {
+            used.insert(mk);
         }
         finding["accepted"] = json!(reviewed);
     }
@@ -291,8 +335,14 @@ pub(super) fn apply(kind: &Kind, result: &mut Value, entries: &[Entry], file: &P
     });
     let ignored: Vec<_> = entries
         .iter()
-        .filter(|e| unapprovable.contains(&e.key()))
-        .map(Entry::to_json)
+        .filter_map(|entry| {
+            let rule = unapprovable.get(&entry.key())?;
+            let mut ignored = entry.to_json();
+            if entry.rule.is_empty() {
+                ignored["rule"] = json!(rule);
+            }
+            Some(ignored)
+        })
         .collect();
     if !ignored.is_empty() {
         summary["ignored"] = json!(ignored);
@@ -300,12 +350,24 @@ pub(super) fn apply(kind: &Kind, result: &mut Value, entries: &[Entry], file: &P
     if stale {
         summary["stale"] = entries
             .iter()
-            .filter(|e| !used.contains(&e.key()) && !unapprovable.contains(&e.key()))
+            .filter(|e| !used.contains(&e.key()) && !unapprovable.contains_key(&e.key()))
             .map(Entry::to_json)
             .collect();
     }
     result["baseline"] = summary;
     result["status"] = json!((kind.status)(result));
+}
+
+fn unknown_iam_recipient(row: &Value) -> bool {
+    matches!(
+        row["rule"].as_str(),
+        Some(
+            "tf-aws-iam-sensitive-read-any-resource"
+                | "tf-aws-iam-admin-policy"
+                | "tf-aws-iam-full-iam-access"
+                | "tf-aws-iam-passrole-any-resource"
+        )
+    )
 }
 
 /// Notes on stderr about the baseline: what was written, findings it can never accept, entries
@@ -319,9 +381,17 @@ pub(super) fn notes(result: &Value, written: Option<usize>) {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|finding| finding["baseline_eligible"].as_bool() == Some(false))
+            .filter(|finding| finding["baseline_eligible"].as_bool() == Some(false));
+        let unknown = unapprovable
+            .clone()
+            .filter(|f| unknown_iam_recipient(f))
             .count();
-        match unapprovable {
+        match unknown {
+            0 => {}
+            1 => eprintln!("1 finding was not written: the IAM policy recipient is unknown. Resolve the recipient before approving this finding."),
+            n => eprintln!("{n} findings were not written: the IAM policy recipients are unknown. Resolve the recipients before approving these findings."),
+        }
+        match unapprovable.count() - unknown {
             0 => {}
             1 => eprintln!("1 finding was not written: public resource policies cannot be baseline-approved and are always shown."),
             n => eprintln!("{n} findings were not written: public resource policies cannot be baseline-approved and are always shown."),
@@ -332,7 +402,14 @@ pub(super) fn notes(result: &Value, written: Option<usize>) {
         1 => eprintln!("1 finding is in the baseline without a reason, so it still counts; add a reason to accept it."),
         n => eprintln!("{n} findings are in the baseline without a reason, so they still count; add a reason to accept them."),
     }
-    match summary["ignored"].as_array().map_or(0, Vec::len) {
+    let ignored = summary["ignored"].as_array().into_iter().flatten();
+    let unknown = ignored.clone().filter(|e| unknown_iam_recipient(e)).count();
+    match unknown {
+        0 => {}
+        1 => eprintln!("1 baseline entry is ignored because the IAM policy recipient is unknown (see --json)."),
+        n => eprintln!("{n} baseline entries are ignored because the IAM policy recipients are unknown (see --json)."),
+    }
+    match ignored.count() - unknown {
         0 => {}
         1 => eprintln!("1 baseline entry is ignored: it names a public resource policy, which cannot be baseline-approved; remove it (see --json)."),
         n => eprintln!("{n} baseline entries are ignored: they name public resource policies, which cannot be baseline-approved; remove them (see --json)."),

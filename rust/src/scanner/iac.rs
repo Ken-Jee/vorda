@@ -139,6 +139,8 @@ fn looks_like_dockerfile(path: &Path) -> bool {
         .any(|rest| rest.starts_with(['-', '_']) && rest.len() > 1)
 }
 
+const BOM: &str = "\u{feff}";
+
 fn shown(path: &Path) -> String {
     redact(&path.display().to_string())
 }
@@ -167,13 +169,17 @@ impl Report {
     }
 }
 
-fn read(path: &Path) -> std::io::Result<String> {
+/// The file's text, without the byte-order mark some Windows editors write first.
+fn read(path: &Path, limit: u64) -> std::io::Result<String> {
     let mut data = Vec::new();
-    open(path)?.take(MAX_FILE + 1).read_to_end(&mut data)?;
-    if data.len() as u64 > MAX_FILE {
+    open(path)?.take(limit + 1).read_to_end(&mut data)?;
+    if data.len() as u64 > limit {
         return Err(std::io::Error::other(format!(
-            "larger than {MAX_FILE} bytes (not read)"
+            "larger than {limit} bytes (not read)"
         )));
+    }
+    if data.starts_with(BOM.as_bytes()) {
+        data.drain(..BOM.len());
     }
     String::from_utf8(data).map_err(|_| std::io::Error::other("not valid UTF-8 text"))
 }
@@ -277,7 +283,7 @@ fn supports_docker_frontend(text: &str) -> bool {
 
 fn check_dockerfile(path: &Path, report: &mut Report) {
     let name = shown(path);
-    let text = match read(path) {
+    let text = match read(path, MAX_FILE) {
         Ok(text) => text,
         Err(error) => return report.error(&name, &error.to_string()),
     };
@@ -361,6 +367,7 @@ fn manifest_name(path: &Path) -> bool {
 /// Whether text has a line starting with an `apiVersion` and a line starting with a `kind` key
 /// (after indentation, a `- ` or a quote), as a manifest does, or holds both as quoted JSON keys.
 fn mentions_object(text: &str) -> bool {
+    let text = text.strip_prefix(BOM).unwrap_or(text);
     let key = |name: &str| {
         text.lines().any(|line| {
             let line = line.trim_start().trim_start_matches(['-', ' ', '{', '"']);
@@ -394,7 +401,7 @@ fn check_manifest(path: &Path, named: bool, report: &mut Report) {
     if !named && !mentions_object(&String::from_utf8_lossy(&head)) {
         return;
     }
-    let text = match read(path) {
+    let text = match read(path, MAX_FILE) {
         Ok(text) => text,
         // Large JSON in a walk is nearly always data (API schemas, dashboards), not a manifest.
         Err(_) if !named && big_json(path) => return report.skip(
@@ -802,7 +809,11 @@ fn text(result: &Value, terminal: Option<bool>) -> String {
         None => "no issues found",
     };
     // An incomplete result never reads as clean.
+    let unread_files = terraform::unread_files(result);
     let summary = match (open.len(), list("errors").len()) {
+        (0, 0) if result["files_scanned"].as_u64() == Some(0) && !unread_files.is_empty() => {
+            "Not a clean result (exit 2): no files could be checked".to_string()
+        }
         (0, 0) if result["files_scanned"].as_u64() == Some(0) => {
             "Not a clean result (exit 2): no Dockerfiles, Containerfiles, Kubernetes manifests or Terraform files found".to_string()
         }
@@ -827,6 +838,9 @@ fn text(result: &Value, terminal: Option<bool>) -> String {
         1 => format!("{summary}; 1 setting could not be checked (see --json).\n"),
         n => format!("{summary}; {n} settings could not be checked (see --json).\n"),
     });
+    for file in unread_files {
+        out.push_str(&format!("Not checked {}\n", plain(&file)));
+    }
     out
 }
 
@@ -846,7 +860,7 @@ pub fn command(args: &[String]) -> Result<i32> {
 }
 
 /// Each rule with the one line SARIF shows for it.
-const RULES: [(&str, &str); 42] = [
+const RULES: [(&str, &str); 47] = [
     (
         "apiserver-audit",
         "API server audit policy or output is missing",
@@ -860,8 +874,16 @@ const RULES: [(&str, &str); 42] = [
         "etcd peer TLS is missing a TLS or authentication setting",
     ),
     (
+        "unencrypted-secrets",
+        "API server configuration writes new Secrets without encryption",
+    ),
+    (
         "kubelet-anonymous-auth",
         "Kubelet allows anonymous authentication",
+    ),
+    (
+        "kubelet-client-ca",
+        "Kubelet configuration omits the client certificate authority",
     ),
     (
         "kubelet-kernel-defaults",
@@ -907,7 +929,7 @@ const RULES: [(&str, &str); 42] = [
         "host-namespaces",
         "Pod shares host network, PID or IPC namespace",
     ),
-    ("host-path", "Pod mounts a hostPath volume"),
+    ("host-path", "Volume uses a path on the host"),
     (
         "privilege-escalation",
         "Container does not set allowPrivilegeEscalation to false",
@@ -942,7 +964,7 @@ const RULES: [(&str, &str); 42] = [
     ),
     (
         "service-account-token",
-        "Pod does not set automountServiceAccountToken to false",
+        "Pod or service account permits automatic token mounting",
     ),
     ("rbac-wildcard", "Role rule uses * for verbs or resources"),
     ("rbac-secrets", "Role can get, list or watch Secrets"),
@@ -962,7 +984,16 @@ const RULES: [(&str, &str); 42] = [
         "privileged-binding",
         "Binding grants cluster-admin or binds a broad built-in subject",
     ),
+    (
+        "default-account-binding",
+        "Role assigned to a default service account",
+    ),
+    (
+        "external-load-balancer",
+        "Service requests an external load balancer",
+    ),
     ("service-external-ip", "Service sets externalIPs"),
+    ("helm-tiller", "Manifest matches Helm 2's Tiller server"),
     ("node-port", "Service uses type NodePort"),
     (
         "default-namespace",
@@ -1043,12 +1074,25 @@ fn sarif_log(result: &Value) -> Value {
             .map(|note| format!("{}: {}", text(note, "path"), text(note, "reason"))),
     );
     // An unknown result never reads as a successful run, even with nothing listed in errors.
+    let mut unread = terraform::unread_files(result);
+    if problems.is_empty() && result["status"] == "unknown" {
+        problems.append(&mut unread);
+    }
     if problems.is_empty() && result["status"] == "unknown" {
         problems.push(
             "no Dockerfiles, Containerfiles, Kubernetes manifests or Terraform files found".into(),
         );
     }
     let mut log = sarif::log(&rules, &findings, &problems);
+    if let Some(notes) =
+        log["runs"][0]["invocations"][0]["toolExecutionNotifications"].as_array_mut()
+    {
+        notes.extend(
+            unread
+                .iter()
+                .map(|text| json!({"level": "note", "message": {"text": text}})),
+        );
+    }
     let unchecked = list("unchecked");
     let count = unchecked
         .iter()

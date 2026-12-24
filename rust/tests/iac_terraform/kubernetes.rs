@@ -370,6 +370,43 @@ resource "kubernetes_service" "web" {
     }
 }
 
+#[test]
+fn load_balancer_scope_matches_the_service_manifest() {
+    for resource in ["kubernetes_service", "kubernetes_service_v1"] {
+        let tf = format!(
+            r#"resource "{resource}" "web" {{
+  metadata {{
+    name = "web"
+    annotations = {{
+      "service.beta.kubernetes.io/aws-load-balancer-scheme" = "internet-facing"
+    }}
+  }}
+  spec {{
+    type = "LoadBalancer"
+    port {{ port = 443 }}
+  }}
+}}
+"#
+        );
+        let yaml = "apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-scheme: internet-facing
+spec:
+  type: LoadBalancer
+  ports: [{port: 443}]
+";
+        assert_eq!(same(&tf, yaml), ["external-load-balancer"]);
+        assert!(same(
+            &tf.replace("internet-facing", "internal"),
+            &yaml.replace("internet-facing", "internal"),
+        )
+        .is_empty());
+    }
+}
+
 /// KICS and older configurations write blocks in attribute syntax, and provider v1 wrote
 /// `limits` as a block; both read as the same manifest.
 #[test]
@@ -1163,4 +1200,710 @@ fn reruns_for_computed_names_share_the_work_budget() {
     let (terraform, _) = big_pod(&apparmor(9), 1, "var.name", 3000);
     let (code, result) = scan_file("main.tf", &terraform);
     assert_not_checked(code, &result);
+}
+
+#[test]
+fn pod_security_policy_matches_its_manifest_in_both_versions() {
+    for resource in [
+        "kubernetes_pod_security_policy",
+        "kubernetes_pod_security_policy_v1beta1",
+    ] {
+        // Hardened policy: clean in both Terraform and YAML, including repeated list blocks.
+        let clean_tf = format!(
+            r#"resource "{resource}" "restricted" {{
+  metadata {{
+    name = "restricted"
+  }}
+  spec {{
+    privileged                 = false
+    allow_privilege_escalation = false
+    host_network               = false
+    host_pid                   = false
+    host_ipc                   = false
+    read_only_root_filesystem  = true
+    required_drop_capabilities = ["ALL"]
+    allowed_capabilities       = ["NET_BIND_SERVICE"]
+    allowed_unsafe_sysctls     = ["net.ipv4.tcp_syncookies"]
+    volumes                    = ["configMap", "emptyDir", "hostPath"]
+    allowed_host_paths {{
+      path_prefix = "/var/log/app"
+      read_only   = true
+    }}
+    allowed_host_paths {{
+      path_prefix = "/etc/ssl/certs"
+      read_only   = true
+    }}
+    allowed_flex_volumes {{
+      driver = "example/a"
+    }}
+    allowed_flex_volumes {{
+      driver = "example/b"
+    }}
+    host_ports {{
+      min = 8080
+      max = 8080
+    }}
+    host_ports {{
+      min = 8443
+      max = 8443
+    }}
+    run_as_user {{
+      rule = "MustRunAs"
+      range {{
+        min = 1000
+        max = 2000
+      }}
+      range {{
+        min = 3000
+        max = 4000
+      }}
+    }}
+    run_as_group {{
+      rule = "MustRunAs"
+      range {{
+        min = 1000
+        max = 2000
+      }}
+      range {{
+        min = 3000
+        max = 4000
+      }}
+    }}
+    supplemental_groups {{
+      rule = "MustRunAs"
+      range {{
+        min = 1000
+        max = 65535
+      }}
+    }}
+    fs_group {{
+      rule = "MustRunAs"
+      range {{
+        min = 1000
+        max = 65535
+      }}
+    }}
+    se_linux {{
+      rule = "RunAsAny"
+    }}
+  }}
+}}
+"#
+        );
+        let clean_yaml = r#"apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: restricted
+spec:
+  privileged: false
+  allowPrivilegeEscalation: false
+  hostNetwork: false
+  hostPID: false
+  hostIPC: false
+  readOnlyRootFilesystem: true
+  requiredDropCapabilities: [ALL]
+  allowedCapabilities: [NET_BIND_SERVICE]
+  allowedUnsafeSysctls: [net.ipv4.tcp_syncookies]
+  volumes: [configMap, emptyDir, hostPath]
+  allowedHostPaths:
+  - pathPrefix: /var/log/app
+    readOnly: true
+  - pathPrefix: /etc/ssl/certs
+    readOnly: true
+  allowedFlexVolumes:
+  - driver: example/a
+  - driver: example/b
+  hostPorts:
+  - min: 8080
+    max: 8080
+  - min: 8443
+    max: 8443
+  runAsUser:
+    rule: MustRunAs
+    ranges:
+    - min: 1000
+      max: 2000
+    - min: 3000
+      max: 4000
+  runAsGroup:
+    rule: MustRunAs
+    ranges:
+    - min: 1000
+      max: 2000
+    - min: 3000
+      max: 4000
+  supplementalGroups:
+    rule: MustRunAs
+    ranges:
+    - min: 1000
+      max: 65535
+  fsGroup:
+    rule: MustRunAs
+    ranges:
+    - min: 1000
+      max: 65535
+  seLinux:
+    rule: RunAsAny
+"#;
+        assert!(same(&clean_tf, clean_yaml).is_empty(), "{resource}");
+
+        // Permissive policy: every PSP rule matches its YAML manifest one-for-one.
+        let open_tf = format!(
+            r#"resource "{resource}" "open" {{
+  metadata {{
+    name = "open"
+  }}
+  spec {{
+    privileged                 = true
+    allow_privilege_escalation = true
+    host_network               = true
+    host_pid                   = true
+    host_ipc                   = true
+    allowed_capabilities       = ["SYS_ADMIN"]
+    default_add_capabilities   = ["NET_ADMIN"]
+    required_drop_capabilities = ["KILL"]
+    allowed_unsafe_sysctls     = ["kernel.msg*"]
+    allowed_proc_mount_types   = ["Default", "Unmasked"]
+    volumes                    = ["hostPath"]
+    allowed_host_paths {{
+      path_prefix = "/etc"
+      read_only   = true
+    }}
+    allowed_host_paths {{
+      path_prefix = "/var/run"
+    }}
+    run_as_user {{
+      rule = "RunAsAny"
+    }}
+    supplemental_groups {{
+      rule = "MustRunAs"
+      range {{
+        min = 100
+        max = 200
+      }}
+      range {{
+        min = 0
+        max = 10
+      }}
+    }}
+    fs_group {{
+      rule = "MayRunAs"
+      range {{
+        min = 0
+        max = 65535
+      }}
+    }}
+  }}
+}}
+"#
+        );
+        let open_yaml = r#"apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: open
+spec:
+  privileged: true
+  allowPrivilegeEscalation: true
+  hostNetwork: true
+  hostPID: true
+  hostIPC: true
+  allowedCapabilities: [SYS_ADMIN]
+  defaultAddCapabilities: [NET_ADMIN]
+  requiredDropCapabilities: [KILL]
+  allowedUnsafeSysctls: ["kernel.msg*"]
+  allowedProcMountTypes: [Default, Unmasked]
+  volumes: [hostPath]
+  allowedHostPaths:
+  - pathPrefix: /etc
+    readOnly: true
+  - pathPrefix: /var/run
+  runAsUser:
+    rule: RunAsAny
+  supplementalGroups:
+    rule: MustRunAs
+    ranges:
+    - min: 100
+      max: 200
+    - min: 0
+      max: 10
+  fsGroup:
+    rule: MayRunAs
+    ranges:
+    - min: 0
+      max: 65535
+"#;
+        let found = same(&open_tf, open_yaml);
+        for rule in [
+            "psp-privileged",
+            "psp-host-namespaces",
+            "psp-privilege-escalation",
+            "psp-capabilities",
+            "psp-net-raw",
+            "psp-host-path",
+            "psp-proc-mount",
+            "psp-root",
+            "psp-unsafe-sysctls",
+        ] {
+            assert!(
+                found.iter().any(|r| r == rule),
+                "{resource} missing {rule}: {found:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn pod_security_policy_attribute_syntax_empty_lists_and_lines() {
+    // Attribute syntax for allowed_host_paths and range, plus unrestricted empty allowed_host_paths.
+    let attr_tf = r#"resource "kubernetes_pod_security_policy" "attr" {
+  metadata {
+    name = "attr"
+  }
+  spec {
+    privileged                 = false
+    allow_privilege_escalation = false
+    required_drop_capabilities = ["ALL"]
+    volumes                    = ["hostPath"]
+    allowed_host_paths         = []
+    run_as_user = {
+      rule = "MustRunAs"
+      range = [
+        { min = 0, max = 100 }
+      ]
+    }
+  }
+}
+"#;
+    let attr_yaml = r#"apiVersion: policy/v1beta1
+kind: PodSecurityPolicy
+metadata:
+  name: attr
+spec:
+  privileged: false
+  allowPrivilegeEscalation: false
+  requiredDropCapabilities: [ALL]
+  volumes: [hostPath]
+  allowedHostPaths: []
+  runAsUser:
+    rule: MustRunAs
+    ranges:
+    - min: 0
+      max: 100
+"#;
+    let found = same(attr_tf, attr_yaml);
+    assert_eq!(found, ["psp-host-path", "psp-root"]);
+
+    // Exact Terraform line marks on PSP findings.
+    let lined = r#"resource "kubernetes_pod_security_policy" "lines" {
+  metadata {
+    name = "lines"
+  }
+  spec {
+    privileged                 = true
+    allow_privilege_escalation = true
+    host_pid                   = true
+    allowed_unsafe_sysctls     = ["kernel.msg*"]
+    required_drop_capabilities = ["KILL"]
+    run_as_user {
+      rule = "RunAsAny"
+    }
+  }
+}
+"#;
+    let result = scan_terraform(lined);
+    assert_unchecked(&result, &[]);
+    let line_of = |rule: &str| -> u64 {
+        result["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["rule"] == rule)
+            .unwrap()["line"]
+            .as_u64()
+            .unwrap()
+    };
+    assert_eq!(line_of("psp-privileged"), 6);
+    assert_eq!(line_of("psp-privilege-escalation"), 7);
+    assert_eq!(line_of("psp-host-namespaces"), 8);
+    assert_eq!(line_of("psp-unsafe-sysctls"), 9);
+    assert_eq!(line_of("psp-net-raw"), 10);
+    assert_eq!(line_of("psp-root"), 11);
+}
+
+#[test]
+fn pod_security_policy_adversarial_and_unchecked_forms() {
+    let cases: &[(&str, &str, &str)] = &[
+        (
+            "computed privileged",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec { privileged = var.priv }
+}"#,
+            "value",
+        ),
+        (
+            "computed capability list item",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    allow_privilege_escalation = false
+    required_drop_capabilities = [var.cap]
+  }
+}"#,
+            "value",
+        ),
+        (
+            "computed range min",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    allow_privilege_escalation = false
+    required_drop_capabilities = ["ALL"]
+    run_as_user {
+      rule = "MustRunAs"
+      range {
+        min = var.uid
+        max = 65535
+      }
+    }
+  }
+}"#,
+            "value",
+        ),
+        (
+            "dynamic allowed_host_paths",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    dynamic "allowed_host_paths" {
+      for_each = var.paths
+      content { path_prefix = allowed_host_paths.value }
+    }
+  }
+}"#,
+            "allowed_host_paths",
+        ),
+        (
+            "duplicate run_as_user block",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    run_as_user { rule = "MustRunAsNonRoot" }
+    run_as_user { rule = "RunAsAny" }
+  }
+}"#,
+            "run_as_user",
+        ),
+        (
+            "dynamic range block",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    run_as_user {
+      rule = "MustRunAs"
+      dynamic "range" {
+        for_each = var.ranges
+        content {
+          min = 1000
+          max = 2000
+        }
+      }
+    }
+  }
+}"#,
+            "range",
+        ),
+        (
+            "block and attribute allowed_host_paths mixed",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    allowed_host_paths = []
+    allowed_host_paths {
+      path_prefix = "/tmp"
+      read_only   = true
+    }
+  }
+}"#,
+            "block",
+        ),
+        (
+            "count expansion",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  count = 1
+  metadata { name = "p" }
+  spec { privileged = true }
+}"#,
+            "count",
+        ),
+        (
+            "range under wrong parent repeated",
+            r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = "p" }
+  spec {
+    range {
+      min = 1
+      max = 2
+    }
+    range {
+      min = 3
+      max = 4
+    }
+  }
+}"#,
+            "range",
+        ),
+    ];
+    for &(label, source, want_value) in cases {
+        let result = scan_terraform(source);
+        assert_eq!(result["findings"], json!([]), "{label}: {result}");
+        let rows = result["unchecked"].as_array().unwrap();
+        assert_eq!(rows.len(), 1, "{label}: {result}");
+        assert_eq!(rows[0]["value"], want_value, "{label}: {result}");
+    }
+
+    // Non-existent _v1 PSP resource type stays unsupported (walks resource + nested blocks).
+    let v1_psp = scan_terraform(
+        r#"resource "kubernetes_pod_security_policy_v1" "p" {
+  metadata { name = "p" }
+  spec { privileged = true }
+}"#,
+    );
+    assert_eq!(v1_psp["findings"], json!([]), "{v1_psp}");
+    assert_unchecked(
+        &v1_psp,
+        &[
+            ("kubernetes_pod_security_policy_v1.p", "resource"),
+            ("kubernetes_pod_security_policy_v1.p.metadata", "metadata"),
+            ("kubernetes_pod_security_policy_v1.p.spec", "spec"),
+        ],
+    );
+
+    // Computed metadata.name is unread, so PSP stays checked.
+    let computed_name = r#"resource "kubernetes_pod_security_policy" "p" {
+  metadata { name = var.name }
+  spec {
+    privileged                 = true
+    allow_privilege_escalation = false
+    required_drop_capabilities = ["ALL"]
+  }
+}"#;
+    let result = scan_terraform(computed_name);
+    assert_unchecked(&result, &[]);
+    assert_eq!(rules(&result), ["psp-privileged"]);
+}
+
+#[test]
+fn pod_security_policy_allow_privilege_escalation_provider_default() {
+    // Omitting allow_privilege_escalation (or setting it to null) sends false in the HashiCorp
+    // kubernetes provider, so hardened policies stay clean in both resource versions and both
+    // block and attribute syntax.
+    for resource in [
+        "kubernetes_pod_security_policy",
+        "kubernetes_pod_security_policy_v1beta1",
+    ] {
+        let omitted = format!(
+            r#"resource "{resource}" "safe" {{
+  metadata {{ name = "safe" }}
+  spec {{
+    privileged                 = false
+    required_drop_capabilities = ["ALL"]
+    run_as_user {{ rule = "MustRunAsNonRoot" }}
+    supplemental_groups {{
+      rule = "MustRunAs"
+      range {{
+        min = 1000
+        max = 65535
+      }}
+    }}
+    fs_group {{
+      rule = "MustRunAs"
+      range {{
+        min = 1000
+        max = 65535
+      }}
+    }}
+  }}
+}}"#
+        );
+        let res = scan_terraform(&omitted);
+        assert_unchecked(&res, &[]);
+        assert_eq!(
+            rules(&res),
+            Vec::<String>::new(),
+            "{resource} omitted: {res}"
+        );
+
+        let explicit_null = omitted.replace(
+            "privileged                 = false",
+            "privileged                 = false\n    allow_privilege_escalation = null",
+        );
+        let res = scan_terraform(&explicit_null);
+        assert_unchecked(&res, &[]);
+        assert_eq!(rules(&res), Vec::<String>::new(), "{resource} null: {res}");
+
+        let explicit_false = omitted.replace(
+            "privileged                 = false",
+            "privileged                 = false\n    allow_privilege_escalation = false",
+        );
+        let res = scan_terraform(&explicit_false);
+        assert_unchecked(&res, &[]);
+        assert_eq!(rules(&res), Vec::<String>::new(), "{resource} false: {res}");
+
+        let explicit_true = omitted.replace(
+            "privileged                 = false",
+            "privileged                 = false\n    allow_privilege_escalation = true",
+        );
+        let res = scan_terraform(&explicit_true);
+        assert_unchecked(&res, &[]);
+        assert_eq!(
+            rules(&res),
+            ["psp-privilege-escalation"],
+            "{resource} true: {res}"
+        );
+        assert_eq!(res["findings"][0]["severity"], "high");
+        assert_eq!(res["findings"][0]["line"], 5);
+
+        let computed = omitted.replace(
+            "privileged                 = false",
+            "privileged                 = false\n    allow_privilege_escalation = var.allow_pe",
+        );
+        let res = scan_terraform(&computed);
+        assert_eq!(res["findings"], json!([]), "{resource} computed: {res}");
+        assert_unchecked(&res, &[(format!("{resource}.safe").as_str(), "value")]);
+
+        let invalid = omitted.replace(
+            "privileged                 = false",
+            "privileged                 = false\n    allow_privilege_escalation = \"maybe\"",
+        );
+        let res = scan_terraform(&invalid);
+        assert_eq!(res["findings"], json!([]), "{resource} invalid: {res}");
+        assert_eq!(
+            res["unchecked"][0]["reason"],
+            "PodSecurityPolicy setting is not a boolean"
+        );
+    }
+
+    // Attribute syntax for spec also applies the provider default for omitted and null values.
+    let attr_omitted = r#"resource "kubernetes_pod_security_policy" "attr_safe" {
+  metadata { name = "attr_safe" }
+  spec = {
+    privileged                 = false
+    required_drop_capabilities = ["ALL"]
+  }
+}"#;
+    let res = scan_terraform(attr_omitted);
+    assert_unchecked(&res, &[]);
+    assert_eq!(rules(&res), Vec::<String>::new(), "attr omitted: {res}");
+
+    let attr_null = r#"resource "kubernetes_pod_security_policy" "attr_null" {
+  metadata { name = "attr_null" }
+  spec = {
+    privileged                 = false
+    allow_privilege_escalation = null
+    required_drop_capabilities = ["ALL"]
+  }
+}"#;
+    let res = scan_terraform(attr_null);
+    assert_unchecked(&res, &[]);
+    assert_eq!(rules(&res), Vec::<String>::new(), "attr null: {res}");
+
+    // Missing or null spec stays unchecked (never silently defaulted).
+    for (label, src) in [
+        (
+            "missing spec",
+            r#"resource "kubernetes_pod_security_policy" "no_spec" {
+  metadata { name = "no_spec" }
+}"#,
+        ),
+        (
+            "null spec",
+            r#"resource "kubernetes_pod_security_policy" "null_spec" {
+  metadata { name = "null_spec" }
+  spec = null
+}"#,
+        ),
+    ] {
+        let res = scan_terraform(src);
+        assert_eq!(res["findings"], json!([]), "{label}: {res}");
+        assert!(
+            !res["unchecked"].as_array().unwrap().is_empty(),
+            "{label}: expected unchecked: {res}"
+        );
+    }
+}
+
+#[test]
+fn service_account_and_binding_rules_match_their_manifests() {
+    for suffix in ["", "_v1"] {
+        let account = format!(
+            r#"resource "kubernetes_service_account{suffix}" "jobs" {{
+  metadata {{ name = "jobs" }}
+  automount_service_account_token = true
+}}
+"#
+        );
+        let yaml = "apiVersion: v1
+kind: ServiceAccount
+metadata: {name: jobs}
+automountServiceAccountToken: true
+";
+        assert_eq!(same(&account, yaml), ["service-account-token"]);
+        assert!(same(
+            &account.replace("true", "false"),
+            &yaml.replace("true", "false")
+        )
+        .is_empty());
+        for (resource, kind) in [
+            ("role_binding", "RoleBinding"),
+            ("cluster_role_binding", "ClusterRoleBinding"),
+        ] {
+            let tf = format!(
+                r#"resource "kubernetes_{resource}{suffix}" "read" {{
+  metadata {{ name = "read" }}
+  role_ref {{
+    kind = "ClusterRole"
+    name = "reader"
+    api_group = "rbac.authorization.k8s.io"
+  }}
+  subject {{
+    kind = "ServiceAccount"
+    name = "default"
+    namespace = "jobs"
+  }}
+}}
+"#
+            );
+            let yaml = format!(
+                "apiVersion: rbac.authorization.k8s.io/v1
+kind: {kind}
+metadata: {{name: read}}
+roleRef: {{kind: ClusterRole, name: reader, apiGroup: rbac.authorization.k8s.io}}
+subjects: [{{kind: ServiceAccount, name: default, namespace: jobs}}]
+"
+            );
+            assert_eq!(same(&tf, &yaml), ["default-account-binding"]);
+            if kind == "ClusterRoleBinding" {
+                for namespace in ["", "namespace = null"] {
+                    let with_default = tf.replace(r#"namespace = "jobs""#, namespace);
+                    assert_eq!(
+                        same(
+                            &with_default,
+                            &yaml.replace("namespace: jobs", "namespace: default")
+                        ),
+                        ["default-account-binding"]
+                    );
+                }
+                let empty = tf.replace(r#"namespace = "jobs""#, r#"namespace = """#);
+                let result = scan_terraform(&empty);
+                assert!(rules(&result).is_empty(), "{result}");
+                assert_eq!(result["unchecked"].as_array().unwrap().len(), 1, "{result}");
+            }
+            assert!(same(
+                &tf.replace("default", "worker"),
+                &yaml.replace("default", "worker")
+            )
+            .is_empty());
+        }
+    }
 }

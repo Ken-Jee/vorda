@@ -32,7 +32,7 @@ fn registry<'a>(key: &'a str, value: &str, defaults: &[&str]) -> Registry<'a> {
 
 fn manual_input(tree: &Tree, step: usize) -> Option<(Mark, &'static str, Registry<'static>)> {
     let uses = tree.get(step, "uses")?;
-    let (name, _) = tree.str(uses)?.split_once('@')?;
+    let (name, _) = super::uses_str(tree, uses)?.split_once('@')?;
     let inputs = tree.get(step, "with")?;
     let input = |key| tree.get(inputs, key).and_then(|v| tree.str(v));
     let destination = |key, allowed: &[&str]| {

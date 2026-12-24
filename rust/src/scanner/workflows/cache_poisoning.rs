@@ -500,7 +500,7 @@ fn job_publishes(tree: &Tree, job: usize, outside: Option<&Release>) -> bool {
         }
         let Some(action) = tree
             .get(step, "uses")
-            .and_then(|u| tree.str(u))
+            .and_then(|u| super::uses_str(tree, u))
             .and_then(|u| u.split_once('@'))
             .map(|(a, _)| a.to_ascii_lowercase())
         else {
@@ -559,7 +559,7 @@ fn uses_caches(tree: &Tree, jobs: &[(usize, usize)]) -> bool {
         steps.iter().any(|&step| {
             let action = tree
                 .get(step, "uses")
-                .and_then(|u| tree.str(u))
+                .and_then(|u| super::uses_str(tree, u))
                 .and_then(|u| u.split_once('@'));
             action.is_some_and(|(a, _)| {
                 restores(&a.to_ascii_lowercase(), &|_| None, None, None).is_some()
@@ -572,7 +572,9 @@ fn uses_caches(tree: &Tree, jobs: &[(usize, usize)]) -> bool {
 fn last_build_cache_export(tree: &Tree, job: usize) -> Option<usize> {
     let steps = tree.get(job, "steps")?;
     tree.seq(steps).iter().rposition(|&step| {
-        let uses = tree.get(step, "uses").and_then(|u| tree.str(u));
+        let uses = tree
+            .get(step, "uses")
+            .and_then(|u| super::uses_str(tree, u));
         let action = uses.and_then(|u| u.split_once('@')).map(|(name, _)| name);
         if !action.is_some_and(|name| name.eq_ignore_ascii_case("docker/build-push-action"))
             || disabled(tree, step)
@@ -704,8 +706,10 @@ impl Report {
                 let Some(node) = tree.get(step, "uses") else {
                     continue;
                 };
-                let Some((action, reference)) = tree.str(node).and_then(|u| u.split_once('@'))
-                else {
+                let Some(uses) = super::uses_str(tree, node) else {
+                    continue;
+                };
+                let Some((action, reference)) = uses.split_once('@') else {
                     continue;
                 };
                 let input = |key: &str| {
@@ -724,7 +728,7 @@ impl Report {
                             "rule": "cache-poisoning",
                             "severity": "medium",
                             "message": "this step restores the Buildx executable from a cache and the job exports layers to a shared GitHub Actions cache; set cache-binary: false to avoid reusing a cached executable",
-                            "uses": cut(tree.str(node).unwrap_or("")),
+                            "uses": cut(uses),
                         }));
                     }
                 }
@@ -755,7 +759,7 @@ impl Report {
                         "rule": "cache-poisoning",
                         "severity": severity,
                         "message": message.replace("{why}", why).replace("{fix}", fix),
-                        "uses": cut(tree.str(node).unwrap_or("")),
+                        "uses": cut(uses),
                         "release": why,
                     }),
                 );

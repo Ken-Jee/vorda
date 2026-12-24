@@ -5,11 +5,11 @@
 //! present but not a plain boolean or list (a template expression, say) are unchecked, never
 //! clean.
 
-use super::{boolean, last_line, Out, BASELINE, SAFE_SYSCTLS};
+use super::{boolean, last_line, Out, BASELINE};
 use crate::scanner::yaml_tree::{Mark, Tree};
 
 /// The rule ids and SARIF descriptions this module reports.
-pub(in crate::scanner::iac) const RULES: [(&str, &str); 8] = [
+pub(in crate::scanner::iac) const RULES: [(&str, &str); 9] = [
     (
         "psp-privileged",
         "PodSecurityPolicy allows privileged containers",
@@ -33,6 +33,10 @@ pub(in crate::scanner::iac) const RULES: [(&str, &str); 8] = [
     (
         "psp-host-path",
         "PodSecurityPolicy allows writable or unrestricted hostPath volumes",
+    ),
+    (
+        "psp-proc-mount",
+        "PodSecurityPolicy allows unmasked access to /proc",
     ),
     (
         "psp-root",
@@ -154,8 +158,45 @@ pub(super) fn policy(out: &mut Out, root: usize) {
     capabilities(out, spec);
     net_raw(out, spec, spec_span);
     host_paths(out, spec, spec_span);
+    if matches!(
+        tree.get(root, "apiVersion").and_then(|n| tree.str(n)),
+        Some("policy/v1beta1" | "extensions/v1beta1")
+    ) {
+        proc_mount(out, spec);
+    }
     root_ids(out, spec);
     sysctls(out, spec);
+}
+
+/// An omitted, null or empty list permits only Default. Check the entire list before
+/// reporting so an invalid entry cannot turn an unreadable policy into a finding.
+fn proc_mount(out: &mut Out, spec: usize) {
+    let tree = out.tree;
+    const KEY: &str = "allowedProcMountTypes";
+    let Some(node) = tree.get(spec, KEY).filter(|&n| !tree.is_null(n)) else {
+        return;
+    };
+    let Some(types) = strings(tree, node).filter(|values| {
+        values
+            .iter()
+            .all(|&(_, value)| matches!(value, "Default" | "Unmasked"))
+    }) else {
+        out.unchecked(
+            tree.mark(node),
+            "The allowed /proc mount types must be a list of Default or Unmasked values. Check the rendered policy.",
+        );
+        return;
+    };
+    if let Some(&(entry, _)) = types.iter().find(|&&(_, value)| value == "Unmasked") {
+        out.add(
+            tree.mark(entry),
+            None,
+            "psp-proc-mount",
+            "high",
+            ("setting", KEY),
+            "This policy lets containers request access to hidden parts of /proc. That can expose sensitive details about the host. Remove Unmasked from the list of allowed mount types.",
+        );
+    }
 }
 
 /// `psp-capabilities`: `allowedCapabilities` or `defaultAddCapabilities` naming `*` or a
@@ -395,7 +436,7 @@ fn root_ids(out: &mut Out, spec: usize) {
 /// Whether a sysctl name or `allowedUnsafeSysctls` pattern (`kernel.msg*`, `*`) stays inside
 /// the safe set: only an exact safe name does.
 fn safe_sysctl(name: &str) -> bool {
-    SAFE_SYSCTLS.contains(&name.trim())
+    super::safe_sysctl(name.trim())
 }
 
 /// `psp-unsafe-sysctls`: an `allowedUnsafeSysctls` entry outside the safe set (any pattern with

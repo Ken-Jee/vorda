@@ -52,11 +52,12 @@ python3 -I "$here/materialize.py" "$OUT/truth.json" "$src" "$cases"
   "$VORDA_BIN" --version; echo "trivy $("$tools/trivy" --version | head -1 | awk '{print $2}')"
   echo "gitleaks $("$tools/gitleaks" version)"; "$tools/zizmor" --version
   echo "osv-scanner $("$tools/osv-scanner" --version | head -1 | awk '{print $NF}')"
-  echo "checkov $("$checkov" --version)"; echo "semgrep-ce $("$semgrep" --version)"
+  echo "checkov $("$checkov" --version)"; echo "semgrep-ce $(SEMGREP_ENABLE_VERSION_CHECK=0 "$semgrep" --version)"
 } > "$OUT/versions.txt" 2>&1
 
 # 1. Own code: OWASP Benchmark (Java) and Juice Shop (TypeScript).
 run vorda "$OUT/own-benchmark-java-vorda.sarif" "$VORDA_BIN" scan-code "$src/benchmark-java" --sarif
+run vorda "$OUT/own-juice-shop-vorda.sarif" "$VORDA_BIN" scan-code "$src/juice-shop" --sarif
 for t in benchmark-java juice-shop; do
   run semgrep "$OUT/own-$t-semgrep.sarif" "$semgrep" scan --config p/default --metrics off --sarif \
     --output "$OUT/own-$t-semgrep.sarif" --quiet "$src/$t"

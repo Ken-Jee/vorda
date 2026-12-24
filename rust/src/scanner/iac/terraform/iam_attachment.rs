@@ -180,15 +180,24 @@ pub(super) fn check<'a>(
     Ok(Some(MatchedSetting {
         attribute,
         fingerprint_value: fingerprint.to_string().into(),
+        message: None,
         baseline_eligible: true,
     }))
+}
+
+fn matching_policy_arn(value: &Expression, policy_name: Option<&str>) -> Option<bool> {
+    let parts = POLICY_ARN.captures(unparen(value).as_str()?)?;
+    Some(
+        &parts["owner"] != "aws"
+            && policy_name.is_some_and(|name| parts["policy"].eq_ignore_ascii_case(name)),
+    )
 }
 
 pub(super) fn managed_policy_identity(
     body: &Body,
     address: &str,
     resources: &Resources<'_>,
-) -> Result<Value, Unchecked> {
+) -> Result<(Value, usize), Unchecked> {
     let name = declared_name(body, "name", 128)
         .ok_or(("name", "expected a literal managed IAM policy name"))?;
     let prefix = declared_name(body, "name_prefix", 102).ok_or((
@@ -236,18 +245,8 @@ pub(super) fn managed_policy_identity(
             if let Some(("aws_iam_policy", target, "arn" | "id")) = direct_resource_attribute(value)
             {
                 attaches |= target == address;
-            } else {
-                let parts = unparen(value)
-                    .as_str()
-                    .and_then(|arn| POLICY_ARN.captures(arn))
-                    .ok_or(uncertain)?;
-                if &parts["owner"] != "aws"
-                    && policy_name
-                        .as_ref()
-                        .is_some_and(|name| parts["policy"].eq_ignore_ascii_case(name))
-                {
-                    return Err(uncertain);
-                }
+            } else if matching_policy_arn(value, policy_name.as_deref()).ok_or(uncertain)? {
+                return Err(uncertain);
             }
         }
         if !attaches {
@@ -278,7 +277,10 @@ pub(super) fn managed_policy_identity(
         recipients.insert(serde_json::json!([kind, target_address, recipient]).to_string());
     }
     add_identity_center_recipients(&mut recipients, (address, name, prefix, path), resources)?;
-    Ok(serde_json::json!([name, prefix, path, recipients]))
+    Ok((
+        serde_json::json!([name, prefix, path, recipients]),
+        recipients.len(),
+    ))
 }
 
 const CUSTOMER_REFERENCE: &str = "customer_managed_policy_reference";
@@ -288,6 +290,68 @@ const UNKNOWN_CUSTOMER_REFERENCE: Unchecked = (
     "could not resolve a local Identity Center customer-managed policy reference",
 );
 
+fn customer_policy_shape(kind: &str) -> Option<(Option<&'static str>, usize, usize)> {
+    let shape = match kind {
+        "aws_ssoadmin_customer_managed_policy_attachment" => (None, 1, 1),
+        "aws_ssoadmin_customer_managed_policy_attachments_exclusive" => (None, 0, usize::MAX),
+        "aws_ssoadmin_permissions_boundary_attachment" => (Some(BOUNDARY), 0, 1),
+        _ => return None,
+    };
+    Some(shape)
+}
+
+// Resolve uses independently of recipient identities. An unknown role name
+// must not hide an attachment, or make an unrelated boundary into a grant.
+pub(super) fn boundary_only(body: &Body, address: &str, resources: &Resources<'_>) -> bool {
+    let name = declared_name(body, "name", 128).flatten();
+    let prefix = declared_name(body, "name_prefix", 102).flatten();
+    let path = iam_path(body);
+    let policy_name = name
+        .zip(path.ok())
+        .map(|(name, path)| format!("{}{name}", path.trim_start_matches('/')));
+    let points_here = |value: &Expression| {
+        matches!(direct_resource_attribute(value),
+        Some(("aws_iam_policy", target, "arn" | "id")) if target == address)
+    };
+    let mut boundary = false;
+    for (&(kind, _), block) in resources {
+        let Some(block) = block else { continue };
+        let body = &block.body;
+        if matches!(kind, "aws_iam_user" | "aws_iam_role") {
+            boundary |= configured_value(body, BOUNDARY)
+                .ok()
+                .flatten()
+                .is_some_and(points_here);
+        }
+        if let (Some(shape), Ok(path)) = (customer_policy_shape(kind), path) {
+            if matches_customer_policy(body, shape, (address, name, prefix, path), resources)
+                == Ok(true)
+            {
+                if shape.0.is_none() {
+                    return false;
+                }
+                boundary = true;
+            }
+        } else if let Some(form) = Form::for_resource(kind) {
+            let (key, multiple) = form.policy();
+            let Ok(Some(value)) = configured_value(body, key) else {
+                continue;
+            };
+            let attaches = |value: &Expression| {
+                points_here(value)
+                    || matching_policy_arn(value, policy_name.as_deref()) == Some(true)
+            };
+            if attaches(value)
+                || (multiple
+                    && literal_tuple(value, key).is_ok_and(|items| items.iter().any(attaches)))
+            {
+                return false;
+            }
+        }
+    }
+    boundary
+}
+
 fn add_identity_center_recipients(
     recipients: &mut BTreeSet<String>,
     (address, name, prefix, path): (&str, Option<&str>, Option<&str>, &str),
@@ -296,69 +360,17 @@ fn add_identity_center_recipients(
     let attachments = resources
         .iter()
         .filter_map(|(&(kind, target), block)| {
-            let shape = match kind {
-                "aws_ssoadmin_customer_managed_policy_attachment" => (None, 1, 1),
-                "aws_ssoadmin_customer_managed_policy_attachments_exclusive" => {
-                    (None, 0, usize::MAX)
-                }
-                "aws_ssoadmin_permissions_boundary_attachment" => (Some(BOUNDARY), 0, 1),
-                _ => return None,
-            };
-            Some(((kind, target), (block, shape)))
+            Some(((kind, target), (block, customer_policy_shape(kind)?)))
         })
         .collect::<BTreeMap<_, _>>();
     for ((kind, target), (block, (wrapper, min, max))) in attachments {
         let body = &block.ok_or(UNKNOWN_CUSTOMER_REFERENCE)?.body;
-        let selectors = match wrapper {
-            Some(wrapper) => selector_blocks(body, wrapper, 1, 1)?[0],
-            None => body,
-        };
-        let references = selector_blocks(selectors, CUSTOMER_REFERENCE, min, max)?;
-        let mut attaches = false;
-        for reference in references {
-            let expression = unparen(&required(reference, "name")?.value);
-            let selector_name = match direct_resource_attribute(expression) {
-                Some(("aws_iam_policy", target, "name")) if target == address => None,
-                Some(("aws_iam_policy", target, "name")) => Some(
-                    unexpanded_default_resource(resources, "aws_iam_policy", target)
-                        .and_then(|body| declared_name(body, "name", 128).flatten())
-                        .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?,
-                ),
-                _ => Some(
-                    expression
-                        .as_str()
-                        .filter(|name| valid_name(name, 128))
-                        .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?,
-                ),
-            };
-            if let (Some(selector), Some(name)) = (selector_name, name) {
-                if !selector.eq_ignore_ascii_case(name) {
-                    continue;
-                }
-            }
-            let selector_path =
-                match configured_value(reference, "path")?.and_then(direct_resource_attribute) {
-                    Some(("aws_iam_policy", target, "path")) => iam_path(
-                        unexpanded_default_resource(resources, "aws_iam_policy", target)
-                            .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?,
-                    )?,
-                    _ => iam_path(reference)?,
-                };
-            if selector_path != path {
-                continue;
-            }
-            if let Some(selector) = selector_name.filter(|_| name.is_none()) {
-                if prefix.is_some_and(|prefix| {
-                    selector
-                        .get(..prefix.len())
-                        .is_none_or(|head| !head.eq_ignore_ascii_case(prefix))
-                }) {
-                    continue;
-                }
-                return Err(UNKNOWN_CUSTOMER_REFERENCE);
-            }
-            attaches = true;
-        }
+        let attaches = matches_customer_policy(
+            body,
+            (wrapper, min, max),
+            (address, name, prefix, path),
+            resources,
+        )?;
         if attaches {
             let body = unexpanded_default_resource(resources, kind, target)
                 .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?;
@@ -367,6 +379,65 @@ fn add_identity_center_recipients(
         }
     }
     Ok(())
+}
+
+fn matches_customer_policy(
+    body: &Body,
+    (wrapper, min, max): (Option<&'static str>, usize, usize),
+    (address, name, prefix, path): (&str, Option<&str>, Option<&str>, &str),
+    resources: &Resources<'_>,
+) -> Result<bool, Unchecked> {
+    let selectors = match wrapper {
+        Some(wrapper) => selector_blocks(body, wrapper, 1, 1)?[0],
+        None => body,
+    };
+    let references = selector_blocks(selectors, CUSTOMER_REFERENCE, min, max)?;
+    let mut attaches = false;
+    for reference in references {
+        let expression = unparen(&required(reference, "name")?.value);
+        let selector_name = match direct_resource_attribute(expression) {
+            Some(("aws_iam_policy", target, "name")) if target == address => None,
+            Some(("aws_iam_policy", target, "name")) => Some(
+                unexpanded_default_resource(resources, "aws_iam_policy", target)
+                    .and_then(|body| declared_name(body, "name", 128).flatten())
+                    .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?,
+            ),
+            _ => Some(
+                expression
+                    .as_str()
+                    .filter(|name| valid_name(name, 128))
+                    .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?,
+            ),
+        };
+        if let (Some(selector), Some(name)) = (selector_name, name) {
+            if !selector.eq_ignore_ascii_case(name) {
+                continue;
+            }
+        }
+        let selector_path =
+            match configured_value(reference, "path")?.and_then(direct_resource_attribute) {
+                Some(("aws_iam_policy", target, "path")) => iam_path(
+                    unexpanded_default_resource(resources, "aws_iam_policy", target)
+                        .ok_or(UNKNOWN_CUSTOMER_REFERENCE)?,
+                )?,
+                _ => iam_path(reference)?,
+            };
+        if selector_path != path {
+            continue;
+        }
+        if let Some(selector) = selector_name.filter(|_| name.is_none()) {
+            if prefix.is_some_and(|prefix| {
+                selector
+                    .get(..prefix.len())
+                    .is_none_or(|head| !head.eq_ignore_ascii_case(prefix))
+            }) {
+                continue;
+            }
+            return Err(UNKNOWN_CUSTOMER_REFERENCE);
+        }
+        attaches = true;
+    }
+    Ok(attaches)
 }
 
 fn selector_blocks<'a>(
@@ -414,7 +485,10 @@ fn literal_tuple<'a>(
         .ok_or((key, "expected a literal list for the IAM attachment"))
 }
 
-fn aggregate_recipients(body: &Body, resources: &Resources<'_>) -> Result<Value, Unchecked> {
+pub(super) fn aggregate_recipients(
+    body: &Body,
+    resources: &Resources<'_>,
+) -> Result<Value, Unchecked> {
     if !unparen(&required(body, "name")?.value)
         .as_str()
         .is_some_and(|name| !name.is_empty())
@@ -462,10 +536,11 @@ pub(super) fn recipient_name(
         key,
         "expected an IAM name or a supported resource name reference",
     );
-    let (kind, address, "name") = direct_resource_attribute(expression).ok_or(unknown_target)?
-    else {
+    let (kind, address, attribute) = direct_resource_attribute(expression).ok_or(unknown_target)?;
+    // The AWS provider sets the Terraform ID of a role to its name.
+    if attribute != "name" && !(kind == ROLE.resource && attribute == "id") {
         return Err(unknown_target);
-    };
+    }
     let declaration = unexpanded_default_resource(resources, kind, address)
         .filter(|_| kind == principal.resource)
         .ok_or(unknown_target)?;

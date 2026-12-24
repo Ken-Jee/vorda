@@ -531,7 +531,7 @@ fn archive_shrinkwrap(bytes: &[u8]) -> Option<bool> {
 
 fn read_manifest(path: &Path, root: &Path) -> Result<Value> {
     let bytes = input::read_regular(path, Some(root), input::MAX_FILE, false)?;
-    serde_json::from_slice::<Value>(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
+    input::json(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
         .ok()
         .filter(Value::is_object)
         .ok_or_else(|| error("invalid package.json; coverage is unknown"))

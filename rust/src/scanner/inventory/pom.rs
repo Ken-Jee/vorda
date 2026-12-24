@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 
 /// Parent POMs followed before giving up (Maven itself has no limit).
 const MAX_PARENTS: usize = 16;
+/// Most elements in one pom.xml. Each is held in memory until the file is read; the largest real
+/// ones hold tens of thousands.
+const MAX_ELEMENTS: usize = 1_000_000;
 /// Property references expanded inside one value, and the longest value expansion may build.
 const MAX_EXPANSIONS: usize = 32;
 const MAX_EXPANDED: usize = 1024;
@@ -42,9 +45,14 @@ impl Element {
 fn tree(text: &str) -> Result<Element> {
     let mut reader = quick_xml::Reader::from_str(text);
     let mut stack = vec![Element::default()];
+    let mut elements = 0;
     loop {
+        if elements > MAX_ELEMENTS {
+            return Err(error(format!("File-level: pom.xml holds over {MAX_ELEMENTS} elements, too many to read safely; none of its packages were checked; coverage is unknown")));
+        }
         match reader.read_event().map_err(error)? {
             Event::Start(e) => {
+                elements += 1;
                 if stack.len() > 64 {
                     return Err(error("pom.xml is nested too deeply to read safely"));
                 }
@@ -54,6 +62,7 @@ fn tree(text: &str) -> Result<Element> {
                 });
             }
             Event::Empty(e) => {
+                elements += 1;
                 let name = e.local_name().into_inner().to_string();
                 if let Some(top) = stack.last_mut() {
                     top.children.push(Element {

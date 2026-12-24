@@ -6,7 +6,9 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::LazyLock;
 
+mod core_metadata;
 mod interpreter;
+mod sdist;
 mod solve;
 
 use regex::Regex;
@@ -26,12 +28,12 @@ const PER_REQUEST: Duration = Duration::from_secs(5);
 const MAX_EDGES: usize = 256;
 
 fn without_comment(line: &str) -> &str {
-    static COMMENT: LazyLock<Regex> = LazyLock::new(|| rx(r"\s+#"));
+    static COMMENT: LazyLock<&Regex> = LazyLock::new(|| rx(r"\s+#"));
     COMMENT.split(line).next().unwrap_or(line)
 }
 
 pub(super) fn declaration(line: &str) -> &str {
-    static HASH: LazyLock<Regex> = LazyLock::new(|| rx(r"\s+--hash(?:=|\s)"));
+    static HASH: LazyLock<&Regex> = LazyLock::new(|| rx(r"\s+--hash(?:=|\s)"));
     let line = without_comment(line);
     let line = line.split(';').next().unwrap_or(line);
     let line = HASH.split(line).next().unwrap_or(line);
@@ -39,14 +41,14 @@ pub(super) fn declaration(line: &str) -> &str {
 }
 
 pub(super) fn requirement_name(spec: &str) -> Option<&str> {
-    static NAME: LazyLock<Regex> = LazyLock::new(|| rx(r"^[A-Za-z0-9][A-Za-z0-9._-]*"));
+    static NAME: LazyLock<&Regex> = LazyLock::new(|| rx(r"^[A-Za-z0-9][A-Za-z0-9._-]*"));
     NAME.find(spec).map(|name| name.as_str())
 }
 
 fn exact_pin(spec: &str) -> Option<(&str, &str)> {
-    static NAME: LazyLock<Regex> =
+    static NAME: LazyLock<&Regex> =
         LazyLock::new(|| rx(r"^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(?:\[[^\]]+\])?\s*"));
-    static PIN: LazyLock<Regex> = LazyLock::new(|| rx(r"^===?\s*([A-Za-z0-9][A-Za-z0-9._+!-]*)$"));
+    static PIN: LazyLock<&Regex> = LazyLock::new(|| rx(r"^===?\s*([A-Za-z0-9][A-Za-z0-9._+!-]*)$"));
     let name = NAME.captures(spec)?;
     let version = &spec[name.get(0)?.end()..];
     // Parentheses around specifiers are allowed in release metadata.
@@ -132,7 +134,13 @@ impl Mode<'_> {
                 .and_then(|target| solve::resolve(registry, text, &target).map(|v| (v, target)))
             {
                 Ok((versions, target)) => {
+                    issues.clear();
                     for (name, version) in versions {
+                        // Only report gaps on the final solution, including pins we already
+                        // inventoried. The cache also holds candidates discarded by the solver.
+                        if !registry.has_dependency_metadata(&name, &version) {
+                            issues.push(format!("Coverage: transitive Python dependencies are incomplete. PyPI has no verified dependency list for {name} {version}. Other packages it needs could go unchecked. Scan a lockfile to check them."));
+                        }
                         if packages.iter().any(|pkg| osv_name("PyPI", &pkg.name) == name
                             && same_pypi_release(&pkg.version, &version)) {
                             continue;
@@ -143,7 +151,6 @@ impl Mode<'_> {
                         pkg.extra.insert("resolved_python_source".into(), target.source.clone().into());
                         packages.push(pkg);
                     }
-                    issues.clear();
                 }
                 Err(reason) => issues.push(format!("Coverage: transitive Python dependencies are incomplete. {reason}")),
             },
@@ -190,6 +197,10 @@ impl Registry {
             .and_then(|timeout| self.download(name, version, timeout));
         self.cache.insert(key, answer.clone());
         answer
+    }
+
+    fn has_dependency_metadata(&self, name: &str, version: &str) -> bool {
+        matches!(self.cache.get(&(name.into(), version.into())), Some(Ok(release)) if release.requires_dist.is_some())
     }
 
     fn next_request(&mut self) -> Result<Duration, String> {
@@ -241,16 +252,38 @@ impl Registry {
         url: &str,
     ) -> Result<Release, String> {
         let body = self.download_body(timeout, url, MAX_RELEASE)?;
+        Self::parse_release(name, version, &body, |metadata_url| {
+            let timeout = self.next_request()?;
+            self.download_body(timeout, metadata_url, MAX_RELEASE)
+        })
+    }
+
+    fn parse_release(
+        name: &str,
+        version: &str,
+        body: &[u8],
+        mut read_file: impl FnMut(&str) -> Result<Vec<u8>, String>,
+    ) -> Result<Release, String> {
         #[derive(Deserialize)]
         struct Document {
             info: Release,
+            #[serde(default)]
+            urls: Vec<core_metadata::File>,
         }
-        let release = serde_json::from_slice::<Document>(&body)
-            .map_err(|_| "invalid PyPI release metadata")?
-            .info;
+        let Document {
+            info: mut release,
+            urls,
+        } = serde_json::from_slice::<Document>(body)
+            .map_err(|_| "invalid PyPI release metadata")?;
         if osv_name("PyPI", &release.name) != name || !same_pypi_release(&release.version, version)
         {
             return Err("PyPI returned a different package or version".into());
+        }
+        if release.requires_dist.is_none() {
+            release.requires_dist =
+                core_metadata::dependencies(&urls, name, version, &mut read_file).or_else(|| {
+                    sdist::dependencies(body, name, version, |url| read_file(url).ok())
+                });
         }
         if release
             .requires_dist
@@ -261,6 +294,7 @@ impl Registry {
         }
         Ok(release)
     }
+
     fn download_body(
         &mut self,
         timeout: Duration,
@@ -442,7 +476,7 @@ mod tests {
             Ok(Release {
                 name: "old-only".into(),
                 version: "1".into(),
-                requires_dist: None,
+                requires_dist: Some(vec![]),
                 requires_python: None,
             }),
         );
@@ -568,6 +602,204 @@ mod tests {
                 .any(|i| i.contains("runtime.txt next to requirements.txt could not be read")),
             "{issues:?}"
         );
+    }
+
+    #[test]
+    fn only_missing_json_dependencies_trigger_a_verified_wheel_lookup() {
+        use sha2::{Digest, Sha256};
+        let wheel = b"Name: parent\nVersion: 1\nRequires-Dist: leaf>=2\n";
+        let url = "https://files.pythonhosted.org/packages/parent-1-py3-none-any.whl";
+        let mut doc = serde_json::json!({
+            "info": {"name":"parent","version":"1","requires_dist":null},
+            "urls": [{"packagetype":"bdist_wheel","filename":"parent-1-py3-none-any.whl",
+                "url":url,"core-metadata":{"sha256":format!("{:x}",Sha256::digest(wheel))}}]
+        });
+        let parse = |data: &serde_json::Value| {
+            Registry::parse_release("parent", "1", data.to_string().as_bytes(), |path| {
+                assert_eq!(path, format!("{url}.metadata"));
+                Ok(wheel.to_vec())
+            })
+            .unwrap()
+            .requires_dist
+        };
+        assert_eq!(parse(&doc).unwrap(), ["leaf>=2"]);
+        doc["info"]["requires_dist"] = serde_json::json!([]);
+        let leaf = Registry::parse_release("parent", "1", doc.to_string().as_bytes(), |_| {
+            panic!("unexpected wheel request")
+        })
+        .unwrap();
+        assert_eq!(leaf.requires_dist, Some(vec![]));
+        doc["info"].as_object_mut().unwrap().remove("requires_dist");
+        assert_eq!(parse(&doc).unwrap(), ["leaf>=2"]);
+        doc["urls"] = serde_json::json!([]);
+        assert_eq!(parse(&doc), None);
+    }
+
+    #[test]
+    fn wheel_failures_leave_the_other_transitive_packages_and_a_named_gap() {
+        let doc = serde_json::json!({
+            "info":{"name":"app","version":"1","requires_dist":null},
+            "urls":[{"filename":"app-1-py3-none-any.whl","packagetype":"bdist_wheel",
+                "url":"https://files.pythonhosted.org/packages/app-1-py3-none-any.whl",
+                "core-metadata":{"sha256":"a".repeat(64)}}]
+        })
+        .to_string();
+        for reason in [
+            "HTTP 404",
+            "HTTP 410",
+            "HTTP 429",
+            "HTTP 500",
+            "HTTP 503",
+            "timeout",
+            "transport",
+            "truncated body",
+            "byte limit",
+            "request limit",
+            "bad hash",
+        ] {
+            let app = Registry::parse_release("app", "1", doc.as_bytes(), |_| {
+                if reason == "bad hash" {
+                    Ok(b"Name: app\nVersion: 1\nRequires-Dist: bogus\n".to_vec())
+                } else {
+                    Err(reason.to_string())
+                }
+            })
+            .unwrap();
+            assert!(app.requires_dist.is_none(), "{reason}");
+            let mut registry = Registry::new();
+            registry.fetches = MAX_FETCHES;
+            registry.cache.insert(("app".into(), "1".into()), Ok(app));
+            for (name, deps) in [
+                ("parent", vec!["app==1".into(), "sibling==1".into()]),
+                ("sibling", vec![]),
+            ] {
+                registry.cache.insert(
+                    (name.into(), "1".into()),
+                    Ok(Release {
+                        name: name.into(),
+                        version: "1".into(),
+                        requires_dist: Some(deps),
+                        requires_python: None,
+                    }),
+                );
+            }
+            let (mut packages, mut issues) = (vec![], vec![]);
+            Mode::Online(&mut registry).extend(
+                Path::new("requirements.txt"),
+                "parent==1\n",
+                &|_| None,
+                &mut packages,
+                &mut issues,
+            );
+            assert_eq!(
+                packages.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+                ["app", "parent", "sibling"],
+                "{reason}"
+            );
+            assert_eq!(issues.len(), 1, "{reason} {issues:?}");
+            assert!(
+                issues[0].contains("no verified dependency list for app 1"),
+                "{reason} {issues:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn releases_without_dependency_metadata_leave_a_named_gap_not_a_clean_result() {
+        let mut registry = Registry::new();
+        registry.fetches = MAX_FETCHES;
+        for (name, deps) in [("leaf", Some(vec![])), ("app", None)] {
+            registry.cache.insert(
+                (name.into(), "1".into()),
+                Ok(Release {
+                    name: name.into(),
+                    version: "1".into(),
+                    requires_dist: deps,
+                    requires_python: None,
+                }),
+            );
+        }
+
+        let mut packages = vec![package(
+            "app",
+            "1",
+            "PyPI",
+            "requirements.txt",
+            false,
+            "project",
+        )];
+        let mut issues = vec![];
+        Mode::Online(&mut registry).extend(
+            Path::new("requirements.txt"),
+            "app==1\nleaf==1\n",
+            &|_| None,
+            &mut packages,
+            &mut issues,
+        );
+        let names: Vec<_> = packages.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["app", "leaf"]);
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert!(issues[0].starts_with("Coverage: transitive Python dependencies are incomplete. PyPI has no verified dependency list for app 1"), "{issues:?}");
+
+        // A file that does not install the release has no gap.
+        let mut packages = vec![];
+        let mut issues = vec![];
+        Mode::Online(&mut registry).extend(
+            Path::new("requirements.txt"),
+            "leaf==1\n",
+            &|_| None,
+            &mut packages,
+            &mut issues,
+        );
+        assert!(issues.is_empty(), "{issues:?}");
+    }
+
+    #[test]
+    fn a_release_tried_and_dropped_by_the_resolver_leaves_no_gap() {
+        let mut registry = Registry::new();
+        registry.fetches = MAX_FETCHES;
+        for (name, version, deps) in [
+            (
+                "choice",
+                "2",
+                Some(vec!["app==1".to_string(), "z>=2".into()]),
+            ),
+            ("choice", "1", Some(vec![])),
+            ("app", "1", None),
+        ] {
+            registry.cache.insert(
+                (name.into(), version.into()),
+                Ok(Release {
+                    name: name.into(),
+                    version: version.into(),
+                    requires_dist: deps,
+                    requires_python: None,
+                }),
+            );
+        }
+        registry.releases.insert(
+            "choice".into(),
+            solve::releases(br#"{"releases":{"1":[{"yanked":false}],"2":[{"yanked":false}]}}"#),
+        );
+        registry.releases.insert(
+            "z".into(),
+            solve::releases(br#"{"releases":{"1":[{"yanked":false}]}}"#),
+        );
+        let mut packages = vec![];
+        let mut issues = vec![];
+        Mode::Online(&mut registry).extend(
+            Path::new("requirements.txt"),
+            "choice>=1\n",
+            &|_| None,
+            &mut packages,
+            &mut issues,
+        );
+        let rows: Vec<_> = packages
+            .iter()
+            .map(|p| (p.name.as_str(), p.version.as_str()))
+            .collect();
+        assert_eq!(rows, [("choice", "1")]);
+        assert!(issues.is_empty(), "{issues:?}");
     }
 
     fn stub_download(

@@ -313,7 +313,7 @@ fn field<'a>(data: &'a Value, name: &str) -> &'a str {
 pub(super) fn nuget_lock_report(text: &str, path: &str) -> Result<(Vec<Package>, Vec<String>)> {
     let parsed = (|| {
         super::lock_validation::format("packages.lock.json", text)?;
-        let data: Value = serde_json::from_str(text)?;
+        let data = input::json(text.as_bytes())?;
         let groups = data
             .get("dependencies")
             .and_then(Value::as_object)
@@ -432,7 +432,7 @@ pub(super) fn parse_metadata(source: &str, bytes: &[u8], path: &str) -> Result<V
     }
     let text = std::str::from_utf8(bytes).map_err(error)?;
     if source == "selected-syft" {
-        let document: Value = serde_json::from_str(text)?;
+        let document = input::json(text.as_bytes())?;
         if document
             .get("artifacts")
             .and_then(Value::as_array)
@@ -468,7 +468,7 @@ pub(super) fn parse_metadata(source: &str, bytes: &[u8], path: &str) -> Result<V
     }
     match source {
         "npm-package-metadata" => {
-            let d: Value = serde_json::from_str(text)?;
+            let d = input::json(text.as_bytes())?;
             add(
                 field(&d, "name"),
                 field(&d, "version"),
@@ -554,7 +554,7 @@ pub(super) fn parse_metadata(source: &str, bytes: &[u8], path: &str) -> Result<V
             }
         }
         "nix-profile-manifest" => {
-            let d: Value = serde_json::from_str(text)?;
+            let d = input::json(text.as_bytes())?;
             if !matches!(d.get("version").and_then(Value::as_u64), Some(1..=3)) {
                 return Err(error("unsupported Nix manifest version"));
             }

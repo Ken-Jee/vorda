@@ -1,4 +1,4 @@
-use super::{array, error, input, record, string};
+use super::{array, error, input, record, rx, string};
 use crate::{domain::Package, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -138,7 +138,8 @@ impl Bom {
                     ""
                 }
             });
-        let key = crate::store::identity(&json!([it["asset"], rule, stable, path]))?;
+        let key =
+            crate::store::identity(&json!([it["asset"], rule, stable, path.to_string_lossy()]))?;
         let kind = string(it, "kind");
         let label = match kind {
             "mcp" => "MCP server",
@@ -151,7 +152,7 @@ impl Bom {
             string(&f, "title")
         );
         let fields = record(
-            json!({"key":key,"asset":it["asset"],"kind":it["kind"],"host":self.host,"home":self.home,"scan":self.scope,"source":"agentbom","source_file":it["source"],"item":it["name"],"client":it["client"],"found_at":it["found_at"],"path":path,"title":title}),
+            json!({"key":key,"asset":it["asset"],"kind":it["kind"],"host":self.host,"home":self.home,"scan":self.scope,"source":"agentbom","source_file":it["source"],"item":it["name"],"client":it["client"],"found_at":it["found_at"],"path":path.to_string_lossy(),"title":title}),
         );
         f.as_object_mut()
             .ok_or_else(|| error("invalid rule result"))?
@@ -640,7 +641,7 @@ impl Bom {
             && (data["permissions"]["defaultMode"] == "bypassPermissions"
                 || data["skipDangerousModePermissionPrompt"] == true)
         {
-            self.posture.push(json!({"client":client,"path":path,"setting":if data["permissions"]["defaultMode"]=="bypassPermissions"{"bypassPermissions"}else{"skipDangerousModePermissionPrompt"}}));
+            self.posture.push(json!({"client":client,"path":path.to_string_lossy(),"setting":if data["permissions"]["defaultMode"]=="bypassPermissions"{"bypassPermissions"}else{"skipDangerousModePermissionPrompt"}}));
         }
         let mut commands = vec![];
         find_commands(&data["hooks"], vec![], &mut commands);
@@ -700,7 +701,7 @@ impl Bom {
             client,
             "",
             "",
-            json!({"found_at":source,"sha256":format!("{:x}",Sha256::digest(&bytes)),"also":[]}),
+            json!({"found_at":source.to_string_lossy(),"sha256":format!("{:x}",Sha256::digest(&bytes)),"also":[]}),
         )?;
         for f in self.files(&it, source, Some(&text_suffixes()), 200, 6) {
             self.scan_text(&it, &f, context(&f), "skill file", false)?;
@@ -729,9 +730,7 @@ impl Bom {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         if found.is_empty()
             && ["bin", "npy"].contains(&ext.as_str())
-            && !regex::Regex::new("(?i)model|pytorch|weights|checkpoint|ckpt")
-                .unwrap()
-                .is_match(&name)
+            && !rx("(?i)model|pytorch|weights|checkpoint|ckpt").is_match(&name)
         {
             return Ok(());
         }
@@ -1028,7 +1027,7 @@ fn collect_inner(
         let codex = home.join(".codex/config.toml");
         if let Some(data) = bom.load(&codex, "toml") {
             if data["sandbox_mode"] == "danger-full-access" || data["approval_policy"] == "never" {
-                bom.posture.push(json!({"client":"codex","path":codex,"setting":format!("sandbox_mode={} approval_policy={}",string(&data,"sandbox_mode"),string(&data,"approval_policy"))}));
+                bom.posture.push(json!({"client":"codex","path":codex.to_string_lossy(),"setting":format!("sandbox_mode={} approval_policy={}",string(&data,"sandbox_mode"),string(&data,"approval_policy"))}));
             }
         }
         for rel in array(&catalog["skill_dirs"])

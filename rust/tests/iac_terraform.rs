@@ -1,27 +1,75 @@
+#[path = "iac_terraform/aws_db_access.rs"]
+mod aws_db_access;
+#[path = "iac_terraform/aws_db_auth.rs"]
+mod aws_db_auth;
+#[path = "iac_terraform/aws_default_sg.rs"]
+mod aws_default_sg;
+#[path = "iac_terraform/aws_gateway.rs"]
+mod aws_gateway;
+#[path = "iac_terraform/aws_glue.rs"]
+mod aws_glue;
+#[path = "iac_terraform/aws_lb.rs"]
+mod aws_lb;
+#[path = "iac_terraform/aws_literals.rs"]
+mod aws_literals;
+#[path = "iac_terraform/aws_messages.rs"]
+mod aws_messages;
+#[path = "iac_terraform/aws_s3_module.rs"]
+mod aws_s3_module;
+#[path = "iac_terraform/aws_sns_module.rs"]
+mod aws_sns_module;
+#[path = "iac_terraform/aws_stream.rs"]
+mod aws_stream;
+#[path = "iac_terraform/aws_vpc.rs"]
+mod aws_vpc;
 #[path = "iac_terraform/azure_compute.rs"]
 mod azure_compute;
+#[path = "iac_terraform/azure_data.rs"]
+mod azure_data;
 #[path = "iac_terraform/azure_network.rs"]
 mod azure_network;
+#[path = "iac_terraform/azure_storage.rs"]
+mod azure_storage;
+#[path = "iac_terraform/azure_storage_account.rs"]
+mod azure_storage_account;
 #[path = "iac_terraform/azure_transport.rs"]
 mod azure_transport;
+#[path = "iac_terraform/azure_vault_disk.rs"]
+mod azure_vault_disk;
 #[path = "iac_terraform/ebs.rs"]
 mod ebs;
 #[path = "iac_terraform/encryption.rs"]
 mod encryption;
+#[path = "iac_terraform/google_compute.rs"]
+mod google_compute;
+#[path = "iac_terraform/google_data.rs"]
+mod google_data;
+#[path = "iac_terraform/google_gke.rs"]
+mod google_gke;
+#[path = "iac_terraform/google_network.rs"]
+mod google_network;
 #[path = "iac_terraform/google_sql.rs"]
 mod google_sql;
 #[path = "iac_terraform/iam_attachment.rs"]
 mod iam_attachment;
 #[path = "iac_terraform/iam_identity.rs"]
 mod iam_identity;
+#[path = "iac_terraform/iam_passrole.rs"]
+mod iam_passrole;
 #[path = "iac_terraform/iam_provenance.rs"]
 mod iam_provenance;
+#[path = "iac_terraform/iam_reads.rs"]
+mod iam_reads;
 #[path = "iac_terraform/iam_resource.rs"]
 mod iam_resource;
+#[path = "iac_terraform/iam_writes.rs"]
+mod iam_writes;
 #[path = "iac_terraform/kubernetes.rs"]
 mod kubernetes;
 #[path = "iac_terraform/lambda.rs"]
 mod lambda;
+#[path = "iac_terraform/lambda_role.rs"]
+mod lambda_role;
 #[path = "iac_terraform/s3.rs"]
 mod s3;
 #[path = "iac_terraform/s3_independence.rs"]
@@ -166,9 +214,11 @@ fn literal_rule_pairs_and_sarif_catalogue() {
             "tf-aws-sg-admin-port-open",
             "tf-aws-lambda-permission-public",
             "tf-aws-iam-admin-managed-policy-attached",
+            "tf-aws-lambda-administrative-role",
             "tf-aws-iam-admin-policy",
             "tf-aws-iam-full-iam-access",
             "tf-aws-iam-passrole-any-resource",
+            "tf-aws-iam-sensitive-read-any-resource",
             "tf-aws-iam-role-trust-public",
             "tf-aws-ecr-policy-public",
             "tf-aws-sqs-policy-public",
@@ -182,6 +232,8 @@ fn literal_rule_pairs_and_sarif_catalogue() {
             "tf-aws-dax-not-encrypted",
             "tf-aws-redshift-not-encrypted",
             "tf-aws-opensearch-not-encrypted",
+            "tf-aws-sns-not-encrypted",
+            "tf-aws-sqs-not-encrypted",
             "tf-aws-s3-public-acl",
             "tf-aws-s3-policy-public",
             "tf-aws-s3-public-access-block-disabled",
@@ -190,6 +242,39 @@ fn literal_rule_pairs_and_sarif_catalogue() {
             "tf-aws-sg-database-port-open",
             "tf-aws-sg-service-port-open",
             "tf-aws-sg-port-open",
+            "tf-aws-default-sg-allows-traffic",
+            "tf-aws-kinesis-not-encrypted",
+            "tf-aws-firehose-not-encrypted",
+            "tf-aws-msk-client-plaintext",
+            "tf-aws-msk-internal-plaintext",
+            "tf-aws-db-security-group-public",
+            "tf-aws-neptune-public",
+            "tf-aws-iam-unrestricted-permission-changes",
+            "tf-aws-iam-unrestricted-credential-changes",
+            "tf-aws-lambda-unrestricted-code-update",
+            "tf-aws-glue-unrestricted-endpoint-update",
+            "tf-aws-iam-passrole-cloudformation",
+            "tf-aws-iam-passrole-ec2",
+            "tf-aws-iam-passrole-glue",
+            "tf-aws-iam-passrole-lambda",
+            "tf-aws-network-acl-public-admin",
+            "tf-aws-vpc-peering-default-route",
+            "tf-aws-glue-readable-password",
+            "tf-aws-glue-catalog-encryption-disabled",
+            "tf-aws-glue-log-encryption-disabled",
+            "tf-aws-glue-bookmark-encryption-disabled",
+            "tf-aws-neptune-iam-auth-disabled",
+            "tf-aws-rds-cluster-iam-auth-disabled",
+            "tf-aws-api-gateway-cache-not-encrypted",
+            "tf-aws-lb-deletion-unprotected",
+            "tf-aws-alb-access-logs-disabled",
+            "tf-aws-guardduty-suspended",
+            "tf-aws-ebs-default-encryption-disabled",
+            "tf-aws-elb-legacy-protocols",
+            "tf-aws-elb-3des",
+            "tf-aws-s3-versioning-off",
+            "tf-aws-api-gateway-tls-1-0",
+            "tf-aws-cloudfront-sslv3",
         ]
     );
 }
@@ -1766,8 +1851,22 @@ resource "aws_s3_bucket" "b" {
             r#"
 resource "azurerm_network_security_group" "a" {}
 resource "azurerm_storage_account" "b" {
-  min_tls_version            = "TLS1_2"
-  https_traffic_only_enabled = true
+  account_tier                  = "Standard"
+  min_tls_version               = "TLS1_2"
+  https_traffic_only_enabled    = true
+  public_network_access_enabled = false
+  shared_access_key_enabled     = false
+  blob_properties {
+    delete_retention_policy {}
+    container_delete_retention_policy {}
+  }
+  share_properties {
+    retention_policy {}
+    smb {
+      versions                = ["SMB3.1.1"]
+      channel_encryption_type = ["AES-256-GCM"]
+    }
+  }
   security_rule {
     direction              = "Inbound"
     access                 = "Allow"

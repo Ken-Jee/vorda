@@ -28,6 +28,7 @@ fn reports_named_aws_managed_policies_on_dedicated_attachments() {
         ("user", literal, full_gov, ""),
         ("group", &grouped_target, &grouped_arn, ""),
         ("role", "aws_iam_role.target.name", ADMIN, "aws_iam_role"),
+        ("role", "aws_iam_role.target.id", ADMIN, "aws_iam_role"),
         (
             "group",
             "(aws_iam_group.target.name)",
@@ -342,7 +343,7 @@ fn leaves_unsupported_iam_attachments_unchecked() {
         ),
         (
             "wrong attribute",
-            "aws_iam_role.target.id",
+            "aws_iam_role.target.unique_id",
             ADMIN,
             "",
             "",

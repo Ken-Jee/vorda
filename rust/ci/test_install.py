@@ -69,7 +69,8 @@ exec /bin/mv "$@"
         return subprocess.run(cmd, env=env, capture_output=True)
 
     def prepare(self, tmp, windows):
-        self.root = Path(tmp)
+        # The installer writes full paths; hosted Windows runners give a short one (RUNNER~1).
+        self.root = Path(tmp).resolve()
         self.bin, self.release, self.tools = [self.root / d for d in ("bin dir", "release", "tools")]
         for directory in (self.bin, self.release, self.tools):
             directory.mkdir()

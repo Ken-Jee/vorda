@@ -341,6 +341,211 @@ fn a_signature_program_set_by_the_repository_never_runs() {
     );
 }
 
+/// A repository whose first commit adds a token and whose second removes it, with the id of the
+/// first. The token is only in the history.
+fn removed_token(root: &Path, token: &str) -> String {
+    fs::create_dir(root).unwrap();
+    repo(root);
+    write(root, "a.txt", format!("{token}\n"));
+    git(root, &["add", "a.txt"]);
+    git(root, &["commit", "-qm", "one"]);
+    let first = head(root);
+    write(root, "a.txt", "clean\n");
+    git(root, &["commit", "-qam", "two"]);
+    first
+}
+
+#[test]
+fn a_history_the_repository_cuts_short_is_still_read_whole() {
+    let temp = tempfile::tempdir().unwrap();
+    let token = Rng(0x5EC3_415C_0000_0021).token("ghp_");
+    let commits = |root: &Path| git(root, &["log", "--format=%H"]).lines().count();
+
+    // A graft file that names the last commit without a parent.
+    let grafted = temp.path().join("grafted");
+    let first = removed_token(&grafted, &token);
+    fs::create_dir_all(grafted.join(".git/info")).unwrap();
+    fs::write(grafted.join(".git/info/grafts"), head(&grafted)).unwrap();
+    assert_eq!(commits(&grafted), 1, "the graft file is not in use");
+    let run = secrets_in(
+        &grafted,
+        &["--history", "--json"],
+        std::slice::from_ref(&token),
+    );
+    assert_eq!(run.code, 3, "{}", run.stderr);
+    assert_eq!(
+        history(&json(&run)),
+        vec![at(&first, "a.txt", 1, 1, &token)]
+    );
+
+    // A commit-graph changed to say that no commit has a parent.
+    let graphed = temp.path().join("graphed");
+    let first = removed_token(&graphed, &token);
+    git(&graphed, &["commit-graph", "write", "--reachable"]);
+    let path = graphed.join(".git/objects/info/commit-graph");
+    let mut graph = fs::read(&path).unwrap();
+    // Chunk table entries are a 4-byte name and an 8-byte offset; each commit's row in `CDAT` is
+    // its tree (20 bytes), two parents and its date (8 bytes each).
+    let entry = (8..).step_by(12).find(|&i| &graph[i..i + 4] == b"CDAT");
+    let entry = entry.unwrap();
+    let rows = u64::from_be_bytes(graph[entry + 4..entry + 12].try_into().unwrap()) as usize;
+    for row in [rows, rows + 36] {
+        graph[row + 20..row + 28].copy_from_slice(&[0x70, 0, 0, 0, 0x70, 0, 0, 0]);
+    }
+    let _ = fs::remove_file(&path);
+    fs::write(&path, graph).unwrap();
+    assert_eq!(commits(&graphed), 1, "the commit-graph is not in use");
+    let run = secrets_in(
+        &graphed,
+        &["--history", "--json"],
+        std::slice::from_ref(&token),
+    );
+    assert_eq!(run.code, 3, "{}", run.stderr);
+    assert_eq!(
+        history(&json(&run)),
+        vec![at(&first, "a.txt", 1, 1, &token)]
+    );
+}
+
+#[test]
+fn an_encoding_cannot_hide_a_token_in_a_commit_message() {
+    let temp = tempfile::tempdir().unwrap();
+    let token = Rng(0x5EC3_415C_0000_0022).token("ghp_");
+    let message = format!("use {token}");
+    let scan_message = |name: &str, commit_encoding: &str, log_encoding: &str, message: &str| {
+        let root = temp.path().join(name);
+        fs::create_dir(&root).unwrap();
+        repo(&root);
+        write(&root, "a.txt", "a\n");
+        git(&root, &["add", "a.txt"]);
+        git(&root, &["config", "i18n.commitEncoding", commit_encoding]);
+        git(&root, &["commit", "-qm", message]);
+        git(&root, &["config", "i18n.logOutputEncoding", log_encoding]);
+        let run = secrets_in(
+            &root,
+            &["--history", "--json"],
+            std::slice::from_ref(&token),
+        );
+        (run.code, json(&run), head(&root))
+    };
+    let scan = |name: &str, commit: &str, log: &str| scan_message(name, commit, log, &message);
+
+    // The repository asks for its log in another encoding.
+    let (code, result, commit) = scan("log", "UTF-8", "UTF-16");
+    assert_eq!(code, 3, "{result}");
+    assert_eq!(history(&result), vec![at(&commit, &commit, 1, 5, &token)]);
+    // An encoding that keeps ASCII is read as before.
+    let (code, result, _) = scan("latin", "ISO-8859-1", "UTF-8");
+    assert_eq!((code, &result["errors"]), (3, &json!([])), "{result}");
+    // The commit says its message is in an encoding it is not in, so git's conversion turns the
+    // token into other characters. The stored message still shows it.
+    for encoding in ["IBM037", "CP9030", "CP930", "CP939", "LATIN-GREEK", "none"] {
+        let (code, result, commit) = scan(encoding, encoding, "UTF-8");
+        assert_eq!((code, &result["errors"]), (3, &json!([])), "{encoding}");
+        let expected = vec![at(&commit, &commit, 1, 5, &token)];
+        assert_eq!(history(&result), expected, "{encoding}");
+    }
+    // Between the escape sequences that switch to Japanese characters and back. The last letter of
+    // the first one must not be read as part of the key ID, which is found as a whole word only.
+    let key = aws_key_id(0x5EC3_415C_0000_0023);
+    let japanese = format!("use \x1b$B{key}\x1b(B");
+    let (code, result, commit) = scan_message("jis", "ISO-2022-JP", "UTF-8", &japanese);
+    assert_eq!((code, &result["errors"]), (3, &json!([])), "{result}");
+    let expected = (json!(commit), commit.clone(), 1, 8, "AKIA…".to_string());
+    assert_eq!(history(&result), vec![expected]);
+}
+
+fn aws_key_id(seed: u64) -> String {
+    let mut rng = Rng(seed);
+    let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let random = (0..16).map(|_| char::from(letters[rng.next() as usize % 32]));
+    ["AK", "IA"].concat() + &random.collect::<String>()
+}
+
+/// A message is read as git converts it and as it is stored, but each token in it is one finding.
+#[test]
+fn a_credential_in_an_encoded_commit_message_is_one_finding() {
+    let value = Rng(0x5EC3_415C_0000_0024).entropy(36);
+    let export = format!("export DEPLOY_TOKEN={value}");
+    for (encoding, message, line) in [
+        ("ISO-8859-1", format!("deploy\n\n{export}\n"), 3),
+        ("ISO-2022-JP", format!("\x1b$B$\"\x1b(B\n\n{export}\n"), 3),
+        // Two values of one name, the first of them after an escape sequence.
+        (
+            "ISO-2022-JP",
+            format!("\x1b(B{export}x\n{export}\n{export}\n"),
+            1,
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        repo(root);
+        git(root, &["config", "i18n.commitEncoding", encoding]);
+        git(root, &["commit", "-q", "--allow-empty", "-m", &message]);
+        let run = secrets_in(root, &["--history", "--json"], &[]);
+        let result = json(&run);
+        assert_eq!((run.code, &result["errors"]), (3, &json!([])), "{result}");
+        let lines: Vec<_> = history(&result).iter().map(|found| found.2).collect();
+        let expected = if line == 1 { vec![1, 2, 3] } else { vec![line] };
+        assert_eq!(lines, expected, "{encoding}: {result}");
+    }
+}
+
+/// Messages written in EBCDIC. Git converts the commit's own header as if it were EBCDIC too, so
+/// it shows only what follows the first empty line in the message, if there is one. It must be
+/// named as not checked whatever git shows.
+#[test]
+fn a_message_git_cannot_convert_is_named_as_not_checked() {
+    let messages: [&[u8]; 3] = [
+        // "use"
+        b"\xa4\xa2\x85",
+        // "use", an empty line, "more text"
+        b"\xa4\xa2\x85\x25\x25\x94\x96\x99\x85\x40\xa3\x85\xa7\xa3",
+        // "use", a line like a commit's author line, an empty line, "more text"
+        b"\xa4\xa2\x85\x25\x81\xa4\xa3\x88\x96\x99\x40\x81\x40\x4c\x81\x7c\x82\x4b\
+          \x89\x95\xa5\x81\x93\x89\x84\x6e\x40\xf1\xf7\xf0\xf0\xf0\xf0\xf0\xf0\xf0\
+          \xf0\x40\x4e\xf0\xf0\xf0\xf0\x25\x25\x94\x96\x99\x85\x40\xa3\x85\xa7\xa3",
+    ];
+    for (n, message) in messages.iter().enumerate() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        repo(root);
+        write(root, "message", message);
+        git(root, &["config", "i18n.commitEncoding", "IBM037"]);
+        git(root, &["commit", "-q", "--allow-empty", "-F", "message"]);
+        let run = secrets_in(root, &["--history", "--json"], &[]);
+        let result = json(&run);
+        assert_eq!((run.code, &result["status"]), (2, &json!("unknown")), "{n}");
+        let errors = result["errors"].as_array().unwrap();
+        assert_eq!(errors.len(), 1, "{n}: {errors:?}");
+        assert_eq!(errors[0]["commit"], json!(head(root)));
+    }
+}
+
+/// Git stops at the first zero byte, so it shows one letter of a message in UTF-16. It refuses to
+/// make such a commit, but reads one that is built by hand.
+#[test]
+fn a_message_in_utf_16_is_named_as_not_checked() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    repo(root);
+    git(root, &["commit", "-q", "--allow-empty", "-m", "base"]);
+    let base = git(root, &["cat-file", "commit", "HEAD"]);
+    let (header, _) = base.split_once("\n\n").unwrap();
+    let mut commit = format!("{header}\nencoding UTF-16LE\n\n").into_bytes();
+    commit.extend("use it".encode_utf16().flat_map(u16::to_le_bytes));
+    write(root, "commit", &commit);
+    let args = ["hash-object", "--literally", "-w", "-t", "commit", "commit"];
+    let id = git(root, &args).trim().to_string();
+    git(root, &["update-ref", "HEAD", &id]);
+    let run = secrets_in(root, &["--history", "--json"], &[]);
+    let result = json(&run);
+    assert_eq!((run.code, &result["status"]), (2, &json!("unknown")));
+    let errors = result["errors"].as_array().unwrap();
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert_eq!(errors[0]["commit"], json!(id));
+}
+
 #[test]
 fn a_repository_with_no_commits_is_clean() {
     let temp = tempfile::tempdir().unwrap();

@@ -1,4 +1,4 @@
-use super::super::{array, error, input, string};
+use super::super::{array, error, input, rx, string};
 use crate::Result;
 use serde_json::{json, Value};
 use std::{
@@ -25,9 +25,7 @@ pub fn catalog() -> &'static Value {
     C.get_or_init(|| serde_json::from_str(include_str!("discovery.json")).unwrap())
 }
 pub fn exact(s: &str) -> bool {
-    regex::Regex::new(r"^v?\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$")
-        .unwrap()
-        .is_match(s)
+    rx(r"^v?\d+(?:\.\d+){1,3}(?:[-+][0-9A-Za-z.-]+)?$").is_match(s)
 }
 pub fn listing(path: &Path) -> Result<Vec<PathBuf>> {
     input::refuse_links(path)?;
@@ -55,13 +53,14 @@ pub fn parse(path: &Path, fmt: &str) -> Result<Value> {
     let text = input::text(path)?;
     let text = text.trim_start_matches('\u{feff}');
     if fmt == "toml" {
+        crate::scanner::inventory::lock_validation::toml_bounded(text)?;
         let value: toml::Value = toml::from_str(text).map_err(error)?;
         return serde_json::to_value(value).map_err(error);
     }
     if fmt == "jsonc" {
         jsonc(text)
     } else {
-        serde_json::from_str(text).map_err(error)
+        input::json(text.as_bytes())
     }
 }
 pub fn jsonc(src: &str) -> Result<Value> {
@@ -132,7 +131,7 @@ pub fn jsonc(src: &str) -> Result<Value> {
         }
         i += 1;
     }
-    serde_json::from_str(&out).map_err(error)
+    input::json(out.as_bytes())
 }
 pub fn walk_keys<'a>(data: &'a Value, keys: &[Value]) -> Vec<(String, &'a Value)> {
     fn go<'a>(data: &'a Value, keys: &[Value], scope: String, out: &mut Vec<(String, &'a Value)>) {
@@ -283,15 +282,12 @@ pub fn split_spec(spec: &str, ecosystem: &str) -> (String, String) {
             _ => (spec.into(), String::new()),
         }
     } else {
-        let re =
-            regex::Regex::new(r"^([A-Za-z0-9][\w.-]*)(?:\[[^\]]*\])?\s*(?:(?:==|@)\s*([^\s;,]+))?")
-                .unwrap();
+        let re = rx(r"^([A-Za-z0-9][\w.-]*)(?:\[[^\]]*\])?\s*(?:(?:==|@)\s*([^\s;,]+))?");
         let Some(c) = re.captures(spec) else {
             return (spec.into(), String::new());
         };
         (
-            regex::Regex::new("[-_.]+")
-                .unwrap()
+            rx("[-_.]+")
                 .replace_all(&c[1].to_lowercase(), "-")
                 .into_owned(),
             c.get(2).map(|m| m.as_str()).unwrap_or("").into(),
@@ -362,10 +358,7 @@ fn launch(command: &str, args: &[String], depth: usize) -> Value {
     }
     let path = command.replace('\\', "/");
     let exe = path.rsplit('/').next().unwrap_or("").to_lowercase();
-    let exe = regex::Regex::new(r"\.(cmd|exe|bat|ps1)$")
-        .unwrap()
-        .replace(&exe, "")
-        .into_owned();
+    let exe = rx(r"\.(cmd|exe|bat|ps1)$").replace(&exe, "").into_owned();
     let mut argv = args;
     if ["env", "sudo", "doas", "nice", "nohup", "exec", "time"].contains(&exe.as_str()) {
         let mut i = 0;
@@ -379,17 +372,12 @@ fn launch(command: &str, args: &[String], depth: usize) -> Value {
             .unwrap_or(json!({}));
     }
     if ["cmd", "powershell", "pwsh", "sh", "bash", "zsh", "dash"].contains(&exe.as_str())
-        && argv.first().is_some_and(|a| {
-            regex::Regex::new(r"(?i)^(?:/[ck]|-\w*c|-command|-noprofile|-nologo)$")
-                .unwrap()
-                .is_match(a)
-        })
+        && argv
+            .first()
+            .is_some_and(|a| rx(r"(?i)^(?:/[ck]|-\w*c|-command|-noprofile|-nologo)$").is_match(a))
     {
         let mut i = 1;
-        let shell_flag = regex::Regex::new(
-            r"(?i)^(?:-\w*c|-command|-noprofile|-nologo|-executionpolicy|bypass)$",
-        )
-        .unwrap();
+        let shell_flag = rx(r"(?i)^(?:-\w*c|-command|-noprofile|-nologo|-executionpolicy|bypass)$");
         while i < argv.len() && shell_flag.is_match(&argv[i]) {
             i += 1;
         }
@@ -536,11 +524,8 @@ fn launch(command: &str, args: &[String], depth: usize) -> Value {
                 "--health-cmd",
             ];
             if let Some(image) = first_positional(&argv[i + 1..], &flags) {
-                if regex::Regex::new(
-                    r"^[a-z0-9][a-z0-9._/-]{0,200}(?::[\w.-]{1,128})?(?:@sha256:[0-9a-f]{64})?$",
-                )
-                .unwrap()
-                .is_match(image)
+                if rx(r"^[a-z0-9][a-z0-9._/-]{0,200}(?::[\w.-]{1,128})?(?:@sha256:[0-9a-f]{64})?$")
+                    .is_match(image)
                 {
                     let (name, version) = if let Some((n, v)) = image.split_once('@') {
                         (n, v)
@@ -649,8 +634,7 @@ pub fn frontmatter(src: &str) -> BTreeMap<String, String> {
     let Some(end) = end.filter(|i| *i < 8192) else {
         return BTreeMap::new();
     };
-    regex::Regex::new(r"(?m)^([\w-]{1,64})[ \t]*:[ \t]*(.{0,500})$")
-        .unwrap()
+    rx(r"(?m)^([\w-]{1,64})[ \t]*:[ \t]*(.{0,500})$")
         .captures_iter(&src[3..end])
         .map(|c| {
             (
@@ -779,8 +763,8 @@ pub fn npm_installs(
     Ok(out)
 }
 pub fn dist_infos(site: &Path) -> Result<Vec<(String, String)>> {
-    let re = regex::Regex::new(r"^(.+?)-(\d[^-]*)\.dist-info$").unwrap();
-    let sep = regex::Regex::new("[-_.]+").unwrap();
+    let re = rx(r"^(.+?)-(\d[^-]*)\.dist-info$");
+    let sep = rx("[-_.]+");
     let mut out = Vec::new();
     for entry in listing(site)? {
         let name = entry.file_name().unwrap_or_default().to_string_lossy();

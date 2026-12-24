@@ -167,6 +167,7 @@ pub(super) fn security_rule(body: &Body) -> Result<Option<MatchedSetting<'_>>, U
     Ok(Some(MatchedSetting {
         attribute,
         fingerprint_value: format!("{services} from {source}").into(),
+        message: None,
         baseline_eligible: true,
     }))
 }
@@ -370,6 +371,7 @@ fn firewall(body: &Body) -> Result<Option<(&'static Rule, MatchedSetting<'_>)>, 
         MatchedSetting {
             attribute: start_attr,
             fingerprint_value: format!("{}-{}", Ipv4Addr::from(start), Ipv4Addr::from(end)).into(),
+            message: None,
             baseline_eligible: true,
         },
     )))

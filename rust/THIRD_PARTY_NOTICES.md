@@ -5,10 +5,10 @@ Cargo.lock, including target-specific and build-time dependencies. Not every lis
 crate is linked on every platform. Original license and notice files are retained
 verbatim, deduplicated by SHA-256. License alternatives remain alternatives.
 
-Cargo.lock SHA-256: `ea6f85aa6b2ad39a1cc436c0ab428d7c49251f977ddbe17b1713f835a51afd6a`. Regenerate this inventory when the lockfile changes.
+Cargo.lock SHA-256: `56dae65baf6ff037fd3df45ba215a862cd69b27c4c1c929cf6ee657c6ce5b0a2`. Regenerate this inventory when the lockfile changes.
 The winapi GNU shim crates omit full license files in their published archives; their
 original source attribution is retained with the same-project winapi 0.3.9 license texts.
-The tree-sitter-java archive omits its MIT license file. The text is from the source revision recorded in that archive.
+The tree-sitter-java and tree-sitter-typescript archives omit their MIT license files. Their texts are from the source revisions recorded in those archives.
 rsqlite-vfs publishes no license file; it is listed with the same-project sqlite-wasm-rs license text.
 pratt 0.4.0 publishes no license file and its repository has none; it is listed under the MIT
 license declared in its Cargo.toml (author Klas Segeljakt).
@@ -214,6 +214,8 @@ Source for the MPL-covered libraries appears in the published Rust crates [pubgr
 | tree-sitter-bash 0.25.1 | MIT | [LICENSE](LICENSES/49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559.txt) |
 | tree-sitter-java 0.23.5 | MIT | [LICENSE](LICENSES/52ed137b039cd9c46409bc22e89938af911c95b157feae2d040b51e6084369a7.txt) |
 | tree-sitter-language 0.1.9 | MIT | [LICENSE](LICENSES/c5cfb43042b6b72045f4ba997834d0a7786d2793d91680868b5815b39f14fc78.txt) |
+| tree-sitter-python 0.25.0 | MIT | [LICENSE](LICENSES/d724405ce238a22c0d35769c5a36b386ad5958192efe8bbb304fb2896254575f.txt) |
+| tree-sitter-typescript 0.23.2 | MIT | [LICENSE](LICENSES/49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559.txt) |
 | try-lock 0.2.5 | MIT | [LICENSE](LICENSES/c816a0749cdc6bf062a5111c159723de51b2bfac66a1dac2655abd9e6b1583eb.txt) |
 | typed-path 0.13.0 | MIT OR Apache-2.0 | [LICENSE-APACHE](LICENSES/62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a.txt); [LICENSE-MIT](LICENSES/23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3.txt) |
 | typenum 1.20.1 | MIT OR Apache-2.0 | [LICENSE](LICENSES/db11fec9946737df39ca3898d9cd8c10ec6f6c3a884a6802b0ad0b81b4e8f23a.txt); [LICENSE-APACHE](LICENSES/516b24e051bf5630880ebbd55c40a25ce9552ebaf8970a53e8976eb70e522406.txt); [LICENSE-MIT](LICENSES/a825bd853ab71619a4923d7b4311221427848070ff44d990da39b0b274c1683f.txt) |

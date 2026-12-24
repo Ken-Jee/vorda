@@ -747,3 +747,38 @@ jobs:
     let lines: Vec<_> = found(&result).into_iter().map(|row| row.1).collect();
     assert_eq!(lines, [11, 12, 14], "{result}");
 }
+
+#[test]
+fn octokit_request_action_data_output_is_reported_in_run_and_ignored_for_other_outputs() {
+    let temp = tempfile::tempdir().unwrap();
+    let text = format!(
+        "on: repository_dispatch
+permissions: {{}}
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    steps:
+      - id: runs
+        uses: octokit/request-action@{SHA}
+        with:
+          route: GET /repos/org/repo/actions/workflows/ci.yml/runs
+      - run: |
+          echo \"id=${{{{ fromJson(steps.runs.outputs.data).workflow_runs[0].id }}}}\" >> \"$GITHUB_OUTPUT\"
+      - run: echo ${{{{ steps.runs.outputs.status }}}}
+"
+    );
+    write(temp.path(), ".github/workflows/octokit.yml", &text);
+    let (code, result) = scan(temp.path(), &[]);
+    assert_eq!(code, 3, "{result}");
+    assert_eq!(
+        found(&result),
+        [row(
+            "octokit.yml",
+            line_of(&text, "fromJson(steps.runs.outputs.data)"),
+            "medium",
+            "steps.runs.outputs.data",
+            "run",
+            2,
+        )]
+    );
+}

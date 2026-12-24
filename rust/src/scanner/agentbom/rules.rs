@@ -1,29 +1,17 @@
-use super::super::{array, error, input, string};
+use super::super::{array, error, input, rx, string};
 use crate::Result;
-use regex::Regex;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::Read,
     path::Path,
-    sync::{Mutex, OnceLock},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 fn catalog() -> &'static Value {
     static C: OnceLock<Value> = OnceLock::new();
     C.get_or_init(|| serde_json::from_str(include_str!("rules.json")).unwrap())
-}
-fn rx(s: &str) -> Regex {
-    static PATTERNS: OnceLock<Mutex<BTreeMap<String, Regex>>> = OnceLock::new();
-    let mut patterns = PATTERNS
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .unwrap();
-    patterns
-        .entry(s.into())
-        .or_insert_with(|| Regex::new(s).expect("accepted static rule expression"))
-        .clone()
 }
 pub fn fingerprint(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))[..12].into()

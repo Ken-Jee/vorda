@@ -1,3 +1,4 @@
+mod aws_s3_module;
 mod policy;
 
 use super::{
@@ -139,12 +140,15 @@ pub(super) struct ExternalControls<'a> {
     pub(super) folder: usize,
     pub(super) unknown: bool,
     pub(super) controls: &'a [(usize, PossibleControl<'a>)],
-    pub(super) unread: &'a [&'a Block],
+    pub(super) unread: &'a [(usize, &'a Block)],
 }
 
 #[derive(Clone, Copy)]
-enum Setting {
+enum Setting<'a> {
     Acl,
+    // The module requests a new ACL, which BlockPublicAcls can reject even
+    // though it leaves existing grants intact.
+    RequestedAcl(&'a Block),
     Policy,
 }
 
@@ -153,15 +157,18 @@ struct Control<'a> {
     kind: &'a str,
     provider: Option<&'a str>,
     target: Option<Target<'a>>,
+    bucket_module: Option<&'a str>,
     deployed: bool,
     acl: Option<bool>,
+    block_acl: Option<bool>,
     policy: Option<bool>,
 }
 
 impl Control<'_> {
-    fn value(self, setting: Setting) -> Option<bool> {
+    fn value(self, setting: Setting<'_>) -> Option<bool> {
         match setting {
             Setting::Acl => self.acl,
+            Setting::RequestedAcl(_) => Some(self.acl? || self.block_acl?),
             Setting::Policy => self.policy,
         }
     }
@@ -384,10 +391,16 @@ impl<'a> Module<'a> {
         } else {
             (None, None)
         };
+        let block_acl = if ownership_control {
+            Some(false)
+        } else {
+            flag(body, FLAGS[0]).ok()
+        };
         let expansion = instances(body);
         let mut add = |instance, exists| {
             self.controls.push(Control {
                 kind: address.0,
+                bucket_module: aws_s3_module::bucket_module(block),
                 provider,
                 target: if supported_shape || address.0 == ACCOUNT_BLOCK {
                     self.resource_target(address, body, instance).ok()
@@ -396,6 +409,7 @@ impl<'a> Module<'a> {
                 },
                 deployed: exists && supported_shape && !self.duplicates.contains(&address),
                 acl,
+                block_acl,
                 policy,
             });
         };
@@ -492,7 +506,7 @@ impl<'a> Module<'a> {
         &self,
         bucket: Bucket<'_>,
         provider: Option<&str>,
-        setting: Setting,
+        setting: Setting<'_>,
         external: &ExternalControls<'_>,
     ) -> Option<BTreeSet<Unchecked>> {
         let owner = self.bucket_provider(bucket);
@@ -522,6 +536,11 @@ impl<'a> Module<'a> {
                 continue;
             }
             let active = control.value(setting);
+            if let Setting::RequestedAcl(call) = setting {
+                if active != Some(false) && !control.other_bucket(call, external) {
+                    return None;
+                }
+            }
             if matched == Some(true) && control.deployed {
                 managed.entry(control.kind).or_default().push(active);
                 continue;
@@ -541,6 +560,17 @@ impl<'a> Module<'a> {
                 && candidate.may_apply(bucket, accounts.as_ref())
         }) {
             let active = candidate.control.value(setting);
+            // A declared bucket inside the other folder is distinct from a
+            // child input, which could be this call's own bucket output.
+            if matches!(setting, Setting::RequestedAcl(_))
+                && active != Some(false)
+                && !matches!(
+                    candidate.control.target,
+                    Some(Target::Bucket(Bucket::Address(..)))
+                )
+            {
+                return None;
+            }
             if active != Some(false) {
                 may_block.insert(candidate.control.kind);
             }
@@ -555,6 +585,8 @@ impl<'a> Module<'a> {
             || external
                 .unread
                 .iter()
+                .map(|(_, module)| *module)
+                .filter(|module| !matches!(setting, Setting::RequestedAcl(known) if std::ptr::eq(known, *module)))
                 .any(|module| may_name(&module.body, bucket));
         if !unknown
             && managed.iter().any(|(kind, values)| {

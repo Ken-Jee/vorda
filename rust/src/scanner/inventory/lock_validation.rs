@@ -1,4 +1,4 @@
-use super::{error, rx};
+use super::{error, input, rx};
 use crate::{Error, Result};
 use serde_json::Value;
 
@@ -81,7 +81,7 @@ pub(super) fn entry(name: &str, version: &str, ecosystem: &str) -> Result<()> {
             "npm" | "crates.io" | "Go" => core.split('.').count() == 3 && numeric_core,
             "NuGet" => (1..=4).contains(&core.split('.').count()) && numeric_core,
             "PyPI" => {
-                static VERSION: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+                static VERSION: std::sync::OnceLock<&regex::Regex> = std::sync::OnceLock::new();
                 VERSION.get_or_init(|| rx(r"(?ix)^v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?[0-9]*)?(?:(?:-[0-9]+)|(?:[-_.]?(?:post|rev|r)[-_.]?[0-9]*))?(?:[-_.]?dev[-_.]?[0-9]*)?(?:\+[a-z0-9]+(?:[-_.][a-z0-9]+)*)?$")).is_match(version)
             }
             "Packagist" => version.starts_with("dev-") || version.ends_with("-dev") || numeric_core,
@@ -346,7 +346,7 @@ fn byte_cap(text: &str) -> Result<()> {
 }
 
 /// Refuse a TOML document too large or too deeply nested to parse within bounds.
-pub(super) fn toml_bounded(text: &str) -> Result<()> {
+pub(in crate::scanner) fn toml_bounded(text: &str) -> Result<()> {
     byte_cap(text)?;
     let bytes = text.as_bytes();
     let mut cost = 0usize;
@@ -868,7 +868,7 @@ fn yaml_marker<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
 pub(super) fn format(name: &str, text: &str) -> Result<()> {
     match name {
         "package-lock.json" | "Pipfile.lock" | "packages.lock.json" => {
-            let data: Value = serde_json::from_str(text)?;
+            let data = input::json(text.as_bytes())?;
             let (marker, supported): (&str, &[&str]) = match name {
                 "package-lock.json" => ("lockfileVersion", &["1", "2", "3"]),
                 "Pipfile.lock" => ("/_meta/pipfile-spec", &["6"]),

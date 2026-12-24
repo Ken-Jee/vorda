@@ -54,7 +54,7 @@ const KINDS: [(&str, &str, &str); 17] = [
 
 /// Repeated provider blocks that are lists in the manifest, with the manifest field name, from
 /// the provider schema (`TypeList` blocks). A block of any other name must appear at most once.
-const LISTS: [(&str, &str); 30] = [
+const LISTS: [(&str, &str); 33] = [
     ("container", "containers"),
     ("init_container", "initContainers"),
     ("ephemeral_container", "ephemeralContainers"),
@@ -88,11 +88,14 @@ const LISTS: [(&str, &str); 30] = [
     ("topology_spread_constraint", "topologySpreadConstraints"),
     ("path", "paths"),
     ("tls", "tls"),
+    ("allowed_host_paths", "allowedHostPaths"),
+    ("allowed_flex_volumes", "allowedFlexVolumes"),
+    ("host_ports", "hostPorts"),
 ];
 
 /// Blocks that are lists only under one parent block (or resource type, for top-level blocks):
 /// elsewhere the same name is a single object, such as a pod volume's `secret` source.
-const PARENT_LISTS: [(&str, &str, &str); 4] = [
+const PARENT_LISTS: [(&str, &str, &str); 8] = [
     (
         "pod_affinity",
         "required_during_scheduling_ignored_during_execution",
@@ -109,6 +112,10 @@ const PARENT_LISTS: [(&str, &str, &str); 4] = [
         "image_pull_secret",
         "imagePullSecrets",
     ),
+    ("run_as_user", "range", "ranges"),
+    ("run_as_group", "range", "ranges"),
+    ("supplemental_groups", "range", "ranges"),
+    ("fs_group", "range", "ranges"),
 ];
 
 fn list_field(parent: &str, name: &str) -> Option<&'static str> {
@@ -150,6 +157,12 @@ const TERRAFORM_ONLY: [&str; 7] = [
 ];
 
 fn kind(resource: &str) -> Option<(&'static str, &'static str)> {
+    if matches!(
+        resource,
+        "kubernetes_pod_security_policy" | "kubernetes_pod_security_policy_v1beta1"
+    ) {
+        return Some(("policy/v1beta1", "PodSecurityPolicy"));
+    }
     let base = resource.strip_suffix("_v1").unwrap_or(resource);
     KINDS
         .iter()
@@ -251,6 +264,9 @@ pub(super) fn check(
     ];
     let base = address.0.strip_suffix("_v1").unwrap_or(address.0);
     entries.extend(builder.body(&block.body, Some(base))?);
+    if kind == "PodSecurityPolicy" {
+        builder.default_psp_privilege_escalation(&entries);
+    }
     let root = builder.push(Node::Map(entries), at);
     let mut tree = Tree::from_nodes(
         std::mem::take(&mut builder.nodes),
@@ -355,6 +371,48 @@ impl Builder<'_> {
 
     fn pair(&mut self, key: &str, value: &str, at: Mark) -> (usize, usize) {
         (self.scalar(key, at), self.scalar(value, at))
+    }
+
+    /// In the HashiCorp `kubernetes` provider, omitting `allow_privilege_escalation` (or setting
+    /// it to `null`) on a `PodSecurityPolicy` sends `allowPrivilegeEscalation: false` to the API
+    /// server, whereas raw YAML defaults to `true`. Fill in that provider default on a map `spec`
+    /// so only explicit `true` reports `psp-privilege-escalation`.
+    fn default_psp_privilege_escalation(&mut self, entries: &[(usize, usize)]) {
+        let Some(&(_, spec_idx)) = entries
+            .iter()
+            .find(|&&(k, _)| matches!(&self.nodes[k].0, Node::Scalar(name) if name == "spec"))
+        else {
+            return;
+        };
+        let spec_at = self.nodes[spec_idx].1;
+        let existing = match &self.nodes[spec_idx].0 {
+            Node::Map(fields) => fields
+                .iter()
+                .position(|&(k, _)| {
+                    matches!(
+                        &self.nodes[k].0,
+                        Node::Scalar(name) if name == "allowPrivilegeEscalation"
+                    )
+                })
+                .map(|pos| (pos, fields[pos].1)),
+            _ => return,
+        };
+        match existing {
+            Some((pos, val_idx)) if self.nulls.contains(&val_idx) => {
+                let val_at = self.nodes[val_idx].1;
+                let false_idx = self.scalar("false", val_at);
+                if let Node::Map(fields) = &mut self.nodes[spec_idx].0 {
+                    fields[pos].1 = false_idx;
+                }
+            }
+            Some(_) => {}
+            None => {
+                let pair = self.pair("allowPrivilegeEscalation", "false", spec_at);
+                if let Node::Map(fields) = &mut self.nodes[spec_idx].0 {
+                    fields.push(pair);
+                }
+            }
+        }
     }
 
     /// A block body as map entries. At the resource level (`top` names the resource type),
@@ -482,6 +540,26 @@ impl Builder<'_> {
         Ok(())
     }
 
+    // The provider's RBAC subject schema supplies "default" for an omitted
+    // namespace. A raw ClusterRoleBinding has no such default.
+    fn default_subject_namespace(&mut self, subject: usize, at: Mark) {
+        let Node::Map(fields) = &self.nodes[subject].0 else {
+            return;
+        };
+        if let Some(&(_, ns)) = fields.iter().find(
+            |&&(key, _)| matches!(&self.nodes[key].0, Node::Scalar(name) if name == "namespace"),
+        ) {
+            if self.nulls.remove(&ns) {
+                self.nodes[ns].0 = Node::Scalar("default".to_owned());
+            }
+            return;
+        }
+        let pair = self.pair("namespace", "default", at);
+        if let Node::Map(fields) = &mut self.nodes[subject].0 {
+            fields.push(pair);
+        }
+    }
+
     fn block(
         &mut self,
         fields: &mut Fields,
@@ -490,6 +568,9 @@ impl Builder<'_> {
         value: usize,
         at: Mark,
     ) -> Result<(), Unchecked> {
+        if parent == "kubernetes_cluster_role_binding" && name == "subject" {
+            self.default_subject_namespace(value, at);
+        }
         if let Some(list) = list_field(parent, name) {
             match fields.lists.iter_mut().find(|(field, ..)| *field == list) {
                 Some((_, items, _)) => items.push(value),
@@ -724,6 +805,12 @@ fn static_name(name: &str) -> &'static str {
             "template",
             "security_context",
             "capabilities",
+            "run_as_user",
+            "run_as_group",
+            "supplemental_groups",
+            "fs_group",
+            "se_linux",
+            "range",
         ])
         .find(|known| *known == name)
         .unwrap_or("block")

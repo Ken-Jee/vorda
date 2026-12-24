@@ -35,13 +35,38 @@ pub(super) struct Group<'a> {
     pub(super) controls: Vec<(usize, s3::PossibleControl<'a>)>,
     pub(super) unknown: bool,
     /// Deployed module calls whose source was not read.
-    pub(super) unread: Vec<&'a Block>,
+    pub(super) unread: Vec<(usize, &'a Block)>,
 }
 
 pub(super) struct Deployments<'a> {
     pub(super) states: Vec<Deployment>,
     pub(super) groups: Vec<Group<'a>>,
     pub(super) membership: Vec<usize>,
+}
+
+// Exact versions and ~> constraints with at least two components stay within a major.
+pub(super) fn major_version(text: &str) -> Option<u32> {
+    parse_version(version_floor(text)).map(|(major, _, _)| major)
+}
+
+pub(super) fn version_floor(text: &str) -> &str {
+    let text = text.trim();
+    text.strip_prefix("~>")
+        .or_else(|| text.strip_prefix('='))
+        .unwrap_or(text)
+        .trim()
+}
+
+pub(super) fn parse_version(text: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = text.split('.');
+    let number = |part: &str| {
+        let n = part.parse::<u32>().ok()?;
+        (part == n.to_string()).then_some(n)
+    };
+    let major = number(parts.next()?)?;
+    let minor = number(parts.next()?)?;
+    let patch = number(parts.next().unwrap_or("0"))?;
+    parts.next().is_none().then_some((major, minor, patch))
 }
 
 pub(super) fn source(block: &Block) -> Option<&str> {
@@ -137,7 +162,7 @@ impl<'a> Deployments<'a> {
                     incoming[child] += 1;
                     calls[index].push(Call { child, state });
                 } else if state != CallState::Absent {
-                    missing[index].push(block);
+                    missing[index].push((index, block));
                 }
             }
         }

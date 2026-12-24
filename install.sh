@@ -4,7 +4,7 @@
 # On Windows use install.ps1 from the same release instead.
 # Downloads the release for your OS and CPU, checks its SHA-256 checksum, and
 # puts vorda in ~/.local/bin (set VORDA_INSTALL_DIR to pick another folder, or
-# VORDA_VERSION=0.3.1 to install a specific version). Adds that folder to your
+# VORDA_VERSION=0.4.0 to install a specific version). Adds that folder to your
 # PATH once unless VORDA_NO_MODIFY_PATH=1 is set.
 # VORDA_INSTALL_FROM=DIR installs offline from a local folder with SHA256SUMS
 # and release executables, checking the checksum without curl or wget.

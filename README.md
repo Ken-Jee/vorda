@@ -1,12 +1,12 @@
 # Vorda
 
-Find known vulnerabilities in dependencies and on your machine (offline by default, saved to a local dashboard and agent mailbox), and check code offline for leaked secrets, unsafe GitHub Actions workflows, infrastructure misconfigurations, and selected Java security risks.
+Find known vulnerabilities in dependencies and on your machine (offline by default, saved to a local dashboard and agent mailbox), and check code offline for leaked secrets, unsafe GitHub Actions workflows, infrastructure misconfigurations, and selected security risks in Java, Python, TypeScript, and JavaScript source.
 
 <!-- mcp-name: io.github.Ken-Jee/vorda -->
 
 ## Get started
 
-1. **Install.** Release v0.3.1 ships signed executables for five targets: Linux (`x86_64` and `arm64`, static musl builds with OpenSSL compiled in), macOS (`arm64` Apple silicon and `x86_64` Intel), and Windows (`x86_64`; Windows on Arm runs it under x64 emulation). Install `minisign` first so the installer checks signatures (key ID `57E5204A70E3811B`); without it, the installer checks SHA-256 only.
+1. **Install.** Release v0.4.0 ships signed executables for five targets: Linux (`x86_64` and `arm64`, static musl builds with OpenSSL compiled in), macOS (`arm64` Apple silicon and `x86_64` Intel), and Windows (`x86_64`; Windows on Arm runs it under x64 emulation). Install `minisign` first so the installer checks signatures (key ID `57E5204A70E3811B`); without it, the installer checks SHA-256 only.
 
    Linux and macOS:
 
@@ -36,9 +36,9 @@ Find known vulnerabilities in dependencies and on your machine (offline by defau
 
 4. **Check your code and configs (offline, read-only).** These commands never make network requests and never save results to Vorda's state folder. All four support `--format text|json|sarif` (also `--json` and `--sarif`) and reviewed baselines (`--baseline FILE`, `--write-baseline FILE`):
    - **Secrets:** `vorda secrets .` finds leaked tokens, private keys, database URLs, Docker registry logins, and config credentials without printing secret values (including base64, hex, escaped, and joined-string encodings, while skipping vendored folders in folder walks). Use `vorda secrets --staged` before committing (a `.pre-commit-hooks.yaml` hook is included) or `vorda secrets --history` to scan git history.
-   - **GitHub Actions workflows:** `vorda workflows .` checks workflows, composite actions, and `.pre-commit-config.yaml` for unpinned actions and images, dangerous triggers, excessive permissions, template injection, unsafe guards, secrets exposure, GitHub App token scope, known-vulnerable actions (using the local offline GitHub Actions database), archived or look-alike actions, and unpinned setup tools. Unused `action.yml`/`action.yaml` files in test, example, fixture, or benchmark folders outside `.github` are skipped (and listed in `skipped`) unless referenced by a checked file or passed as a `PATH`.
-   - **Infrastructure as code:** `vorda iac .` checks Dockerfiles and Containerfiles, Kubernetes manifests (pod/container security, RBAC, control-plane flags, PodSecurityPolicy), and Terraform files (AWS, Azure, Google Cloud SQL, and HashiCorp `kubernetes_*` resources).
-   - **Java code scanning (preview):** `vorda scan-code .` checks Java source for weak ciphers and digests, predictable random values and missing `Secure` flags in Servlet cookies, and local single-method Servlet input flows to SQL, file paths, and process commands, with exact CWEs. Coverage is always reported as partial.
+   - **GitHub Actions workflows:** `vorda workflows .` checks workflows, composite actions, Dependabot settings, and `.pre-commit-config.yaml` for unpinned actions and images, dangerous triggers, excessive permissions, template injection, unsafe guards, secrets exposure, GitHub App token scope, known-vulnerable actions (using the local offline GitHub Actions database), archived or look-alike actions, and unpinned setup tools. Unused `action.yml`/`action.yaml` files in test, example, fixture, or benchmark folders outside `.github` are skipped (and listed in `skipped`) unless referenced by a checked file or passed as a `PATH`.
+   - **Infrastructure as code:** `vorda iac .` checks Dockerfiles and Containerfiles, Kubernetes manifests (pod/container security, RBAC, control-plane flags, PodSecurityPolicy), and Terraform files (AWS, Azure, Google Cloud, and HashiCorp `kubernetes_*` resources).
+   - **Code scanning (preview):** `vorda scan-code .` checks Java, Python, TypeScript, and JavaScript source for web request input that reaches SQL, shell commands, file paths, or web pages, and for selected unsafe settings such as weak password hashing, with exact CWEs. Which checks each language has is in [docs/cli.md](docs/cli.md#vorda-scan-code). Coverage is always reported as partial.
 
 5. **Browse saved findings.** Run `vorda dashboard` and open the local URL it prints. The dashboard shows saved `vorda scan` and `vorda agentbom` results only (along with any advisory AI triage or review notes recorded over MCP); stateless checks (`vorda secrets`, `vorda workflows`, `vorda iac`, and `vorda scan-code`) are not saved to the dashboard or mailbox.
 
@@ -85,7 +85,7 @@ osv-scanner is mature and widely used. Pick Vorda if you want:
 
 - **Coverage is reported.** `coverage_evidence.status` in `--json` says whether a scan was `complete` or `partial`; check it, not only `errors` and `not_assessed`, before treating a clean result as complete. A gap never hides a finding.
 - **Offline by default.** npm, PyPI, crates.io, Go, RubyGems, Packagist, NuGet, and Maven dependencies (plus FIRST EPSS, CISA KEV, and GitHub Actions advisories) are checked locally without sending package names out.
-- **Code and config checks in the same binary.** Scan secrets, GitHub Actions workflows, Dockerfiles, Kubernetes manifests, Terraform, and Java code (preview) offline with SARIF and reviewed baselines.
+- **Code and config checks in the same binary.** Scan secrets, GitHub Actions workflows, Dockerfiles, Kubernetes manifests, Terraform, and Java, Python, TypeScript, and JavaScript code (preview) offline with SARIF and reviewed baselines.
 - **Saved results, dashboard, and MCP.** Dependency and `agentbom` findings stay in a local mailbox that people browse with `vorda dashboard` and coding agents query over `vorda mcp`.
 
 ## More

@@ -1,0 +1,1463 @@
+{
+ "schema": "vorda-product-score/v1",
+ "versions": [
+  "vorda 0.4.0",
+  "trivy 0.76.2",
+  "gitleaks 8.30.1",
+  "zizmor 1.33.1",
+  "osv-scanner 2.7.1",
+  "checkov 3.4.11",
+  "semgrep-ce 1.187.0"
+ ],
+ "own_code": {
+  "benchmark_java": {
+   "semgrep": {
+    "categories": {
+     "cmdi": {
+      "tp": 117,
+      "fp": 109,
+      "tn": 16,
+      "fn": 9,
+      "tpr": 92.9,
+      "fpr": 87.2,
+      "score": 5.7
+     },
+     "crypto": {
+      "tp": 130,
+      "tn": 116,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "hash": {
+      "fn": 40,
+      "tn": 107,
+      "tp": 89,
+      "tpr": 69.0,
+      "fpr": 0.0,
+      "score": 69.0
+     },
+     "ldapi": {
+      "tp": 26,
+      "fp": 28,
+      "tn": 4,
+      "fn": 1,
+      "tpr": 96.3,
+      "fpr": 87.5,
+      "score": 8.8
+     },
+     "pathtraver": {
+      "tp": 120,
+      "fn": 13,
+      "fp": 106,
+      "tn": 29,
+      "tpr": 90.2,
+      "fpr": 78.5,
+      "score": 11.7
+     },
+     "securecookie": {
+      "tn": 31,
+      "tp": 36,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "sqli": {
+      "tp": 253,
+      "tn": 62,
+      "fn": 19,
+      "fp": 170,
+      "tpr": 93.0,
+      "fpr": 73.3,
+      "score": 19.7
+     },
+     "trustbound": {
+      "fn": 40,
+      "tp": 43,
+      "tn": 25,
+      "fp": 18,
+      "tpr": 51.8,
+      "fpr": 41.9,
+      "score": 9.9
+     },
+     "weakrand": {
+      "tn": 275,
+      "tp": 218,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "xpathi": {
+      "tn": 7,
+      "fp": 13,
+      "tp": 14,
+      "fn": 1,
+      "tpr": 93.3,
+      "fpr": 65.0,
+      "score": 28.3
+     },
+     "xss": {
+      "tp": 202,
+      "fn": 44,
+      "tn": 101,
+      "fp": 108,
+      "tpr": 82.1,
+      "fpr": 51.7,
+      "score": 30.4
+     }
+    },
+    "tpr": 88.1,
+    "fpr": 44.1,
+    "score": 44.0
+   },
+   "semgrep_exact": {
+    "categories": {
+     "cmdi": {
+      "tp": 117,
+      "fp": 109,
+      "tn": 16,
+      "fn": 9,
+      "tpr": 92.9,
+      "fpr": 87.2,
+      "score": 5.7
+     },
+     "crypto": {
+      "fn": 130,
+      "tn": 116,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+     },
+     "hash": {
+      "fn": 40,
+      "tn": 107,
+      "tp": 89,
+      "tpr": 69.0,
+      "fpr": 0.0,
+      "score": 69.0
+     },
+     "ldapi": {
+      "tp": 26,
+      "fp": 28,
+      "tn": 4,
+      "fn": 1,
+      "tpr": 96.3,
+      "fpr": 87.5,
+      "score": 8.8
+     },
+     "pathtraver": {
+      "tp": 120,
+      "fn": 13,
+      "fp": 106,
+      "tn": 29,
+      "tpr": 90.2,
+      "fpr": 78.5,
+      "score": 11.7
+     },
+     "securecookie": {
+      "tn": 31,
+      "tp": 36,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "sqli": {
+      "tp": 253,
+      "tn": 62,
+      "fn": 19,
+      "fp": 170,
+      "tpr": 93.0,
+      "fpr": 73.3,
+      "score": 19.7
+     },
+     "trustbound": {
+      "fn": 40,
+      "tp": 43,
+      "tn": 25,
+      "fp": 18,
+      "tpr": 51.8,
+      "fpr": 41.9,
+      "score": 9.9
+     },
+     "weakrand": {
+      "tn": 275,
+      "tp": 218,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "xpathi": {
+      "tn": 7,
+      "fp": 13,
+      "tp": 14,
+      "fn": 1,
+      "tpr": 93.3,
+      "fpr": 65.0,
+      "score": 28.3
+     },
+     "xss": {
+      "tp": 202,
+      "fn": 44,
+      "tn": 101,
+      "fp": 108,
+      "tpr": 82.1,
+      "fpr": 51.7,
+      "score": 30.4
+     }
+    },
+    "tpr": 79.0,
+    "fpr": 44.1,
+    "score": 34.9
+   },
+   "vorda": {
+    "offered": true,
+    "categories": {
+     "cmdi": {
+      "tp": 97,
+      "tn": 125,
+      "fn": 29,
+      "tpr": 77.0,
+      "fpr": 0.0,
+      "score": 77.0
+     },
+     "crypto": {
+      "tp": 97,
+      "fn": 33,
+      "tn": 116,
+      "tpr": 74.6,
+      "fpr": 0.0,
+      "score": 74.6
+     },
+     "hash": {
+      "fn": 40,
+      "tn": 107,
+      "tp": 89,
+      "tpr": 69.0,
+      "fpr": 0.0,
+      "score": 69.0
+     },
+     "ldapi": {
+      "tp": 24,
+      "tn": 32,
+      "fn": 3,
+      "tpr": 88.9,
+      "fpr": 0.0,
+      "score": 88.9
+     },
+     "pathtraver": {
+      "tp": 104,
+      "tn": 135,
+      "fn": 29,
+      "tpr": 78.2,
+      "fpr": 0.0,
+      "score": 78.2
+     },
+     "securecookie": {
+      "tn": 31,
+      "tp": 36,
+      "tpr": 100.0,
+      "fpr": 0.0,
+      "score": 100.0
+     },
+     "sqli": {
+      "tp": 161,
+      "fn": 111,
+      "tn": 232,
+      "tpr": 59.2,
+      "fpr": 0.0,
+      "score": 59.2
+     },
+     "trustbound": {
+      "fn": 83,
+      "tn": 43,
+      "tpr": 0.0,
+      "fpr": 0.0,
+      "score": 0.0
+     },
+     "weakrand": {
+      "tn": 275,
+      "tp": 200,
+      "fn": 18,
+      "tpr": 91.7,
+      "fpr": 0.0,
+      "score": 91.7
+     },
+     "xpathi": {
+      "tn": 20,
+      "tp": 14,
+      "fn": 1,
+      "tpr": 93.3,
+      "fpr": 0.0,
+      "score": 93.3
+     },
+     "xss": {
+      "tp": 208,
+      "tn": 209,
+      "fn": 38,
+      "tpr": 84.6,
+      "fpr": 0.0,
+      "score": 84.6
+     }
+    },
+    "tpr": 74.2,
+    "fpr": 0.0,
+    "score": 74.2
+   }
+  },
+  "juice_shop": {
+   "total": 40,
+   "semgrep": {
+    "found": 6,
+    "found_strict": 5,
+    "findings": 71,
+    "found_challenges": [
+     "accessLogDisclosureChallenge",
+     "dbSchemaChallenge",
+     "directoryListingChallenge",
+     "loginAdminChallenge",
+     "loginBenderChallenge",
+     "loginJimChallenge",
+     "unionSqlInjectionChallenge"
+    ]
+   },
+   "vorda": {
+    "offered": true,
+    "found": 14,
+    "found_strict": 11,
+    "findings": 41,
+    "found_challenges": [
+     "accessLogDisclosureChallenge",
+     "dbSchemaChallenge",
+     "directoryListingChallenge",
+     "forgedReviewChallenge",
+     "localXssChallenge",
+     "loginAdminChallenge",
+     "loginBenderChallenge",
+     "loginJimChallenge",
+     "noSqlReviewsChallenge",
+     "passkeySignatureChallenge",
+     "redirectChallenge",
+     "resetPasswordMortyChallenge",
+     "unionSqlInjectionChallenge",
+     "weakPasswordChallenge",
+     "xssBonusChallenge"
+    ]
+   }
+  }
+ },
+ "secrets": {
+  "total": {
+   "plain": 10,
+   "encoded": 14
+  },
+  "vorda": {
+   "found": {
+    "plain": 7,
+    "encoded": 2
+   },
+   "challenges": [
+    2,
+    3,
+    4,
+    14,
+    41,
+    59,
+    69,
+    72,
+    75
+   ],
+   "found_strict": 12,
+   "found_lenient": 12,
+   "findings": 33,
+   "files_flagged": 12
+  },
+  "gitleaks": {
+   "found": {
+    "plain": 1,
+    "encoded": 2
+   },
+   "challenges": [
+    41,
+    59,
+    72
+   ],
+   "found_strict": 5,
+   "found_lenient": 5,
+   "findings": 77,
+   "files_flagged": 58
+  },
+  "trivy": {
+   "found": {
+    "plain": 1
+   },
+   "challenges": [
+    75
+   ],
+   "found_strict": 1,
+   "found_lenient": 1,
+   "findings": 12,
+   "files_flagged": 11
+  }
+ },
+ "workflows": {
+  "zizmor_expectations": 212,
+  "in_vorda_scope": 207,
+  "online_only": 12,
+  "vorda": {
+   "found_all": 205,
+   "found_in_scope": 205,
+   "by_audit": {
+    "adhoc-packages": 22,
+    "archived-uses": 5,
+    "artipacked": 1,
+    "bot-conditions": 12,
+    "dangerous-triggers": 1,
+    "cache-poisoning": 17,
+    "unsafe-checkout": 4,
+    "dependabot-cooldown": 1,
+    "github-app": 6,
+    "github-env": 5,
+    "insecure-commands": 1,
+    "misfeature": 1,
+    "obfuscation": 21,
+    "overprovisioned-secrets": 2,
+    "ref-version-mismatch": 5,
+    "unpinned-uses": 14,
+    "secrets-inherit": 1,
+    "self-repository": 3,
+    "template-injection": 9,
+    "typosquat-uses": 9,
+    "unpinned-images": 1,
+    "unpinned-tools": 8,
+    "unredacted-secrets": 2,
+    "unsound-condition": 9,
+    "unsound-contains": 4,
+    "unsound-ternary": 1,
+    "use-trusted-publishing": 40
+   },
+   "extras_vs_zizmor_tests": 3,
+   "kics_found": 28,
+   "kics_found_strict": 20,
+   "kics_total": 29
+  },
+  "checkov": {
+   "found_all": 1,
+   "found_in_scope": 1,
+   "by_audit": {
+    "insecure-commands": 1
+   },
+   "extras_vs_zizmor_tests": null,
+   "kics_found": 12,
+   "kics_found_strict": 10,
+   "kics_total": 29
+  },
+  "zizmor": {
+   "error": true,
+   "why": "exit 1 on 1 of 116 runs",
+   "kics_total": 29
+  }
+ },
+ "iac": {
+  "vorda": {
+   "dockerfile": {
+    "total": 88,
+    "found": 88,
+    "found_strict": 88,
+    "queries": 13,
+    "files_flagged": 45,
+    "queries_found": 13,
+    "high_total": 16,
+    "high_found": 16,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   },
+   "k8s": {
+    "total": 249,
+    "found": 242,
+    "found_strict": 199,
+    "queries": 83,
+    "files_flagged": 140,
+    "queries_found": 81,
+    "high_total": 89,
+    "high_found": 88,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   },
+   "terraform": {
+    "total": 1607,
+    "found": 840,
+    "found_strict": 719,
+    "queries": 522,
+    "files_flagged": 459,
+    "queries_found": 281,
+    "high_total": 523,
+    "high_found": 310,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   }
+  },
+  "trivy": {
+   "dockerfile": {
+    "total": 88,
+    "found": 76,
+    "found_strict": 76,
+    "queries": 13,
+    "files_flagged": 45,
+    "queries_found": 12,
+    "high_total": 16,
+    "high_found": 16,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   },
+   "k8s": {
+    "total": 249,
+    "found": 179,
+    "found_strict": 45,
+    "queries": 83,
+    "files_flagged": 113,
+    "queries_found": 63,
+    "high_total": 89,
+    "high_found": 61,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   },
+   "terraform": {
+    "total": 1607,
+    "found": 591,
+    "found_strict": 406,
+    "queries": 522,
+    "files_flagged": 439,
+    "queries_found": 247,
+    "high_total": 523,
+    "high_found": 187,
+    "unread": 1,
+    "unread_expected": 1,
+    "unplaced": {
+     "AWS-0008": 5,
+     "AWS-0028": 5,
+     "AWS-0047": 2,
+     "AWS-0052": 2,
+     "AWS-0053": 2,
+     "AWS-0054": 2,
+     "AWS-0077": 1,
+     "AWS-0080": 10,
+     "AWS-0086": 17,
+     "AWS-0087": 17,
+     "AWS-0089": 17,
+     "AWS-0090": 5,
+     "AWS-0091": 17,
+     "AWS-0092": 3,
+     "AWS-0093": 17,
+     "AWS-0094": 3,
+     "AWS-0096": 1,
+     "AWS-0104": 6,
+     "AWS-0130": 8,
+     "AWS-0131": 11,
+     "AWS-0132": 17,
+     "AWS-0133": 10,
+     "AWS-0176": 2,
+     "AWS-0178": 2,
+     "AWS-0180": 1,
+     "AZU-0039": 1,
+     "AZU-0068": 4
+    }
+   }
+  },
+  "checkov": {
+   "dockerfile": {
+    "total": 88,
+    "found": 88,
+    "found_strict": 42,
+    "queries": 13,
+    "files_flagged": 45,
+    "queries_found": 13,
+    "high_total": 16,
+    "high_found": 16,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   },
+   "k8s": {
+    "total": 249,
+    "found": 217,
+    "found_strict": 0,
+    "queries": 83,
+    "files_flagged": 126,
+    "queries_found": 76,
+    "high_total": 89,
+    "high_found": 79,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   },
+   "terraform": {
+    "total": 1607,
+    "found": 1161,
+    "found_strict": 318,
+    "queries": 522,
+    "files_flagged": 773,
+    "queries_found": 386,
+    "high_total": 523,
+    "high_found": 387,
+    "unread": 0,
+    "unread_expected": 0,
+    "unplaced": {}
+   }
+  }
+ },
+ "deps": {
+  "fetched_at": "2026-12-24T09:22:17Z",
+  "juice-shop": {
+   "labelled": 0,
+   "packages": 0,
+   "vorda": {
+    "status": "unavailable",
+    "why": "exit 2"
+   },
+   "vorda-online": {
+    "status": "unavailable",
+    "why": "exit 2"
+   },
+   "osv-scanner": {
+    "status": "unavailable",
+    "why": "exit 128"
+   },
+   "trivy": {
+    "status": "unavailable",
+    "why": "report not usable"
+   }
+  },
+  "nodegoat": {
+   "labelled": 364,
+   "packages": 1091,
+   "vorda": {
+    "status": "unavailable",
+    "why": "report not usable"
+   },
+   "vorda-online": {
+    "status": "unavailable",
+    "why": "report not usable"
+   },
+   "osv-scanner": {
+    "found": 364,
+    "status": "vulnerable",
+    "packages_seen": 1091,
+    "ecosystems": {
+     "npm": 1091
+    },
+    "seconds": 3.1498
+   },
+   "trivy": {
+    "found": 104,
+    "status": "vulnerable",
+    "packages_seen": 380,
+    "ecosystems": {
+     "npm": 380
+    },
+    "seconds": 0.146012
+   }
+  },
+  "nodejs-goof": {
+   "labelled": 330,
+   "packages": 980,
+   "vorda": {
+    "found": 330,
+    "status": "vulnerable",
+    "packages_seen": 980,
+    "ecosystems": {
+     "npm": 980
+    },
+    "seconds": 0.528664
+   },
+   "vorda-online": {
+    "found": 330,
+    "status": "vulnerable",
+    "packages_seen": 980,
+    "ecosystems": {
+     "npm": 980
+    },
+    "seconds": 2.74183
+   },
+   "osv-scanner": {
+    "found": 330,
+    "status": "vulnerable",
+    "packages_seen": 980,
+    "ecosystems": {
+     "npm": 980
+    },
+    "seconds": 3.16227
+   },
+   "trivy": {
+    "found": 245,
+    "status": "vulnerable",
+    "packages_seen": 565,
+    "ecosystems": {
+     "npm": 565
+    },
+    "seconds": 0.204487
+   }
+  },
+  "pygoat": {
+   "labelled": 466,
+   "packages": 119,
+   "vorda": {
+    "status": "unavailable",
+    "why": "report not usable"
+   },
+   "vorda-online": {
+    "found": 413,
+    "status": "vulnerable",
+    "packages_seen": 268,
+    "ecosystems": {
+     "PyPI": 268
+    },
+    "seconds": 23.7088
+   },
+   "osv-scanner": {
+    "found": 437,
+    "status": "vulnerable",
+    "packages_seen": 330,
+    "ecosystems": {
+     "PyPI": 330
+    },
+    "seconds": 9.40494
+   },
+   "trivy": {
+    "found": 375,
+    "status": "vulnerable",
+    "packages_seen": 119,
+    "ecosystems": {
+     "PyPI": 119
+    },
+    "seconds": 0.321328
+   }
+  },
+  "railsgoat": {
+   "labelled": 138,
+   "packages": 167,
+   "vorda": {
+    "found": 138,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 1.31362
+   },
+   "vorda-online": {
+    "found": 138,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 2.74931
+   },
+   "osv-scanner": {
+    "found": 138,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 6.34744
+   },
+   "trivy": {
+    "found": 138,
+    "status": "vulnerable",
+    "packages_seen": 167,
+    "ecosystems": {
+     "RubyGems": 167
+    },
+    "seconds": 0.160908
+   }
+  },
+  "webgoat": {
+   "labelled": 40,
+   "packages": 244,
+   "vorda": {
+    "status": "unavailable",
+    "why": "report not usable"
+   },
+   "vorda-online": {
+    "status": "unavailable",
+    "why": "report not usable"
+   },
+   "osv-scanner": {
+    "found": 40,
+    "status": "vulnerable",
+    "packages_seen": 267,
+    "ecosystems": {
+     "Maven": 267
+    },
+    "seconds": 19.9749
+   },
+   "trivy": {
+    "status": "unavailable",
+    "why": "exit 1"
+   }
+  }
+ },
+ "kics_skipped": [
+  "dockerfile/changing_default_shell_using_run_command",
+  "dockerfile/changing_default_shell_using_run_command",
+  "dockerfile/changing_default_shell_using_run_command",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/npm_install_without_pinned_version",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "dockerfile/unpinned_package_version_in_pip_install",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/anonymous_auth_is_not_set_to_false",
+  "k8s/authorization_mode_node_not_set",
+  "k8s/authorization_mode_node_not_set",
+  "k8s/authorization_mode_rbac_not_set",
+  "k8s/authorization_mode_rbac_not_set",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/authorization_mode_set_to_always_allow",
+  "k8s/insecure_port_not_properly_set",
+  "k8s/insecure_port_not_properly_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_certificate_or_key_not_set",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_client_periodic_certificate_switch_disabled",
+  "k8s/kubelet_not_managing_ip_tables",
+  "k8s/kubelet_not_managing_ip_tables",
+  "k8s/kubelet_not_managing_ip_tables",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_read_only_port_is_not_set_to_zero",
+  "k8s/kubelet_streaming_connection_timeout_disabled",
+  "k8s/kubelet_streaming_connection_timeout_disabled",
+  "k8s/kubelet_streaming_connection_timeout_disabled",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/rotate_kubelet_server_certificate_not_active",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/tls_connection_certificate_not_setup",
+  "k8s/token_auth_file_is_set",
+  "k8s/token_auth_file_is_set",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/using_unrecommended_namespace",
+  "k8s/weak_tls_cipher_suites",
+  "k8s/weak_tls_cipher_suites",
+  "k8s/weak_tls_cipher_suites",
+  "k8s/weak_tls_cipher_suites",
+  "terraform/aws/alb_is_not_integrated_with_waf",
+  "terraform/aws/alb_is_not_integrated_with_waf",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/alb_not_dropping_invalid_headers",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/api_gateway_access_logging_disabled",
+  "terraform/aws/aurora_with_disabled_at_rest_encryption",
+  "terraform/aws/aurora_with_disabled_at_rest_encryption",
+  "terraform/aws/certificate_has_expired",
+  "terraform/aws/cloudtrail_log_files_s3_bucket_is_publicly_accessible",
+  "terraform/aws/cloudtrail_log_files_s3_bucket_is_publicly_accessible",
+  "terraform/aws/cloudtrail_log_files_s3_bucket_is_publicly_accessible",
+  "terraform/aws/default_vpc_exists",
+  "terraform/aws/default_vpc_exists",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/docdb_logging_disabled",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/efs_volume_with_disabled_transit_encryption",
+  "terraform/aws/elasticache_replication_group_not_encrypted_at_transit",
+  "terraform/aws/elasticache_replication_group_not_encrypted_at_transit",
+  "terraform/aws/elasticsearch_logs_disabled",
+  "terraform/aws/elasticsearch_logs_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/elb_access_logging_disabled",
+  "terraform/aws/global_accelerator_flow_logs_disabled",
+  "terraform/aws/global_accelerator_flow_logs_disabled",
+  "terraform/aws/global_accelerator_flow_logs_disabled",
+  "terraform/aws/iam_policies_attached_to_user",
+  "terraform/aws/iam_policies_attached_to_user",
+  "terraform/aws/iam_policies_attached_to_user",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/neptune_logging_disabled",
+  "terraform/aws/public_and_private_ec2_share_role",
+  "terraform/aws/public_and_private_ec2_share_role",
+  "terraform/aws/s3_bucket_acl_grants_write_acp_permission",
+  "terraform/aws/s3_bucket_acl_grants_write_acp_permission",
+  "terraform/aws/s3_bucket_allows_get_action_from_all_principals",
+  "terraform/aws/s3_bucket_allows_get_action_from_all_principals",
+  "terraform/aws/s3_bucket_allows_get_action_from_all_principals",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_allows_public_acl",
+  "terraform/aws/s3_bucket_public_acl_overridden_by_public_access_block",
+  "terraform/aws/s3_bucket_public_acl_overridden_by_public_access_block",
+  "terraform/aws/s3_bucket_public_acl_overridden_by_public_access_block",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_with_public_policy",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_ignore_public_acl",
+  "terraform/aws/s3_bucket_without_restriction_of_public_bucket",
+  "terraform/aws/s3_bucket_without_restriction_of_public_bucket",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_entire_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sensitive_port_is_exposed_to_small_public_network",
+  "terraform/aws/sns_topic_publicity_has_allow_and_not_action_simultaneously",
+  "terraform/aws/sns_topic_publicity_has_allow_and_not_action_simultaneously",
+  "terraform/aws/sqs_policy_allows_all_actions",
+  "terraform/aws/sqs_policy_allows_all_actions",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/unrestricted_security_group_ingress",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/vpc_flowlogs_disabled",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/aws/workspaces_workspace_volume_not_encrypted",
+  "terraform/azure/default_azure_storage_account_network_access_is_too_permissive",
+  "terraform/azure/default_azure_storage_account_network_access_is_too_permissive",
+  "terraform/azure/mssql_server_database_with_alerts_disabled",
+  "terraform/azure/mssql_server_database_with_alerts_disabled",
+  "terraform/azure/mssql_server_database_with_alerts_disabled",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/resource_without_diagnostic_settings",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/azure/vm_without_managed_disk",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/cloud_asset_inventory_disabled",
+  "terraform/gcp/disk_encryption_disabled",
+  "terraform/gcp/disk_encryption_disabled",
+  "terraform/gcp/disk_encryption_disabled",
+  "terraform/gcp/disk_encryption_disabled"
+ ],
+ "gaps": {
+  "ranked": [
+   {
+    "area": "Java code (OWASP Benchmark)",
+    "measure": "exact CWE in the file",
+    "behind": 88,
+    "vorda": {
+     "missed": 385,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Semgrep CE",
+    "other": {
+     "missed": 297,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": null,
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Dependencies (pygoat, online)",
+    "measure": "advisory id on the package version",
+    "behind": 24,
+    "vorda": {
+     "missed": 53,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "osv-scanner",
+    "other": {
+     "missed": 29,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": null,
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Dependencies (nodejs-goof, offline)",
+    "measure": "advisory id on the package version",
+    "behind": 0,
+    "vorda": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "osv-scanner",
+    "other": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": null,
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Dependencies (nodejs-goof, online)",
+    "measure": "advisory id on the package version",
+    "behind": 0,
+    "vorda": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "osv-scanner",
+    "other": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": null,
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Dependencies (railsgoat, offline)",
+    "measure": "advisory id on the package version",
+    "behind": 0,
+    "vorda": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "osv-scanner",
+    "other": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": null,
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Dependencies (railsgoat, online)",
+    "measure": "advisory id on the package version",
+    "behind": 0,
+    "vorda": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "osv-scanner",
+    "other": {
+     "missed": 0,
+     "missed_lenient": null,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": null,
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "TypeScript code (Juice Shop)",
+    "measure": "start line",
+    "behind": -6,
+    "vorda": {
+     "missed": 29,
+     "missed_lenient": 26,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Semgrep CE",
+    "other": {
+     "missed": 35,
+     "missed_lenient": 34,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": -8,
+    "lenient_best_other": "Semgrep CE",
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Secrets (WrongSecrets)",
+    "measure": "start line",
+    "behind": -7,
+    "vorda": {
+     "missed": 12,
+     "missed_lenient": 12,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Gitleaks",
+    "other": {
+     "missed": 19,
+     "missed_lenient": 19,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": -7,
+    "lenient_best_other": "Gitleaks",
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Dockerfile",
+    "measure": "start line",
+    "behind": -12,
+    "vorda": {
+     "missed": 0,
+     "missed_lenient": 0,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Trivy",
+    "other": {
+     "missed": 12,
+     "missed_lenient": 12,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": 0,
+    "lenient_best_other": "Checkov",
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Kubernetes",
+    "measure": "start line",
+    "behind": -154,
+    "vorda": {
+     "missed": 50,
+     "missed_lenient": 7,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Trivy",
+    "other": {
+     "missed": 204,
+     "missed_lenient": 70,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": -25,
+    "lenient_best_other": "Checkov",
+    "missing": {},
+    "incomplete": {}
+   },
+   {
+    "area": "Terraform",
+    "measure": "start line",
+    "behind": -313,
+    "vorda": {
+     "missed": 888,
+     "missed_lenient": 767,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Trivy",
+    "other": {
+     "missed": 1201,
+     "missed_lenient": 1016,
+     "incomplete": "files not read: 1; results that match no test file: 188",
+     "unread_expected": 1
+    },
+    "lenient_behind": 321,
+    "lenient_best_other": "Checkov",
+    "missing": {},
+    "incomplete": {
+     "Trivy": "files not read: 1; results that match no test file: 188"
+    }
+   },
+   {
+    "area": "CI workflows (KICS)",
+    "measure": "start line",
+    "behind": null,
+    "vorda": {
+     "missed": 9,
+     "missed_lenient": 1,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "best_other": "Checkov",
+    "other": {
+     "missed": 19,
+     "missed_lenient": 17,
+     "incomplete": "",
+     "unread_expected": 0
+    },
+    "lenient_behind": null,
+    "lenient_best_other": "Checkov",
+    "missing": {
+     "zizmor": "exit 1 on 1 of 116 runs"
+    },
+    "incomplete": {}
+   }
+  ],
+  "unscored": [
+   {
+    "area": "CI workflows (zizmor tests)",
+    "missing": {
+     "zizmor": "exit 1 on 1 of 116 runs"
+    }
+   },
+   {
+    "area": "Dependencies (nodegoat, offline)",
+    "missing": {
+     "Vorda": "report not usable"
+    }
+   },
+   {
+    "area": "Dependencies (nodegoat, online)",
+    "missing": {
+     "Vorda": "report not usable"
+    }
+   },
+   {
+    "area": "Dependencies (pygoat, offline)",
+    "missing": {
+     "Vorda": "report not usable"
+    }
+   },
+   {
+    "area": "Dependencies (webgoat, offline)",
+    "missing": {
+     "Vorda": "report not usable",
+     "Trivy": "exit 1"
+    }
+   },
+   {
+    "area": "Dependencies (webgoat, online)",
+    "missing": {
+     "Vorda": "report not usable",
+     "Trivy": "exit 1"
+    }
+   }
+  ]
+ }
+}

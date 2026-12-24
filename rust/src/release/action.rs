@@ -79,6 +79,8 @@ fn run_scan() -> Result<i32> {
     let fail = env::var("VORDA_FAIL").as_deref() == Ok("true");
     // Findings or named gaps can come with errors; the log lists them either way.
     for error in crate::scanner::array(&result["errors"]) {
+        // Paths in it come from the scanned repository.
+        let error = crate::scanner::secrets::plain(&error.to_string());
         eprintln!("vorda scan error: {error}");
     }
     // Name what was not assessed first: a named project with such packages is also unknown.

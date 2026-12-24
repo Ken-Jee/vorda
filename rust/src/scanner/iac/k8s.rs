@@ -4,9 +4,16 @@
 //! Services and Ingresses. Reads the shared YAML tree, so the file's work budget bounds every
 //! walk here.
 
+mod accounts;
+mod balancers;
+mod client_ca;
 mod control_plane;
+mod encryption;
+mod knative;
 mod objects;
 mod psp;
+mod tiller;
+mod volumes;
 
 pub(super) use psp::RULES as PSP_RULES;
 
@@ -136,15 +143,38 @@ pub(super) fn check(tree: &Tree, roots: &[usize]) -> Manifest {
     let mut network = Network::default();
     let mut unchecked = Vec::new();
     let mut checked = false;
+    // kubeadm init defaults the CA. Join ignores the kubelet document.
+    // A Kubernetes List is a separate collection, not a kubeadm config file.
+    let kubeadm = roots.len() > 1
+        && roots.iter().any(|&doc| {
+            matches!(
+                object(tree, doc),
+                Some((
+                    "kubeadm.k8s.io/v1beta1"
+                        | "kubeadm.k8s.io/v1beta2"
+                        | "kubeadm.k8s.io/v1beta3"
+                        | "kubeadm.k8s.io/v1beta4",
+                    "InitConfiguration" | "ClusterConfiguration" | "JoinConfiguration"
+                ))
+            )
+        });
     for &root in roots {
         if let Some((_, "List")) = object(tree, root) {
             if let Some(items) = tree.get(root, "items") {
                 for &item in tree.seq(items) {
-                    checked |= workload(tree, item, &mut found, &mut network, &mut unchecked);
+                    checked |=
+                        workload(tree, item, false, &mut found, &mut network, &mut unchecked);
                 }
             }
         } else {
-            checked |= workload(tree, root, &mut found, &mut network, &mut unchecked);
+            checked |= workload(
+                tree,
+                root,
+                kubeadm,
+                &mut found,
+                &mut network,
+                &mut unchecked,
+            );
         }
     }
     if checked {
@@ -200,6 +230,8 @@ pub(super) fn last_line(tree: &Tree, node: usize) -> u64 {
 }
 
 struct Out<'a> {
+    // Knative controllers can supply defaults and labels absent from the input.
+    check_defaults: bool,
     tree: &'a Tree,
     found: &'a mut Vec<Found>,
     unchecked: &'a mut Vec<Unchecked>,
@@ -281,10 +313,28 @@ const SAFE_SYSCTLS: [&str; 12] = [
     "net.ipv4.tcp_wmem",
 ];
 
+/// Whether a sysctl name is in the safe set. Kubernetes also accepts `/` as the separator, and a
+/// name whose first separator is `/` has the two characters swapped.
+fn safe_sysctl(name: &str) -> bool {
+    if name.find(['.', '/']).map(|i| name.as_bytes()[i]) != Some(b'/') {
+        return SAFE_SYSCTLS.contains(&name);
+    }
+    let swapped: String = name
+        .chars()
+        .map(|c| match c {
+            '/' => '.',
+            '.' => '/',
+            other => other,
+        })
+        .collect();
+    SAFE_SYSCTLS.contains(&swapped.as_str())
+}
+
 /// Checks one object; returns whether its kind is one these rules check.
 fn workload(
     tree: &Tree,
     root: usize,
+    kubeadm: bool,
     found: &mut Vec<Found>,
     network: &mut Network,
     unchecked: &mut Vec<Unchecked>,
@@ -292,9 +342,15 @@ fn workload(
     let Some((api, kind)) = object(tree, root) else {
         return false;
     };
+    let knative = knative::recognizes(api, kind);
     let pod = pod_of(tree, root, kind);
     let kubelet = kind == "KubeletConfiguration" && api == "kubelet.config.k8s.io/v1beta1";
-    let cluster = matches!(kind, "ClusterRole" | "ClusterRoleBinding");
+    let encryption = matches!(
+        (api, kind),
+        ("apiserver.config.k8s.io/v1", "EncryptionConfiguration") | ("v1", "EncryptionConfig")
+    );
+    let cluster = matches!(kind, "ClusterRole" | "ClusterRoleBinding")
+        || (api == "v1" && kind == "PersistentVolume");
     let other = matches!(
         kind,
         "ConfigMap"
@@ -307,7 +363,7 @@ fn workload(
             | "NetworkPolicy"
             | "PodSecurityPolicy"
     );
-    if pod.is_none() && !cluster && !other && !kubelet {
+    if pod.is_none() && !cluster && !other && !kubelet && !knative && !encryption {
         return false;
     }
     let name = path(tree, root, &["metadata", "name"])
@@ -315,14 +371,20 @@ fn workload(
         .unwrap_or("");
     let namespace = path(tree, root, &["metadata", "namespace"]);
     let mut out = Out {
+        check_defaults: !knative,
         tree,
         found,
         unchecked,
         object: redact(&format!("{kind}/{name}")),
         container: None,
     };
+    if encryption {
+        encryption::check(&mut out, root);
+        return true;
+    }
     if kubelet {
         control_plane::kubelet_config(&mut out, root);
+        client_ca::check(&mut out, root, kubeadm);
         return true;
     }
     // Cluster-scoped kinds ignore metadata.namespace, so `default` there changes nothing.
@@ -337,19 +399,39 @@ fn workload(
             messages::DEFAULT_NAMESPACE,
         );
     }
+    if knative {
+        knative::check(&mut out, root, api, kind);
+        return true;
+    }
     // An object with no namespace is applied to `default` unless a tool sets another, so the
     // network-policy pass treats both forms as one namespace.
     let namespace = namespace
         .and_then(|n| tree.str(n))
         .unwrap_or("default")
         .to_string();
+    tiller::check(&mut out, root, api, kind);
     match kind {
         "ConfigMap" => config_map(&mut out, root),
         "Role" | "ClusterRole" => objects::role(&mut out, root, cluster),
-        "RoleBinding" | "ClusterRoleBinding" => objects::binding(&mut out, root, cluster),
-        "Service" => objects::service(&mut out, root),
+        "ServiceAccount" if api == "v1" => accounts::account(&mut out, root),
+        "RoleBinding" | "ClusterRoleBinding" => {
+            objects::binding(&mut out, root, cluster);
+            if matches!(
+                api,
+                "rbac.authorization.k8s.io/v1" | "rbac.authorization.k8s.io/v1beta1"
+            ) {
+                accounts::binding(&mut out, root, cluster);
+            }
+        }
+        "Service" => {
+            objects::service(&mut out, root);
+            if api == "v1" {
+                balancers::check(&mut out, root);
+            }
+        }
         "Ingress" => objects::ingress(&mut out, root),
         "PodSecurityPolicy" => psp::policy(&mut out, root),
+        "PersistentVolume" => volumes::persistent_volume(&mut out, root),
         "NetworkPolicy" => network
             .policies
             .push((namespace.clone(), objects::selector(tree, root))),
@@ -370,7 +452,6 @@ fn pod_spec(
     network: &mut Network,
 ) {
     let tree = out.tree;
-    let end = Some(last_line(tree, root));
     let labels = metadata
         .and_then(|m| tree.get(m, "labels"))
         .and_then(|l| tree.map(l))
@@ -395,7 +476,11 @@ fn pod_spec(
             message: objects::messages::NETWORK_POLICY,
         },
     });
-    let out = &mut *out;
+    pod_settings(out, root, spec, metadata);
+}
+
+fn pod_settings(out: &mut Out, root: usize, spec: usize, metadata: Option<usize>) {
+    let tree = out.tree;
     for key in ["hostNetwork", "hostPID", "hostIPC"] {
         if let Some(v) = tree.get(spec, key) {
             if boolean(tree, Some(v)) == Some(true) {
@@ -458,15 +543,22 @@ fn pod_spec(
         }
     }
     let token = tree.get(spec, "automountServiceAccountToken");
-    if boolean(tree, token) != Some(false) {
-        let (mark, span) = token.map_or((tree.mark(root), end), |t| (tree.mark(t), None));
+    if (out.check_defaults || token.is_some()) && boolean(tree, token) != Some(false) {
+        let (mark, span) = token.map_or_else(
+            || (tree.mark(root), Some(last_line(tree, root))),
+            |t| (tree.mark(t), None),
+        );
         out.add(
             mark,
             span,
             "service-account-token",
             "low",
             ("", ""),
-            messages::TOKEN_MOUNT,
+            if out.check_defaults {
+                messages::TOKEN_MOUNT
+            } else {
+                "This template gives the pod a Kubernetes access token. Someone who takes over the app could use the pod's permissions. Set automountServiceAccountToken to false unless the app needs this access."
+            },
         );
     }
     let pod_context = tree.get(spec, "securityContext");
@@ -475,7 +567,7 @@ fn pod_spec(
             let Some(name) = tree.get(sysctl, "name") else {
                 continue;
             };
-            let Some(shown) = tree.str(name).filter(|n| !SAFE_SYSCTLS.contains(n)) else {
+            let Some(shown) = tree.str(name).filter(|n| !safe_sysctl(n)) else {
                 continue;
             };
             let shown = shown.to_string();
@@ -625,7 +717,7 @@ fn container(
         }
     }
     let escalation = own("allowPrivilegeEscalation");
-    if boolean(tree, escalation) != Some(false) {
+    if (out.check_defaults || escalation.is_some()) && boolean(tree, escalation) != Some(false) {
         let (mark, span) = escalation.map_or((here, end), |v| (tree.mark(v), None));
         out.add(
             mark,
@@ -666,7 +758,7 @@ fn container(
             .iter()
             .any(|&i| tree.str(i).is_some_and(|s| s.eq_ignore_ascii_case("ALL")))
     });
-    if !drops_all {
+    if (out.check_defaults || drop.is_some()) && !drops_all {
         let (mark, span) = drop.map_or((here, end), |d| (tree.mark(d), None));
         out.add(
             mark,
@@ -696,6 +788,7 @@ fn container(
             );
         }
         Some(_) => {}
+        None if !out.check_defaults && non_root.is_none() => {}
         None if boolean(tree, non_root) == Some(true) => {}
         None => {
             let (mark, span) = non_root.map_or((here, end), |v| (tree.mark(v), None));
@@ -729,7 +822,7 @@ fn container(
     }
 
     // Ephemeral containers take no resources.
-    if list != "ephemeralContainers" {
+    if out.check_defaults && list != "ephemeralContainers" {
         let limits = path(tree, c, &["resources", "limits"]);
         for (limit, severity) in [("memory", "medium"), ("cpu", "low")] {
             if limits.and_then(|l| tree.get(l, limit)).is_none() {
@@ -747,7 +840,7 @@ fn container(
     }
 
     let read_only = own("readOnlyRootFilesystem");
-    if boolean(tree, read_only) != Some(true) {
+    if (out.check_defaults || read_only.is_some()) && boolean(tree, read_only) != Some(true) {
         let (mark, span) = read_only.map_or((here, end), |v| (tree.mark(v), None));
         out.add(
             mark,
@@ -818,6 +911,7 @@ fn container(
             )
         }
         Some(_) => {}
+        None if !out.check_defaults => {}
         None => out.add(
             here,
             end,

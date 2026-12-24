@@ -165,14 +165,16 @@ const DIRECT: &str = "${{ {context} }}";
 const VIA: &str = "${{ {via} }} (set from {context})";
 
 /// Whether output `name` (lower case) of action `action` (lower case, no `@ref`) carries text from
-/// a pull request: the file names from the changed-files actions (not their `_count` numbers) and
-/// the head branch name from `tj-actions/branch-names`.
+/// a pull request or raw GitHub API JSON: the file names from the changed-files actions (not their
+/// `_count` numbers), the head branch name from `tj-actions/branch-names`, and the raw response
+/// `data` output of `octokit/request-action`.
 fn text_output(action: &str, name: &str) -> bool {
     match action {
         "tj-actions/changed-files" | "step-security/changed-files" => {
             name.contains("files") && !name.ends_with("_count")
         }
         "tj-actions/branch-names" => matches!(name, "current_branch" | "head_ref_branch"),
+        "octokit/request-action" => name == "data",
         _ => false,
     }
 }
@@ -437,7 +439,10 @@ pub(super) fn taint(
                     .and_then(|i| tree.str(i))
                     .is_some_and(|i| i.eq_ignore_ascii_case(id))
             })?;
-            if let Some(uses) = tree.get(step, "uses").and_then(|u| tree.str(u)) {
+            if let Some(uses) = tree
+                .get(step, "uses")
+                .and_then(|u| super::uses_str(tree, u))
+            {
                 let action = uses.split('@').next().unwrap_or("").to_ascii_lowercase();
                 let text = text_output(&action, name);
                 let level = if from.scope.outside { 3 } else { 2 };
@@ -741,13 +746,13 @@ impl Report {
                 .into_iter()
                 .chain(from.outer.iter().copied())
                 .collect();
-            if let Some(run) = tree.get(step, "run") {
+            if let Some((run_key, run)) = super::map_entry(tree, step, "run") {
                 self.sink(tree, place, run, (None, "run"), &envs, from);
-                self.env_writes(tree, place, run, &envs, from);
+                self.env_writes(tree, place, run_key, run, &envs, from);
             }
             let action = tree
                 .get(step, "uses")
-                .and_then(|u| tree.str(u))
+                .and_then(|u| super::uses_str(tree, u))
                 .map(|u| u.split('@').next().unwrap_or("").to_ascii_lowercase());
             let inputs = CODE_INPUTS
                 .iter()

@@ -80,7 +80,7 @@ jobs:
             "github-env",
             "artipacked",
             "cache-poisoning",
-            "dangerous-checkout",
+            "unsafe-checkout",
             "secrets-inherit",
             "overprovisioned-secrets",
             "secrets-outside-env",
@@ -94,6 +94,10 @@ jobs:
             "archived-uses",
             "typosquat-uses",
             "unpinned-tools",
+            "ref-version-mismatch",
+            "misfeature",
+            "dependabot-cooldown",
+            "self-repository",
         ]
     );
 

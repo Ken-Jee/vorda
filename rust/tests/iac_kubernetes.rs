@@ -155,6 +155,83 @@ spec:
     );
 }
 
+fn scan_kubelet(settings: &str) -> (i32, Value) {
+    let temp = tempfile::tempdir().unwrap();
+    write(
+        temp.path(),
+        "kubelet.yaml",
+        format!("apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nprotectKernelDefaults: true\n{settings}\n"),
+    );
+    json(temp.path(), &["kubelet.yaml"])
+}
+
+#[test]
+fn client_ca_advice_is_about_the_file_even_when_webhook_authentication_is_enabled() {
+    for (config, line) in [
+        ("", 2),
+        ("authentication: {}", 2),
+        ("enableServer: true", 2),
+        (
+            "authentication: {webhook: {enabled: true}, anonymous: {enabled: false}}",
+            2,
+        ),
+        ("authentication: {x509: {}}", 2),
+        ("authentication:\n  x509:\n    clientCAFile: ''", 6),
+    ] {
+        let (code, result) = scan_kubelet(config);
+        assert_eq!(code, 3, "{result}");
+        assert_eq!(found(&result), [row("kubelet-client-ca", "low", "-")]);
+        let finding = &result["findings"][0];
+        assert_eq!(finding["line"], line);
+        assert_eq!(finding["setting"], "authentication.x509.clientCAFile");
+        assert!(finding["message"]
+            .as_str()
+            .unwrap()
+            .contains("--client-ca-file"));
+        assert_eq!(result["unchecked"].as_array().unwrap().len(), 0);
+    }
+}
+
+#[test]
+fn a_ca_bundle_needs_no_particular_suffix_and_a_disabled_server_needs_no_client_ca() {
+    for config in [
+        "enableServer: false",
+        "enableServer: false\nauthentication: {x509: {clientCAFile: ''}}",
+        "authentication: {x509: {clientCAFile: /etc/cluster-ca}}",
+        "authentication: {x509: {clientCAFile: /var/lib/ca.txt}}",
+        "enableServer: true\nauthentication: {x509: {clientCAFile: ./ca.crt}}",
+        "tlsCertFile: &bundle /certs/ca.pem\nauthentication: {x509: {clientCAFile: *bundle}}",
+    ] {
+        let (code, result) = scan_kubelet(config);
+        assert_eq!(code, 0, "{result}");
+        assert!(found(&result).is_empty());
+        assert_eq!(result["unchecked"].as_array().unwrap().len(), 0);
+    }
+}
+
+#[test]
+fn ambiguous_client_ca_settings_are_unchecked() {
+    for config in [
+        "enableServer: maybe",
+        "enableServer: {}",
+        "authentication: null",
+        "authentication: ['x509']",
+        "authentication: {x509: true}",
+        "authentication: {x509: {clientCAFile: {}}}",
+        "authentication: {x509: {clientCAFile: null}}",
+        "authentication: {x509: {clientCAFile: ['bundle']}}",
+        "authentication: {x509: {clientCAFile: '{{ ca }}'}}",
+        "authentication: {x509: {clientCAFile: '${CA_FILE}'}}",
+        "authentication: {x509: {clientCAFile: '$(CA_FILE)'}}",
+        "authentication: {'{{ method }}': {clientCAFile: /etc/ca}}",
+    ] {
+        let (code, result) = scan_kubelet(config);
+        assert_eq!(code, 2, "{config}: {result}");
+        assert!(found(&result).is_empty());
+        assert_eq!(result["unchecked"].as_array().unwrap().len(), 1);
+    }
+}
+
 #[test]
 fn control_plane_checks_use_the_effective_literal_settings() {
     let temp = tempfile::tempdir().unwrap();
@@ -200,6 +277,7 @@ authentication:
             row("etcd-client-tls", "medium", "etcd"),
             row("etcd-peer-tls", "medium", "etcd"),
             row("kubelet-anonymous-auth", "medium", "-"),
+            row("kubelet-client-ca", "low", "-"),
             row("kubelet-kernel-defaults", "low", "-"),
         ]
     );
@@ -695,4 +773,95 @@ fn hostile_yaml_ends_as_a_result_inside_a_time_limit() {
         "partial results dropped"
     );
     assert_eq!(list(&result, "errors"), ["./bomb.yaml", "./deep.yaml"]);
+}
+
+#[test]
+fn kubeadm_companions_suppress_client_ca_advice_in_either_document_order() {
+    for (version, kind) in [
+        ("v1beta1", "InitConfiguration"),
+        ("v1beta2", "ClusterConfiguration"),
+        ("v1beta4", "InitConfiguration"),
+        ("v1beta4", "ClusterConfiguration"),
+        ("v1beta4", "JoinConfiguration"),
+    ] {
+        let companion = format!("apiVersion: kubeadm.k8s.io/{version}\nkind: {kind}");
+        for path in ["", "authentication: {x509: {clientCAFile: ''}}"] {
+            let kubelet = format!("apiVersion: kubelet.config.k8s.io/v1beta1\nkind: KubeletConfiguration\nprotectKernelDefaults: true\n{path}");
+            for yaml in [
+                format!("{companion}\n---\n{kubelet}\n"),
+                format!("{kubelet}\n---\n{companion}\n"),
+            ] {
+                let temp = tempfile::tempdir().unwrap();
+                write(temp.path(), "cluster.yaml", yaml);
+                let (code, doc) = json(temp.path(), &["cluster.yaml"]);
+                assert_eq!(code, 0, "{kind}: {doc}");
+                assert_eq!(doc["files_scanned"], 1);
+                assert!(found(&doc).is_empty());
+                assert!(doc["unchecked"].as_array().unwrap().is_empty());
+            }
+        }
+    }
+    let (code, doc) = scan_kubelet("authentication: {x509: {clientCAFile: {}}}\n---\napiVersion: kubeadm.k8s.io/v1beta3\nkind: ClusterConfiguration");
+    assert_eq!(code, 2, "{doc}");
+    assert_eq!(doc["unchecked"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn unrelated_documents_and_objects_do_not_suppress_client_ca_advice() {
+    for (api, kind) in [
+        ("example.io/v1", "InitConfiguration"),
+        ("kubeadm.k8s.io/v1beta4", "Other"),
+        ("kubelet.config.k8s.io/v1", "KubeletConfiguration"),
+    ] {
+        let (code, doc) = scan_kubelet(&format!("---\napiVersion: {api}\nkind: {kind}"));
+        assert_eq!(code, 3, "{doc}");
+        assert_eq!(found(&doc), [row("kubelet-client-ca", "low", "-")]);
+    }
+}
+
+#[test]
+fn unreadable_client_ca_fields_report_their_location_without_echoing_values() {
+    for (config, line) in [
+        ("enableServer: ${ENABLED}", 4),
+        ("authentication:\n  x509:\n    clientCAFile: $CA_FILE", 6),
+        ("authentication:\n  x509:\n    clientCaFile: /cert.pem", 6),
+        (
+            "authentication:\n  x509:\n    clientCAFile: ''\n    '${KEY}': DO_NOT_PRINT",
+            7,
+        ),
+        (
+            "authentication:\n  x509:\n    clientCAFile: [DO_NOT_PRINT]",
+            6,
+        ),
+    ] {
+        let (code, doc) = scan_kubelet(config);
+        assert_eq!(code, 2, "{doc}");
+        assert!(found(&doc).is_empty());
+        assert_eq!(doc["unchecked"].as_array().unwrap().len(), 1);
+        assert_eq!(doc["unchecked"][0]["line"], line);
+        assert!(!doc.to_string().contains("DO_NOT_PRINT"));
+    }
+}
+
+#[test]
+fn kubeadm_does_not_supply_a_client_ca_to_a_list_item() {
+    let temp = tempfile::tempdir().unwrap();
+    write(
+        temp.path(),
+        "cluster.yaml",
+        "apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+---
+apiVersion: v1
+kind: List
+items:
+- apiVersion: kubelet.config.k8s.io/v1beta1
+  kind: KubeletConfiguration
+  protectKernelDefaults: true
+",
+    );
+    let (code, doc) = json(temp.path(), &["cluster.yaml"]);
+    assert_eq!(code, 3, "{doc}");
+    assert_eq!(found(&doc), [row("kubelet-client-ca", "low", "-")]);
+    assert_eq!(doc["findings"][0]["line"], 8);
 }

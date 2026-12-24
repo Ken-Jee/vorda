@@ -89,7 +89,16 @@ fn identity_policy_grants_match_across_literal_forms() {
             let (code, result) = inspect(&source);
             assert_eq!(code, 3, "{source}\n{result}");
             let findings = result["findings"].as_array().unwrap();
-            assert_eq!(findings.len(), 1, "{source}\n{result}");
+            // Forms 5–8 also allow unrestricted S3 reads. Only "*" subsumes them.
+            if expected != ADMIN && (5..=8).contains(&index) {
+                assert_eq!(findings.len(), 2, "{source}\n{result}");
+                assert_eq!(
+                    findings[1]["rule"],
+                    "tf-aws-iam-sensitive-read-any-resource"
+                );
+            } else {
+                assert_eq!(findings.len(), 1, "{source}\n{result}");
+            }
             assert_eq!(findings[0]["rule"], expected);
             assert_eq!(findings[0]["attribute"], "policy");
         }
@@ -190,7 +199,7 @@ fn identity_policy_reports_unknown_inputs_and_accepts_narrow_policy_shapes() {
         allow("iam:PassRole", ROLE_ARN),
         allow("iam:Get*", "*"),
         allow("iam:PassPolicy", "*"),
-        allow("s3:*", "*"),
+        allow("s3:ListBucket", "*"),
         json!({"Effect":"Deny", "Action":"*", "Resource":"*"}),
     ] {
         let source = resource(0, "narrow", &heredoc(&policy(statement)));
@@ -243,20 +252,151 @@ fn identity_policy_baseline_is_stale_after_recipient_changes() {
 }
 
 #[test]
+fn unresolved_references_keep_one_unapprovable_policy_warning() {
+    for (form, field, reference, action, expected) in [
+        (0, "role", "aws_iam_role.missing.id", "*", ADMIN),
+        (0, "role", "aws_iam_role.app[0].name", "iam:*", FULL_IAM),
+        (
+            0,
+            "role",
+            "aws_iam_user.app.name",
+            "iam:PassRole",
+            PASS_ROLE,
+        ),
+        (1, "user", "var.target", "iam:*", FULL_IAM),
+        (1, "user", "(var.target)", "iam:*", FULL_IAM),
+        (2, "group", "local.target", "iam:PassRole", PASS_ROLE),
+    ] {
+        let proof = heredoc(&policy(json!([allow(action, "*"), allow(action, "*")])));
+        let source = resource(form, "grant", &proof).replace("\"app\"", reference);
+        let (code, result) = inspect(&source);
+        assert_eq!(code, 3, "{result}");
+        assert_eq!(result["findings"].as_array().unwrap().len(), 1);
+        let row = &result["findings"][0];
+        assert_eq!(row["rule"], expected);
+        assert_eq!(row["baseline_eligible"], false);
+        let message = row["message"].as_str().unwrap();
+        assert!(message.contains("on all resources"));
+        assert!(message.contains("recipient could not be resolved"));
+        assert_eq!(result["unchecked"].as_array().unwrap().len(), 1);
+        assert_eq!(result["unchecked"][0]["value"], field);
+    }
+}
+
+#[test]
+fn unresolved_reference_requires_a_fully_understood_grant() {
+    for extra in [
+        r#"{ Effect = "Allow", Action = ["*", var.action], Resource = "*" }"#,
+        r#"{ Effect = "Allow", Action = "*", Resource = ["*", var.arn] }"#,
+        r#"{ Effect = "Allow", Action = "*", Resource = "*", Condition = {} }"#,
+        r#"{ Effect = "Allow", NotAction = "iam:*", Resource = "*" }"#,
+        r#"{ Effect = "Allow", Action = "*", NotResource = "*" }"#,
+        r#"{ Effect = "Deny", Action = "iam:*", Resource = "*" }"#,
+    ] {
+        let doc = format!(
+            r#"jsonencode({{ Statement = [{{ Effect = "Allow", Action = "*", Resource = "*" }}, {extra}] }})"#
+        );
+        let source = resource(0, "grant", &doc).replace("\"app\"", "var.role");
+        let (code, result) = inspect(&source);
+        assert_eq!(code, 0, "{result}");
+        assert!(!result["unchecked"].as_array().unwrap().is_empty());
+    }
+    let proof = heredoc(&policy(allow("*", "*")));
+    for form in [3, 4] {
+        let source = resource(form, "grant", &proof).replace("\"app\"", "var.name");
+        let (code, result) = inspect(&source);
+        assert_eq!(code, 0, "{result}");
+        assert!(!result["unchecked"].as_array().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn disabled_module_has_no_unresolved_policy_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = resource(0, "grant", &heredoc(&policy(allow("*", "*"))));
+    write(root, "child/main.tf", source.replace("\"app\"", "var.role"));
+    for switch in ["count = 0", "for_each = {}"] {
+        write(
+            root,
+            "main.tf",
+            format!("module app {{\n source = \"./child\"\n {switch}\n}}"),
+        );
+        let (code, result) = scan(root, &["."], "--json");
+        assert_eq!(code, 0, "{result}");
+        assert_eq!(result["findings"], json!([]));
+    }
+}
+
+#[test]
+fn unresolved_policy_cannot_use_or_create_an_approval() {
+    for action in ["*", "iam:*", "iam:PassRole"] {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let source = resource(0, "grant", &heredoc(&policy(allow(action, "*"))));
+        write(root, "main.tf", &source);
+        let seed = ["main.tf", "--write-baseline", "baseline.json"];
+        assert_eq!(scan(root, &seed, "--json").0, 3);
+        let baseline = || {
+            serde_json::from_slice::<Value>(&std::fs::read(root.join("baseline.json")).unwrap())
+                .unwrap()
+        };
+        let mut known = baseline();
+        known["accepted"][0]["reason"] = "Only app".into();
+        write(root, "baseline.json", known.to_string());
+        write(root, "main.tf", source.replace("\"app\"", "var.role"));
+        let args = ["main.tf", "--baseline", "baseline.json"];
+        let (code, result) = scan(root, &args, "--json");
+        assert_eq!(code, 3, "{result}");
+        assert_eq!(result["baseline"]["stale"], known["accepted"]);
+        known["accepted"][0]["fingerprint"] = result["findings"][0]["fingerprint"].clone();
+        let check_note = |args: &[&str], expected: &str| {
+            let output = std::process::Command::new(env!("CARGO_BIN_EXE_vorda"))
+                .current_dir(root)
+                .arg("iac")
+                .args(args)
+                .output()
+                .unwrap();
+            let stderr = String::from_utf8(output.stderr).unwrap();
+            assert_eq!(output.status.code(), Some(3), "{stderr}");
+            assert!(stderr.contains(expected), "{action}: {stderr}");
+            assert!(!stderr.contains("public resource"), "{stderr}");
+        };
+        let expected = known["accepted"].clone();
+        for omit_rule in [false, true] {
+            if omit_rule {
+                known["accepted"][0].as_object_mut().unwrap().remove("rule");
+            }
+            write(root, "baseline.json", known.to_string());
+            let (code, result) = scan(root, &args, "--json");
+            assert_eq!(code, 3, "{result}");
+            assert_eq!(result["baseline"]["ignored"], expected);
+            assert_eq!(result["findings"][0]["accepted"], false);
+            check_note(
+                &args,
+                "1 baseline entry is ignored because the IAM policy recipient is unknown",
+            );
+        }
+        check_note(
+            &["main.tf", "--write-baseline", "fresh.json"],
+            "1 finding was not written: the IAM policy recipient is unknown",
+        );
+        let fresh: Value =
+            serde_json::from_slice(&std::fs::read(root.join("fresh.json")).unwrap()).unwrap();
+        assert_eq!(fresh["accepted"], json!([]));
+    }
+}
+
+#[test]
 fn unsupported_recipients_and_other_iam_documents_stay_unchecked() {
     let proof = heredoc(&policy(allow("*", "*")));
     let source = resource(0, "grant", &proof);
     for (replacement, field) in [
-        ("role = var.target", "role"),
-        ("role = local.target", "role"),
-        ("role = aws_iam_role.missing.name", "role"),
-        ("role = aws_iam_role.app[0].name", "role"),
-        ("role = aws_iam_user.app.name", "role"),
         ("role = null", "role"),
         ("role = \"invalid name\"", "role"),
         ("role = \"app\"\n  provider = aws.other", "provider"),
-        ("role = \"app\"\n  count = 0", "count"),
-        ("role = \"app\"\n  for_each = {}", "for_each"),
+        ("role = var.role\n  count = 0", "count"),
+        ("role = var.role\n  for_each = {}", "for_each"),
     ] {
         let (code, result) = inspect(&source.replace("role = \"app\"", replacement));
         assert_eq!(code, 0, "{result}");

@@ -1,0 +1,16 @@
+# owner/repo commit (pinned 2026-12-23), for run.sh. Projects no other benchmark here uses, all
+# under MIT, Apache-2.0 or BSD-3-Clause. Read and scanned only: nothing is installed, built or run.
+# Deliberately vulnerable: dvna, crAPI, vulpy, verademo, cloudgoat, AWSGoat, kubernetes-goat and
+# leaky-repo (its .leaky-meta/secrets.csv counts the secrets in each file).
+appsecco/dvna 9ba473add536f66ac9007966acb2a775dd31277a
+OWASP/crAPI 4f7d4cb8cb65c94a471f1c55af6a134a15e81564
+fportantier/vulpy 5249cc8b05a1c37f6b2f757b1cf16a509c327122
+veracode/verademo d2d1a34119a6eba955a24ab2b7935fe94c1c7286
+RhinoSecurityLabs/cloudgoat 8b0895b6e849f9c6cd8fa30e885bc81927b1d5cc
+ine-labs/AWSGoat 0ca9678211403d94bf42b53c6d575f2c59c89270
+terraform-google-modules/terraform-example-foundation 8cd0aac29eafabf4217566cfddd2c16bf92756a8
+madhuakula/kubernetes-goat 723a0db478f050d173d23b4ce5044b65bce0bdd0
+Plazmaz/leaky-repo 2e951359cac53addbee56437da3ffb546e3dfe24
+apache/superset f6b2141dd79fb5ca22a108af8c854361923112b1
+dotnet/eShop f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd
+koel/koel 4f8753e1329a7212d022bff0b07560a569d90976

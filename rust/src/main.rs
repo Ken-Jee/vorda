@@ -1,8 +1,22 @@
 use std::io::IsTerminal;
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match vorda::cli::run(&args) {
+    // An argument that is not valid Unicode (a shell glob can name any file) is a usage error.
+    let args: Result<Vec<String>, _> = std::env::args_os()
+        .skip(1)
+        .map(std::ffi::OsString::into_string)
+        .collect();
+    let (args, result) = match args {
+        Ok(args) => {
+            let result = vorda::cli::run(&args);
+            (args, result)
+        }
+        Err(argument) => {
+            let message = format!("{argument:?} is not valid Unicode; name its folder instead");
+            (Vec::new(), Err(vorda::Error::usage(message)))
+        }
+    };
+    match result {
         Ok(code) => std::process::exit(code),
         Err(error) => {
             // People at a terminal get plain text; scripts, agents, CI logs and anyone who asked

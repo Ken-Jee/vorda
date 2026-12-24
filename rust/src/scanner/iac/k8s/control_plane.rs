@@ -68,11 +68,13 @@ pub(super) fn command(out: &mut Out, container: usize) {
         .iter()
         .chain(args.into_iter().flat_map(|a| tree.seq(a)))
     {
-        let Some(word) = tree
-            .str(node)
-            .filter(|w| !w.contains("$(") && !w.contains("{{"))
-        else {
-            out.unchecked(mark, "Control-plane arguments require expansion.");
+        let Some(word) = tree.str(node).filter(|w| {
+            !tree.is_null(node) && !w.contains("$(") && !w.contains("{{") && !w.contains("${")
+        }) else {
+            out.unchecked(
+                mark,
+                "The command arguments are not all literal strings. Check the rendered manifest.",
+            );
             return;
         };
         argv.push((word, tree.mark(node)));
@@ -80,10 +82,15 @@ pub(super) fn command(out: &mut Out, container: usize) {
     let mut flags = Flags::new();
     let mut argv = argv.into_iter().peekable();
     while let Some((word, at)) = argv.next() {
+        // kube-apiserver's Cobra Args validator rejects only nonempty positionals.
+        // Handle them here, after consuming any value belonging to the previous flag.
+        if component == "kube-apiserver" && word.is_empty() {
+            continue;
+        }
         if matches!(word, "--help" | "-h" | "--version") {
             return;
         }
-        if word == "--" && argv.peek().is_none() {
+        if word == "--" && argv.all(|(s, _)| component == "kube-apiserver" && s.is_empty()) {
             break;
         }
         let Some(flag) = word.strip_prefix("--").filter(|f| !f.is_empty()) else {
@@ -167,9 +174,9 @@ fn flag_bool(flags: &Flags<'_>, flag: &str, default: bool) -> Option<bool> {
 
 fn audit(out: &mut Out, flags: &Flags<'_>, mark: Mark) {
     let (flag, message) = if !set(flags, "audit-policy-file") {
-        ("audit-policy-file", "No API server audit policy is configured. Set --audit-policy-file to an audit policy file.")
+        ("audit-policy-file", "The API server has no audit policy, so you may have no record of who changed the cluster. Set --audit-policy-file to a file that lists which requests to record.")
     } else if !set(flags, "audit-log-path") && !set(flags, "audit-webhook-config-file") {
-        ("audit-log-path", "The API server has an audit policy but no audit output. Set --audit-log-path or --audit-webhook-config-file.")
+        ("audit-log-path", "The API server has a recording policy but nowhere to send the records. You could lose the history of cluster changes. Set --audit-log-path to a writable log file or configure --audit-webhook-config-file.")
     } else {
         return;
     };

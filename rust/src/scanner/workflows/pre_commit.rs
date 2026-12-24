@@ -84,7 +84,7 @@ fn target(repo: &str) -> Target<'_> {
 
 /// The first key that a mapping in the file repeats, with the mark of its second copy. Each
 /// mapping node is visited once (an alias shares its anchor's node), and the work is charged.
-fn repeated_key(tree: &Tree) -> Option<(&str, Mark)> {
+pub(super) fn repeated_key(tree: &Tree) -> Option<(&str, Mark)> {
     let scalar = |i: usize| match &tree.nodes[i].0 {
         Node::Scalar(s) => Some(s.as_str()),
         Node::Alias(t) => match &tree.nodes[*t].0 {

@@ -1,13 +1,18 @@
 //! Shared reading for Google Cloud (`google_*`) resources: provider scope, single nested
 //! blocks and literal settings. Each rule family lives in its own `google_*.rs` module.
 
-use super::{label, unparen, Resources, Unchecked};
+use super::{label, unparen, File, Resources, Unchecked};
 use hcl_edit::{
     expr::{Expression, ObjectKey, TraversalOperator},
     structure::{Attribute, Block, Body},
     Span,
 };
-use std::{collections::BTreeSet, ops::Range};
+use std::{
+    collections::{BTreeSet, HashMap},
+    ops::Range,
+};
+
+pub(super) type IamPolicies<'a> = HashMap<&'a str, Option<&'a Block>>;
 
 pub(super) struct Rule {
     pub id: &'static str,
@@ -20,6 +25,7 @@ pub(super) struct Match {
     /// The setting the finding is about, as a path below the resource (also its fingerprint value).
     pub setting: &'static str,
     pub span: Range<usize>,
+    pub baseline_eligible: bool,
 }
 
 #[derive(Default)]
@@ -34,6 +40,16 @@ impl Assessment {
             rule,
             setting,
             span: at,
+            baseline_eligible: true,
+        });
+    }
+
+    pub fn report_grant(&mut self, rule: &'static Rule, setting: &'static str, at: Range<usize>) {
+        self.matches.push(Match {
+            rule,
+            setting,
+            span: at,
+            baseline_eligible: false,
         });
     }
 }
@@ -44,12 +60,65 @@ pub(super) fn span(node: &impl Span) -> Range<usize> {
 
 pub(super) fn supported(kind: &str) -> bool {
     super::google_sql::supported(kind)
+        || super::google_compute::supported(kind)
+        || super::google_data::supported(kind)
+        || super::google_gke::supported(kind)
+        || super::google_network::supported(kind)
 }
 
 pub(super) fn rule_catalogue() -> impl Iterator<Item = (&'static str, &'static str)> {
     super::google_sql::RULES
         .iter()
+        .chain(super::google_compute::RULES.iter())
+        .chain(super::google_data::RULES.iter())
+        .chain(super::google_gke::RULES.iter())
+        .chain(super::google_network::RULES.iter())
         .map(|rule| (rule.id, rule.message))
+}
+
+/// Indexes `data "google_iam_policy" "<name>"` declarations across a folder.
+/// Duplicate declarations or data sources using `count`/`for_each` map to `None`.
+pub(super) fn index_iam_policies(files: &[File]) -> IamPolicies<'_> {
+    let mut policies: IamPolicies<'_> = HashMap::new();
+    for block in files.iter().flat_map(|file| file.body.blocks()) {
+        if block.ident.as_str() != "data" || block.labels.len() != 2 {
+            continue;
+        }
+        if label(block, 0) != Some("google_iam_policy") {
+            continue;
+        }
+        let Some(name) = label(block, 1) else {
+            continue;
+        };
+        let valid = block.body.get_attribute("count").is_none()
+            && block.body.get_attribute("for_each").is_none()
+            && default_provider(&block.body);
+        let value = valid.then_some(block);
+        policies
+            .entry(name)
+            .and_modify(|existing| *existing = None)
+            .or_insert(value);
+    }
+    policies
+}
+
+pub(super) fn direct_data_attribute(expression: &Expression) -> Option<(&str, &str, &str)> {
+    let traversal = unparen(expression).as_traversal()?;
+    if traversal.expr.as_variable()?.as_str() != "data" {
+        return None;
+    }
+    let [kind, name, attribute] = traversal.operators.as_slice() else {
+        return None;
+    };
+    let (
+        TraversalOperator::GetAttr(kind),
+        TraversalOperator::GetAttr(name),
+        TraversalOperator::GetAttr(attribute),
+    ) = (kind.value(), name.value(), attribute.value())
+    else {
+        return None;
+    };
+    Some((kind.as_str(), name.as_str(), attribute.as_str()))
 }
 
 /// Checks one top-level Google resource. `declared` is false when any file in the folder maps
@@ -59,6 +128,7 @@ pub(super) fn check(
     address: (&str, &str),
     declared: bool,
     resources: &Resources<'_>,
+    iam_policies: &IamPolicies<'_>,
 ) -> Assessment {
     let mut assessment = Assessment::default();
     if let Err(reason) = super::unexpanded(block, address, resources) {
@@ -72,7 +142,17 @@ pub(super) fn check(
         ));
         return assessment;
     }
-    super::google_sql::check(block, &mut assessment);
+    if super::google_sql::supported(address.0) {
+        super::google_sql::check(block, &mut assessment);
+    } else if super::google_compute::supported(address.0) {
+        super::google_compute::check(block, address.0, resources, &mut assessment);
+    } else if super::google_data::supported(address.0) {
+        super::google_data::check(block, address.0, iam_policies, &mut assessment);
+    } else if super::google_gke::supported(address.0) {
+        super::google_gke::check(block, address.0, &mut assessment);
+    } else if super::google_network::supported(address.0) {
+        super::google_network::check(block, address.0, &mut assessment);
+    }
     assessment
 }
 

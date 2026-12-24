@@ -1,9 +1,8 @@
-use super::{error, input, package, record};
+use super::{error, input, package, record, rx};
 use crate::{
     domain::{InventoryOptions, Package, Record},
     Result,
 };
-use regex::Regex;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -17,7 +16,7 @@ use std::{
 
 mod central;
 pub mod installed;
-mod lock_validation;
+pub(super) mod lock_validation;
 pub(super) mod npm;
 mod pom;
 mod pypi;
@@ -140,7 +139,9 @@ fn skip_test_data(
         "{}: {reason}; {NOT_COVERED_TEST_DATA}",
         path.display()
     ));
-    evidence.push(json!({"kind":"not-covered-test-data","path":path,"reason":reason}));
+    evidence.push(
+        json!({"kind":"not-covered-test-data","path":path.to_string_lossy(),"reason":reason}),
+    );
 }
 
 /// What a folder is when a tool made it: an installed Python environment, or a build output or
@@ -676,6 +677,7 @@ fn listed(lock: &Path, dir: &Path, root: &Path) -> bool {
     });
     if lock.ends_with("Cargo.lock") {
         let package = read_text(&dir.join("Cargo.toml"), root)
+            .filter(|text| lock_validation::toml_bounded(text).is_ok())
             .and_then(|text| toml::from_str::<toml::Value>(&text).ok())
             .and_then(|v| v.get("package").cloned());
         let Some(name) = package.as_ref().and_then(|p| p.get("name")?.as_str()) else {
@@ -708,7 +710,7 @@ fn listed(lock: &Path, dir: &Path, root: &Path) -> bool {
             .is_some_and(|members| members.member(&relative))
             // yarn 1 skips a workspace folder whose package.json has no name.
             && read_text(&dir.join("package.json"), root)
-                .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                .and_then(|text| input::json(text.as_bytes()).ok())
                 .is_some_and(|p| p["name"].is_string())
 }
 
@@ -779,7 +781,7 @@ fn read_listing(lock: &Path, root: &Path) -> Listing {
             r#"\[\[package\]\]\r?\nname = "([^"]+)"\r?\nversion = "([^"]+)"(?:\r?\n(?:dependencies|\r?\n|$)|$)"#,
         ),
         "packages.lock.json" => {
-            let value: Value = serde_json::from_str(&text).unwrap_or_default();
+            let value = input::json(text.as_bytes()).unwrap_or_default();
             for (key, p) in value["dependencies"]
                 .as_object()
                 .into_iter()
@@ -810,7 +812,7 @@ fn read_listing(lock: &Path, root: &Path) -> Listing {
             // every member in, and pnpm ignores `workspaces`.
             if name == "yarn.lock" && text.contains("# yarn lockfile v1") {
                 listing.package = read_text(&lock.with_file_name("package.json"), root)
-                    .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+                    .and_then(|text| input::json(text.as_bytes()).ok())
                     // yarn 1 ignores `workspaces` unless the root is private.
                     .filter(|package| package["private"] == Value::Bool(true))
                     // Over the pattern bounds no folder is a member: each stays unknown.
@@ -825,7 +827,7 @@ fn read_listing(lock: &Path, root: &Path) -> Listing {
 /// (a build output's module-type marker, an editor SDK) has nothing to lock.
 fn js_dependencies(path: &Path, root: &Path) -> Option<bool> {
     let text = read_text(path, root)?;
-    let value = serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')).ok()?;
+    let value = input::json(text.trim_start_matches('\u{feff}').as_bytes()).ok()?;
     value.is_object().then(|| js_dependencies_in(&value))
 }
 
@@ -877,6 +879,7 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
             return python_empty_doubt(lock, root, name, &members)
         }
         "Cargo.lock" => ("Cargo.toml", |t| {
+            lock_validation::toml_bounded(t).ok()?;
             let v = toml::from_str::<toml::Table>(t).ok()?;
             let tables = [
                 "dependencies",
@@ -895,6 +898,7 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
             )
         }),
         "Pipfile.lock" => ("Pipfile", |t| {
+            lock_validation::toml_bounded(t).ok()?;
             let v = toml::from_str::<toml::Table>(t).ok()?;
             Some(v.iter().any(|(k, d)| {
                 !["source", "requires", "scripts", "pipenv"].contains(&k.as_str())
@@ -902,9 +906,7 @@ fn empty_lock_doubt(lock: &Path, root: &Path) -> Option<String> {
             }))
         }),
         "composer.lock" => ("composer.json", |t| {
-            let v = serde_json::from_str::<Value>(t)
-                .ok()
-                .filter(Value::is_object)?;
+            let v = input::json(t.as_bytes()).ok().filter(Value::is_object)?;
             Some(["require", "require-dev"].iter().any(|key| match &v[key] {
                 Value::Object(m) => m.keys().any(|k| k != "php" && !k.starts_with("ext-")),
                 Value::Null => false,
@@ -1101,7 +1103,7 @@ fn js_empty_doubt(
     }
     let read = |member: &str| {
         read_text(&dir.join(member).join("package.json"), root)
-            .and_then(|t| serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok())
+            .and_then(|t| input::json(t.trim_start_matches('\u{feff}').as_bytes()).ok())
             .filter(Value::is_object)
     };
     let Some(top) = read(".") else {
@@ -1558,10 +1560,6 @@ fn python_requirements(value: &toml::Value) -> std::result::Result<Vec<String>, 
         return Err("declares dependencies in a tool table Vorda does not read");
     }
     Ok(names)
-}
-
-fn rx(s: &str) -> Regex {
-    Regex::new(s).expect("static parser expression")
 }
 
 /// What a lock entry is, by its recorded source. Only a registry release is looked up by name;
@@ -2177,7 +2175,7 @@ fn parse_lockfile_entries(
             return Ok((packages, issues));
         }
         "package-lock.json" | "npm-shrinkwrap.json" => {
-            let data: Value = serde_json::from_str(text)?;
+            let data = input::json(text.as_bytes())?;
             if !data.is_object() {
                 return Err(error(format!("invalid {name} schema")));
             }
@@ -2307,7 +2305,7 @@ fn parse_lockfile_entries(
             }
         }
         "Pipfile.lock" => {
-            let data: Value = serde_json::from_str(text)?;
+            let data = input::json(text.as_bytes())?;
             empty = ["default", "develop"].iter().all(|g| {
                 data.get(g)
                     .is_none_or(|m| m.as_object().is_some_and(|m| m.is_empty()))
@@ -2343,7 +2341,7 @@ fn parse_lockfile_entries(
             }
         }
         "composer.lock" => {
-            let data: Value = serde_json::from_str(text)?;
+            let data = input::json(text.as_bytes())?;
             empty = data
                 .get("packages")
                 .and_then(Value::as_array)
@@ -3154,8 +3152,10 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
         if options.exclude.contains(&root) {
             let reason = "the selected root was excluded; nothing was checked";
             errors.push(format!("{}: {reason}", root.display()));
-            evidence.push(json!({"kind":"excluded","path":root}));
-            evidence.push(json!({"kind":"incomplete-input","path":root,"reason":reason}));
+            evidence.push(json!({"kind":"excluded","path":root.to_string_lossy()}));
+            evidence.push(
+                json!({"kind":"incomplete-input","path":root.to_string_lossy(),"reason":reason}),
+            );
             continue;
         }
         let explicit = !root.is_dir();
@@ -3217,7 +3217,7 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                 // Recorded as the user spelled it: path equality ignores what a string compare
                 // would not (a Windows drive letter's case), and the scan scope uses the spelling.
                 if let Some(excluded) = options.exclude.iter().find(|e| **e == path) {
-                    evidence.push(json!({"kind":"excluded","path":excluded}));
+                    evidence.push(json!({"kind":"excluded","path":excluded.to_string_lossy()}));
                     excluded_js |= path.is_dir()
                         || path
                             .file_name()
@@ -3227,7 +3227,7 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                 }
                 if options.machine && depth <= 1 && HOME_SKIP.iter().any(|s| path == root.join(s)) {
                     evidence.push(
-                        json!({"kind":"skipped-folder","path":path,"reason":COPY_HOME_SKIPPED}),
+                        json!({"kind":"skipped-folder","path":path.to_string_lossy(),"reason":COPY_HOME_SKIPPED}),
                     );
                     continue;
                 }
@@ -3262,13 +3262,13 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                                 format!("skipped {kind}; it {problem}; coverage is unknown")
                             }
                             None => {
-                                evidence.push(json!({"kind":"skipped-folder","path":path,"reason":format!("skipped {kind}; it holds no supported lockfile")}));
+                                evidence.push(json!({"kind":"skipped-folder","path":path.to_string_lossy(),"reason":format!("skipped {kind}; it holds no supported lockfile")}));
                                 continue;
                             }
                         };
                         errors.push(format!("{}: {reason}", path.display()));
                         evidence
-                            .push(json!({"kind":"incomplete-input","path":path,"reason":reason}));
+                            .push(json!({"kind":"incomplete-input","path":path.to_string_lossy(),"reason":reason}));
                         continue;
                     }
                     if input::linked(&path) {
@@ -3284,13 +3284,13 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                         // scan does not own; `vorda scan PATH` reads one strictly.
                         if options.machine {
                             warnings.push(format!("{}: {COPY_HOME_LINK}", path.display()));
-                            evidence.push(json!({"kind":"skipped-folder","path":path,"reason":COPY_HOME_LINK}));
+                            evidence.push(json!({"kind":"skipped-folder","path":path.to_string_lossy(),"reason":COPY_HOME_LINK}));
                             continue;
                         }
                         let reason = "skipped symlink directory; its package coverage is unknown";
                         errors.push(format!("{}: {reason}", path.display()));
                         evidence
-                            .push(json!({"kind":"incomplete-input","path":path,"reason":reason}));
+                            .push(json!({"kind":"incomplete-input","path":path.to_string_lossy(),"reason":reason}));
                     } else if depth >= 32 {
                         errors.push(format!("{}: directory depth limit exceeded", dir.display()));
                     } else {
@@ -3351,7 +3351,9 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                 gaps.push(format!("{}: {reason}", path.display()));
             }
             errors.push(format!("{}: {reason}", path.display()));
-            evidence.push(json!({"kind":"incomplete-input","path":path,"reason":reason}));
+            evidence.push(
+                json!({"kind":"incomplete-input","path":path.to_string_lossy(),"reason":reason}),
+            );
         }
         files.sort();
         // go.mod selects the module versions; its go.sum also holds versions the build drops.
@@ -3367,7 +3369,9 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
         if excluded_js && files.is_empty() {
             let reason = "excluded package inputs; no package versions were checked";
             errors.push(format!("{}: {reason}", root.display()));
-            evidence.push(json!({"kind":"incomplete-input","path":root,"reason":reason}));
+            evidence.push(
+                json!({"kind":"incomplete-input","path":root.to_string_lossy(),"reason":reason}),
+            );
         }
         let base = if explicit {
             root.parent().unwrap_or(Path::new("/"))
@@ -3441,7 +3445,8 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                     packages.extend(items);
                     if issues.is_empty() {
                         completed.push(path.to_string_lossy().into_owned());
-                        evidence.push(json!({"kind":"supported-input","path":path}));
+                        evidence
+                            .push(json!({"kind":"supported-input","path":path.to_string_lossy()}));
                     } else {
                         let reason = format!(
                             "{} uncheckable package entries were not queried",
@@ -3460,7 +3465,7 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                             errors.push(error);
                         }
                         evidence
-                            .push(json!({"kind":"incomplete-input","path":path,"reason":reason}));
+                            .push(json!({"kind":"incomplete-input","path":path.to_string_lossy(),"reason":reason}));
                     }
                 }
                 Err(e) if test_data(&path, &root) => {
@@ -3469,7 +3474,7 @@ fn collect_inventory(options: &InventoryOptions, mut walk: Option<&mut Walk>) ->
                 Err(e) => {
                     errors.push(format!("{}: {e}", path.display()));
                     evidence.push(
-                        json!({"kind":"incomplete-input","path":path,"reason":e.to_string()}),
+                        json!({"kind":"incomplete-input","path":path.to_string_lossy(),"reason":e.to_string()}),
                     );
                 }
             }

@@ -2,6 +2,102 @@
 
 All notable user-facing changes to Vorda.
 
+## [0.4.0] - 2026-12-24
+
+This release adds Python, TypeScript and JavaScript to `vorda scan-code`, follows Java input much further, and checks many more AWS, Azure, Google Cloud and Kubernetes settings. Online scans are faster.
+
+**Before you upgrade:** the new checks can make a build fail that passed with 0.3.1, even on unchanged files. Fix each new finding, or review it and accept it in a baseline. A few cannot be accepted, such as a Google Cloud storage bucket that anyone can read. `vorda iac` can also return 2 (unknown) for a Terraform JSON file it cannot read, which used to pass.
+
+### Added
+
+#### Code scanning (`vorda scan-code`, preview)
+
+- **Python.** Checks `.py` files offline for web request input built into SQL queries, shell commands (`os.system`, `os.popen`, `subprocess`), code evaluation (`eval`, `exec`, `compile`), `pickle` and `marshal` data, Jinja2 and Flask templates, server-side HTTP requests (`requests`, `urllib.request`, `httpx`) and file paths (`open`, `Path`, `send_file`). It also flags unsafe `yaml.load` calls, XML parsers that load external entities, and MD5 or SHA-1 password hashing. It follows request input in Flask, Django and FastAPI, and URL parameters in Quart and Bottle routes.
+- **TypeScript and JavaScript.** Checks `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` and `.cjs` files offline, but not `.d.*` declarations. It reports:
+  - HTTP request input built into raw SQL queries, MongoDB, NeDB and Mongoose filters (including `$where`), shell commands (`child_process`) and code evaluation (`eval`, `new Function`, `vm`);
+  - Express `serve-index` directory listings;
+  - Angular `DomSanitizer.bypassSecurityTrust*` calls on route or browser URL input;
+  - URL allowlist, redirect, navigation and fetch checks that only look for a substring (`.includes`, `.indexOf`);
+  - rate-limit keys read from headers a client can fake (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`);
+  - `@simplewebauthn/server` passkey results that are never checked;
+  - passwords hashed with a fast unsalted digest (`crypto.createHash`, directly or through a local helper module);
+  - XML parsing that expands entities, and `jsonwebtoken.verify` calls with an empty key or an unsigned algorithm.
+- Some TypeScript and JSX files cannot be read yet and are listed as unreadable: those with `&&` in JSX text, and some with a bare `&` in nested tags.
+- **Java input is followed further.** Request data is followed through loops, switches, local lists and maps, and calls to methods of the same class or of an object of a class in the same file. It is also followed into another scanned file when exactly one method can run, such as a static helper named by an import, or a method of an object made with `new` that keeps the request. A finding can therefore appear in the file that holds the risky call. Calls through interfaces, factories and inherited methods in other files are not followed, and neither are calls from a class that extends or implements something other than `HttpServlet` or `Serializable`. When a limit cuts this short, the calling file is normally listed under `errors` as only partly checked.
+- **Spring input in Java.** `String` parameters of Spring controllers (`@RequestParam`, `@PathVariable`, `@RequestHeader`, `@CookieValue` and `@RequestBody`) count as request input. A `@PathVariable` is not reported for file paths. A value held to letters, digits, `_` and `-` by a path pattern such as `{id:[0-9]+}`, or by `@Pattern` in a `@Validated` class, is not reported.
+- **New Java rules.** `java-xss` (CWE-79) reports unescaped input written to a web page, `java-ldap-injection` (CWE-90) reports input pasted into a directory search filter (`DirContext.search`, Spring `LdapTemplate.search`), and `java-xpath-injection` (CWE-643) reports input pasted into an XPath query (`XPath.compile`, `XPath.evaluate`). Values passed as LDAP filter arguments (`{0}`) or XPath variables are not reported. The LDAP and XPath rules do not follow a client kept in a class field, and the SQL rule may not report a query whose connection, statement or data source is kept in one. On the OWASP Benchmark for Java they find 24 of 27 LDAP and 14 of 15 XPath cases, with no false alarms.
+- All languages report exact CWEs and plain-English explanations, and support baselines and SARIF. Python 2 files, and files that reach a parse or analysis limit, are listed as not checked. Folder scans skip `.git`, `.hg`, `.svn`, `node_modules`, `__pycache__`, `site-packages`, `dist-packages`, `.tox`, `.mypy_cache`, `.pytest_cache`, and `venv` or `.venv` folders that contain `pyvenv.cfg`.
+
+#### Terraform: AWS
+
+- **Permissions.** New warnings for:
+  - users, groups and roles whose inline policies allow unrestricted changes to permissions, credentials, Lambda code or Glue development endpoints;
+  - policies that allow sensitive reads (S3 objects, Systems Manager parameters, Secrets Manager values) on all resources;
+  - Lambda functions whose role has full control over account permissions;
+  - groups and roles that combine unrestricted `iam:PassRole` with creating CloudFormation stacks, EC2 instances, Glue development endpoints, or Lambda functions they can also invoke. The service action can be a wildcard such as `ec2:*`. The policy that allows PassRole must be attached with `aws_iam_policy_attachment`; `aws_iam_role_policy_attachment` and `aws_iam_group_policy_attachment` are not covered.
+- **Existing permission checks see more.** They follow role IDs, and keep an unrestricted grant visible next to a conditional one. Administrator, full IAM and unrestricted PassRole grants in separate role, user and group policies are reported even when Vorda cannot tell who receives them; the recipient is listed as unchecked, and that warning cannot be accepted in a baseline until the recipient is known. A sensitive read is reported on its own, even in a policy whose `iam:PassRole` or `iam:*` grant you already accepted.
+- **Network.** Default security groups that allow traffic, including from the same group or a private network; default routes to a peered network; and network access lists that allow remote administration from any address, unless lower-numbered denies block all of those ports.
+- **Databases.** RDS modules (versions 2 through 7) and Neptune instances that request a public address, legacy database security groups open to all IPv4 addresses, and new Neptune and supported RDS clusters without IAM database authentication.
+- **Encryption.** Missing or disabled encryption on Kinesis streams, direct Firehose delivery streams, connections to and within MSK clusters, API Gateway response caches, Glue catalogs, job bookmarks and logs, and the disks of supported EC2 and Auto Scaling modules, whose own code is listed as unchecked. SNS topics without a KMS key and SQS queues that turn off managed encryption without a key are medium severity, because both services still encrypt their disks.
+- **Glue passwords.** Glue settings that return readable connection passwords.
+- **Load balancers.** Missing deletion protection, and application load balancers without access logs.
+- **Older TLS and protection switches.** Settings that suspend GuardDuty, turn off EBS encryption by default, leave S3 versioning disabled or suspended, or ask for legacy protocols on Classic ELB, API Gateway or CloudFront. A Classic ELB warning names each enabled 3DES cipher, and adding another needs a new review. Other weak settings, including RC4, SSLv2 and older CloudFront TLS policies, are not checked yet.
+- **Modules.** Public access lists requested through supported versions of the S3 bucket module, and SNS modules that let anyone publish or subscribe.
+
+#### Terraform: Azure
+
+- **Storage.** Blob containers anyone can read (`tf-azure-storage-container-public`), unless the storage account in the same module provably blocks public access. Storage accounts and network rules are checked for wide public network access, public blob access, outdated SMB versions, weak SMB encryption, missing or short soft-delete retention for blobs, containers and file shares, shared-key sign-in, cross-tenant replication, and excluded trusted Microsoft services.
+- **Databases, Redis, Cosmos DB and search.** Public network access, open Redis firewall ranges, missing Cosmos DB IP filters, disabled SQL encryption, auditing or threat detection, missing Entra ID administrators, unsafe PostgreSQL logging and throttling settings, and Redis caches without a system-assigned identity.
+- **Key Vault, disks and backups.** Disabled purge protection, keys and secrets without an expiry date, managed disks without customer-managed or explicit encryption, and backup vaults with public network access, without immutability or with soft delete turned off.
+
+#### Terraform: Google Cloud
+
+- **Network.** Firewall rules open to the internet for SSH, RDP or all ports, networks and projects that create subnetworks or a default network on their own, subnetworks without flow logs, SSL policies that allow old TLS versions, and Cloud DNS without DNSSEC or query logging.
+- **Compute Engine.** IP forwarding, default service accounts (also with full Cloud API access), serial ports, disabled OS Login, project-wide SSH keys and disabled Shielded VM protections.
+- **Google Kubernetes Engine.** Checks for legacy ABAC, private clusters, network policy, IP aliasing, logging, monitoring, Shielded Nodes, node integrity monitoring, default service accounts, and node auto-upgrade or auto-repair that is turned off.
+- **Storage, keys and BigQuery.** Missing uniform bucket access, versioning or access logs, KMS keys that rotate late (over 90 days) or never, and grants to `allUsers` or `allAuthenticatedUsers`.
+
+#### Kubernetes
+
+- New warnings for roles given to a `default` service account (also when ytt expressions fill in the namespace or role name), accounts that turn on automatic token mounting, Services that ask for an external load balancer, Helm 2's Tiller server, PersistentVolumes that could give a pod access to files on its host, legacy pod security policies that allow unmasked access to `/proc`, encryption settings that store new Secrets unencrypted (`identity` first), and standalone kubelet settings without a client certificate authority.
+- `kubernetes_pod_security_policy` and `kubernetes_pod_security_policy_v1beta1` Terraform resources are checked with the `psp-*` rules.
+
+#### GitHub Actions (`vorda workflows`)
+
+- `ref-version-mismatch` (medium) reports an action pinned to a commit whose version comment names a different release. It knows the releases of 17 widely used action repositories.
+- `dependabot-cooldown` (medium) checks `.github/dependabot.yml` and `.github/dependabot.yaml` for version updates with a waiting time that is missing, under 7 days, or switched off with `exclude: ["*"]`. Entries with `open-pull-requests-limit: 0` are skipped, and an invalid file makes the result unknown. An ecosystem Vorda does not know is a finding without a `default-days` of 7 or more, unless all three of its semver waiting times are 7 days or more; it is then listed in `unchecked`.
+- `self-repository` (low) reports `uses: ./...` references and suggests GitHub's `$/...` form where it works.
+- `misfeature` (low) reports `actions/setup-python` steps with `pip-install`, and steps that run in the Windows `cmd` shell.
+- `unpinned-tools` follows a version given as `${{ inputs.NAME }}` to the input's default, and `template-injection` follows the response of `octokit/request-action`.
+
+### Changed
+
+- Online scans (`vorda scan --online`) are faster when advisories are not cached yet: a sample Node.js app took less than half the time. The gain is smaller when most of the time goes to package registries. Requests to the same service reuse open connections, package lookups are sent together, and up to 32 OSV.dev advisory records download at once. A try that starts in the last 30 seconds of the scan's time budget gets only the time that is left.
+- The `vorda workflows` rule `dangerous-checkout` is now called `unsafe-checkout`, the name zizmor uses. It also reports `allow-unsafe-pr-checkout` switches that have no effect yet, and `actions/checkout` settings hidden in one `with: ${{ ... }}` expression. Accepted baseline entries keep working. GitHub code scanning alerts for this rule reopen once under the new name.
+- `vorda workflows` ignores spaces and line breaks around `uses:` values in every rule. `github-env` and `secrets-inherit` findings cover all the lines involved (`end_line` in `--json`, `region.endLine` in `--sarif`).
+- The Dockerfile rule `add-instead-of-copy` also reports `ADD` with a variable in the path when the name still shows a single file that is not an archive, as in `ADD ${JAR_FILE} app.jar`.
+
+### Fixed
+
+#### Hostile or unusual files
+
+- A folder or file whose name is not valid Unicode no longer stops `vorda scan`, `vorda inventory` and `vorda agentbom` with a crash. What is in the folder is read or named like any other, with the odd bytes shown as `�`. An argument that is not valid Unicode is a usage error (exit 64).
+- `vorda secrets --history` no longer lets a repository shorten or garble its own history. A graft file or an altered commit-graph could leave commits out, and a log encoding set in the repository could hide a token in a commit message, with a clean result (exit 0). The same went for a commit that names an encoding its message is not in, such as EBCDIC. Such a message is now also checked as it is stored, so the token is found (exit 3). A message that is garbled when git converts it, and so shows in part or not at all, is listed as not checked, and the result is unknown (exit 2). One gap is left: a message written in EBCDIC under an encoding name that git cannot convert, such as IBM935, is not read and not listed.
+- A small file built to take gigabytes of memory once parsed no longer ends a scan. A JSON lockfile, `package.json` or agent settings file with over 3 million values, a `pom.xml` with over 1 million elements, and an oversized `Cargo.toml`, `Pipfile` or Codex `config.toml` are refused before they are read in. The file is named as not checked and the result is unknown (exit 2).
+- Files with very many entries no longer hold up a scan. A 55 MB `yarn.lock` that took over a minute to refuse now takes about 3 seconds, `vorda agentbom` reads thousands of server entries in well under a second, and a Dockerfile with thousands of `ARG` or `ENV` lines is checked instead of running into the work limit.
+- `vorda secrets` no longer runs out of memory on a file of millions of made-up keys. It stops reading a file after about 100,000 findings and lists at most 500,000 in one scan. Each limit reached is named in `errors`, and the exit code still says secrets were found (3).
+- The Vorda GitHub Action writes folder and file names in its scan error lines the way the other commands do, with control characters escaped. A name holding `##[add-mask]` no longer reaches the runner as a workflow command.
+
+#### Files that were skipped or misread
+
+- `vorda secrets` now finds an AWS secret access key labelled in words, as in `AWS Secret Access Key: …`, also with the label in bold Markdown.
+- `vorda iac` names each Terraform JSON (`.tf.json`) and override file it did not check in text and SARIF output, not only in JSON. A `.tf.json` file that is over 2 MiB, cannot be read or is not valid JSON is now an error with exit code 2, like an unreadable `.tf` file.
+- `vorda iac` reads Terraform and Kubernetes files that start with a UTF-8 byte-order mark, which some Windows editors write. A Terraform file with one was refused, and a folder scan passed over a Kubernetes YAML file with one without saying so.
+- Kubernetes scans recognize safe sysctls written with slashes, such as `net/ipv4/tcp_syncookies`, in pods and pod security policies.
+- `vorda iac` checks declared pod settings in Knative v1 workloads. An empty argument accepted by `kube-apiserver` no longer prevents Vorda from checking whether the server records cluster changes.
+- Online Python scans check the dependency list in verified wheel metadata when PyPI omits it. If the list is unavailable, the report names the package and explains what remains unchecked.
+- Online Python scans can verify published requirements for older releases that have only a source archive. Vorda never runs the package setup code.
+
 ## [0.3.1] - 2026-12-14
 
 ### Fixed

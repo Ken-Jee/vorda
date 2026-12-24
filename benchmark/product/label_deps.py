@@ -17,6 +17,7 @@ import label  # noqa: E402
 import normalize as nz  # noqa: E402
 
 TOOLS = {"vorda": nz.vorda, "vorda-online": nz.vorda, "osv-scanner": nz.osv_scanner, "trivy": nz.trivy}
+EXITS = {"vorda": (0, 3), "vorda-online": (0, 3), "osv-scanner": (0, 1), "trivy": (0,)}
 TARGETS = ("juice-shop", "nodegoat", "nodejs-goof", "pygoat", "railsgoat", "webgoat")
 
 
@@ -48,8 +49,7 @@ def load(out, meta, target, tool):
     refresh = meta.get("vorda-db.log", {})
     if tool == "vorda" and (refresh.get("tool") != "vorda" or refresh.get("exit") != 0):
         return unavailable
-    exits = {"vorda": (0, 3), "vorda-online": (0, 3), "osv-scanner": (0, 1), "trivy": (0,)}
-    if run.get("tool") != tool or run.get("exit") not in exits[tool]:
+    if run.get("tool") != tool or run.get("exit") not in EXITS[tool]:
         return unavailable
     try:
         d = json.loads((out / fname).read_text())

@@ -9,7 +9,7 @@ const PUBLIC: &str =
 const BROAD: &str = r#"actions = ["*"]
 resources = ["*"]"#;
 const NARROW: &str = r#"actions = ["s3:GetObject"]
-resources = ["*"]"#;
+resources = ["arn:aws:s3:::one/reports/*"]"#;
 
 fn role(expression: &str) -> String {
     format!(

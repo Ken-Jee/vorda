@@ -51,7 +51,10 @@ fn found(result: &Value) -> Vec<(String, u64, String, String)> {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|f| !f["rule"].as_str().unwrap().starts_with("unpinned-"))
+        .filter(|f| {
+            let rule = f["rule"].as_str().unwrap();
+            !rule.starts_with("unpinned-") && rule != "self-repository"
+        })
         .map(|f| {
             let path = f["path"].as_str().unwrap().replace('\\', "/");
             (

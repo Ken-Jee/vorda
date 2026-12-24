@@ -57,6 +57,10 @@ pub trait FeedSource {
     fn get_many(&mut self, urls: &[String]) -> Vec<Result<Value>> {
         urls.iter().map(|url| self.get(url, None)).collect()
     }
+    /// POST every body to one URL; results are in the same order. Real feeds send several at once.
+    fn post_many(&mut self, url: &str, bodies: &[Value]) -> Vec<Result<Value>> {
+        bodies.iter().map(|b| self.get(url, Some(b))).collect()
+    }
     /// True once a request was refused because the scan's feed time budget ran out.
     fn budget_exhausted(&self) -> bool {
         false
@@ -87,11 +91,19 @@ pub struct Fetch {
     packages: BTreeSet<(String, String)>,
     deadline: Instant,
     exhausted: AtomicBool,
+    timeout: Duration,
+    osv: String,
+    clients: Mutex<[Option<reqwest::blocking::Client>; 2]>,
 }
 /// Total time one scan may spend on feed requests, unless `VORDA_FEED_BUDGET_SECONDS` says otherwise.
 pub const FEED_BUDGET_SECONDS: u64 = 300;
 /// Feed requests in flight at once.
 const PARALLEL: usize = 8;
+/// OSV advisory records in flight at once: many small files, and OSV sets no request rate limit.
+const OSV_PARALLEL: usize = 32;
+/// Longest wait for a reply, and then for each read of its body. A large feed on a slow line may
+/// take longer than this in total.
+const TIMEOUT: Duration = Duration::from_secs(30);
 impl Fetch {
     pub fn new(root: &Path, offline: bool) -> Self {
         let budget = std::env::var("VORDA_FEED_BUDGET_SECONDS")
@@ -105,7 +117,59 @@ impl Fetch {
             packages: BTreeSet::new(),
             deadline: Instant::now() + Duration::from_secs(budget),
             exhausted: AtomicBool::new(false),
+            timeout: TIMEOUT,
+            osv: OSV.into(),
+            clients: Mutex::default(),
         }
+    }
+    /// A client for requests that carry the NVD key (`keyed`) never follows a redirect.
+    fn new_client(&self, keyed: bool) -> Result<reqwest::blocking::Client> {
+        let mut builder = reqwest::blocking::Client::builder()
+            .min_tls_version(reqwest::tls::Version::TLS_1_2)
+            .timeout(self.timeout);
+        if keyed {
+            builder = builder.redirect(reqwest::redirect::Policy::none());
+        }
+        builder.build().map_err(error)
+    }
+    /// The scan's shared client, which keeps connections open between requests. Requests that
+    /// carry the NVD key share a second one.
+    fn client(&self, keyed: bool) -> Result<reqwest::blocking::Client> {
+        let mut clients = self.clients.lock().map_err(error)?;
+        let slot = &mut clients[usize::from(keyed)];
+        if let Some(client) = slot {
+            return Ok(client.clone());
+        }
+        Ok(slot.insert(self.new_client(keyed)?).clone())
+    }
+    /// Fetch every request on up to `workers` threads; results are in the same order.
+    fn fetch_all(&self, requests: &[(&str, Option<&Value>)], workers: usize) -> Vec<Result<Value>> {
+        let next = AtomicUsize::new(0);
+        let slots: Vec<Mutex<Option<Result<Value>>>> =
+            requests.iter().map(|_| Mutex::new(None)).collect();
+        std::thread::scope(|s| {
+            for _ in 0..workers.min(requests.len()) {
+                s.spawn(|| loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((url, body)) = requests.get(i) else {
+                        break;
+                    };
+                    let result = self.fetch(url, *body);
+                    if let Ok(mut slot) = slots[i].lock() {
+                        *slot = Some(result);
+                    }
+                });
+            }
+        });
+        slots
+            .into_iter()
+            .map(|slot| {
+                slot.into_inner()
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| Err(error("feed request did not run")))
+            })
+            .collect()
     }
     fn fetch(&self, url: &str, body: Option<&Value>) -> Result<Value> {
         let detail = url.contains("/vulns/");
@@ -133,25 +197,23 @@ impl Fetch {
                 return Ok(old.clone());
             }
         }
-        let remaining = self.deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            self.exhausted.store(true, Ordering::Relaxed);
-            return Err(error(format!("feed time budget exhausted: {url}")));
-        }
         let nvd_key = url::Url::parse(url)
             .ok()
             .filter(|u| u.scheme() == "https" && u.host_str() == Some("services.nvd.nist.gov"))
             .and_then(|_| std::env::var("NVD_API_KEY").ok())
             .filter(|s| !s.is_empty());
-        let mut builder = reqwest::blocking::Client::builder()
-            .min_tls_version(reqwest::tls::Version::TLS_1_2)
-            .timeout(remaining.min(Duration::from_secs(30)));
-        if nvd_key.is_some() {
-            builder = builder.redirect(reqwest::redirect::Policy::none());
-        }
-        let client = builder.build().map_err(error)?;
+        let mut client = self.client(nvd_key.is_some())?;
         let mut last = String::new();
         for attempt in 0..3 {
+            let remaining = self.deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                self.exhausted.store(true, Ordering::Relaxed);
+                return Err(error(format!("feed time budget exhausted: {url}")));
+            }
+            if attempt > 0 {
+                // The server may have dropped the shared client's idle connections.
+                client = self.new_client(nvd_key.is_some())?;
+            }
             let mut request = client
                 .request(
                     if body.is_some() {
@@ -164,6 +226,10 @@ impl Fetch {
                 .header("User-Agent", "vorda/0.1")
                 .header("Accept", "application/json")
                 .header("Accept-Encoding", "gzip");
+            if remaining < self.timeout {
+                // Near the end of the budget the whole download must fit in what is left.
+                request = request.timeout(remaining);
+            }
             if let Some(key) = &nvd_key {
                 let mut value = reqwest::header::HeaderValue::from_str(key)
                     .map_err(|_| error("invalid NVD_API_KEY header"))?;
@@ -298,31 +364,17 @@ impl FeedSource for Fetch {
         self.fetch(url, body)
     }
     fn get_many(&mut self, urls: &[String]) -> Vec<Result<Value>> {
-        let this = &*self;
-        let next = AtomicUsize::new(0);
-        let slots: Vec<Mutex<Option<Result<Value>>>> =
-            urls.iter().map(|_| Mutex::new(None)).collect();
-        std::thread::scope(|s| {
-            for _ in 0..PARALLEL.min(urls.len()) {
-                s.spawn(|| loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(url) = urls.get(i) else { break };
-                    let result = this.fetch(url, None);
-                    if let Ok(mut slot) = slots[i].lock() {
-                        *slot = Some(result);
-                    }
-                });
-            }
-        });
-        slots
-            .into_iter()
-            .map(|slot| {
-                slot.into_inner()
-                    .ok()
-                    .flatten()
-                    .unwrap_or_else(|| Err(error("feed request did not run")))
-            })
-            .collect()
+        let workers = if urls.iter().all(|url| url.starts_with(&self.osv)) {
+            OSV_PARALLEL
+        } else {
+            PARALLEL
+        };
+        let requests: Vec<_> = urls.iter().map(|url| (url.as_str(), None)).collect();
+        self.fetch_all(&requests, workers)
+    }
+    fn post_many(&mut self, url: &str, bodies: &[Value]) -> Vec<Result<Value>> {
+        let requests: Vec<_> = bodies.iter().map(|body| (url, Some(body))).collect();
+        self.fetch_all(&requests, PARALLEL)
     }
     fn budget_exhausted(&self) -> bool {
         self.exhausted.load(Ordering::Relaxed)
@@ -346,7 +398,11 @@ fn source(
     url: &str,
     body: Option<&Value>,
 ) -> Result<Value> {
-    let r = fetch.get(url, body)?;
+    sourced(fetch.get(url, body), sources)
+}
+/// Record where a response came from and return its data.
+fn sourced(response: Result<Value>, sources: &mut Vec<Value>) -> Result<Value> {
+    let r = response?;
     sources.push(json!({"source_url":r["source_url"],"fetched_at":r["fetched_at"]}));
     r.get("data")
         .cloned()
@@ -376,13 +432,7 @@ fn sources_many(
     fetch
         .get_many(urls)
         .into_iter()
-        .map(|r| {
-            let r = r?;
-            sources.push(json!({"source_url":r["source_url"],"fetched_at":r["fetched_at"]}));
-            r.get("data")
-                .cloned()
-                .ok_or_else(|| error("feed is missing data"))
-        })
+        .map(|r| sourced(r, sources))
         .collect()
 }
 fn mapped(e: &str) -> bool {
@@ -593,15 +643,14 @@ pub fn scan(packages: &[Package], fetch: &mut dyn FeedSource) -> Result<Record> 
     let mut results = Vec::<(usize, Value)>::new();
     let mut unknown = BTreeMap::<(String, String), Vec<String>>::new();
     let mut unmatched = BTreeMap::<String, Vec<String>>::new();
-    for batch in unique.chunks(200) {
-        let query = json!({"queries":batch.iter().map(|p|json!({"package":{"name":source_name(p),"ecosystem":p.ecosystem},"version":source_version(p)})).collect::<Vec<_>>()});
+    let queries: Vec<_> = unique
+        .chunks(200)
+        .map(|batch| json!({"queries":batch.iter().map(|p|json!({"package":{"name":source_name(p),"ecosystem":p.ecosystem},"version":source_version(p)})).collect::<Vec<_>>()}))
+        .collect();
+    let responses = fetch.post_many(&format!("{OSV}/querybatch"), &queries);
+    for ((batch, query), response) in unique.chunks(200).zip(&queries).zip(responses) {
         let rows = (|| -> Result<Vec<Value>> {
-            let response = source(
-                fetch,
-                &mut sources,
-                &format!("{OSV}/querybatch"),
-                Some(&query),
-            )?;
+            let response = sourced(response, &mut sources)?;
             let mut rows = response["results"]
                 .as_array()
                 .cloned()
@@ -1249,4 +1298,179 @@ fn vendor(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn the_client_for_nvd_key_requests_never_follows_a_redirect() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut request = [0u8; 4096];
+                let n = stream.read(&mut request).unwrap_or(0);
+                let answer = if request[..n].starts_with(b"GET /moved ") {
+                    "302 Found\r\nLocation: /other"
+                } else {
+                    "200 OK"
+                };
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {answer}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+            }
+        });
+        let root = tempfile::tempdir().unwrap();
+        let fetch = Fetch::new(root.path(), false);
+        // Asked in both orders: neither client may be handed out for the other's requests.
+        for (keyed, status) in [(false, 200), (true, 302), (false, 200), (true, 302)] {
+            let response = fetch
+                .client(keyed)
+                .unwrap()
+                .get(format!("{base}/moved"))
+                .send()
+                .unwrap();
+            assert_eq!(response.status().as_u16(), status, "keyed: {keyed}");
+        }
+    }
+    /// A local server that answers 503 `refusals` times, then sends `body` after nine spaces,
+    /// `pause` apart.
+    fn slow_reply(refusals: usize, pause: Duration, body: &'static str) -> String {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/feed.json", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for (served, mut stream) in listener.incoming().flatten().enumerate() {
+                std::thread::spawn(move || {
+                    let _ = stream.read(&mut [0u8; 4096]);
+                    if served < refusals {
+                        let _ = write!(stream, "HTTP/1.1 503 Busy\r\nContent-Length: 0\r\n\r\n");
+                        return;
+                    }
+                    let length = 9 + body.len();
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n"
+                    );
+                    for _ in 0..9 {
+                        std::thread::sleep(pause);
+                        let _ = write!(stream, " ");
+                    }
+                    let _ = write!(stream, "{body}");
+                });
+            }
+        });
+        base
+    }
+    fn slow_body(pause: Duration) -> String {
+        slow_reply(0, pause, "[1111111111]")
+    }
+    fn fetch_with(root: &Path, timeout: Duration) -> Fetch {
+        let mut fetch = Fetch::new(root, false);
+        fetch.timeout = timeout;
+        fetch
+    }
+
+    #[test]
+    fn a_download_may_outlast_the_timeout_while_data_keeps_arriving() {
+        let root = tempfile::tempdir().unwrap();
+        let timeout = Duration::from_millis(500);
+        let url = slow_body(Duration::from_millis(100));
+        let started = Instant::now();
+        let response = fetch_with(root.path(), timeout).fetch(&url, None);
+        assert_eq!(response.unwrap()["data"], json!([1_111_111_111]));
+        assert!(started.elapsed() > timeout, "the reply was not slow enough");
+    }
+    #[test]
+    fn a_download_that_stalls_or_overruns_the_budget_fails() {
+        let root = tempfile::tempdir().unwrap();
+        let stalled = slow_body(Duration::from_secs(5));
+        assert!(fetch_with(root.path(), Duration::from_millis(100))
+            .fetch(&stalled, None)
+            .is_err());
+        // Data keeps arriving, but the 900 ms it needs are not left in the budget.
+        let mut fetch = fetch_with(root.path(), Duration::from_secs(5));
+        fetch.deadline = Instant::now() + Duration::from_millis(400);
+        assert!(fetch
+            .fetch(&slow_body(Duration::from_millis(100)), None)
+            .is_err());
+    }
+    /// The real fetcher, with every feed but KEV replaced by one local address.
+    struct Local(Fetch, String);
+    impl FeedSource for Local {
+        fn get(&mut self, url: &str, body: Option<&Value>) -> Result<Value> {
+            if url == KEV {
+                return Ok(json!({"data": {"vulnerabilities": []}}));
+            }
+            self.0.fetch(&self.1, body)
+        }
+        fn budget_exhausted(&self) -> bool {
+            self.0.budget_exhausted()
+        }
+    }
+    #[test]
+    fn a_retry_gets_only_the_budget_that_is_left() {
+        let root = tempfile::tempdir().unwrap();
+        // The answer takes 1350 ms. The 503 and the 250 ms wait after it leave at most 1250 ms.
+        let url = slow_reply(1, Duration::from_millis(150), r#"{"results":[{}]}"#);
+        let mut fetch = fetch_with(root.path(), Duration::from_secs(5));
+        fetch.deadline = Instant::now() + Duration::from_millis(1500);
+        let package = Package {
+            name: "demo".into(),
+            version: "1.0.0".into(),
+            ecosystem: "npm".into(),
+            path: "package-lock.json".into(),
+            scope: "project".into(),
+            extra: Default::default(),
+        };
+        let result = Value::Object(scan(&[package], &mut Local(fetch, url)).unwrap());
+        assert_eq!(
+            result["coverage_evidence"]["package_outcomes"],
+            json!(["failed"]),
+            "{result}"
+        );
+        let errors = result["errors"].to_string();
+        assert!(
+            errors.contains("1 of 1 packages were not fully checked"),
+            "{errors}"
+        );
+        assert!(errors.contains("feed time budget exhausted"), "{errors}");
+    }
+
+    #[test]
+    fn more_osv_records_download_at_once_than_other_feeds() {
+        static HELD: AtomicUsize = AtomicUsize::new(0);
+        static MOST: AtomicUsize = AtomicUsize::new(0);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let give_up = Instant::now() + Duration::from_secs(5);
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    if stream.read(&mut [0u8; 4096]).unwrap_or(0) == 0 {
+                        return;
+                    }
+                    // Hold every request until more are held than other feeds may send.
+                    MOST.fetch_max(HELD.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
+                    while MOST.load(Ordering::SeqCst) <= PARALLEL && Instant::now() < give_up {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    HELD.fetch_sub(1, Ordering::SeqCst);
+                    let _ = write!(
+                        stream,
+                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+                    );
+                });
+            }
+        });
+        let root = tempfile::tempdir().unwrap();
+        let mut fetch = Fetch::new(root.path(), false);
+        let urls: Vec<_> = (0..32).map(|i| format!("{base}/vulns/{i}")).collect();
+        fetch.osv = base;
+        assert!(fetch.get_many(&urls).iter().all(|r| r.is_ok()));
+        assert!(MOST.load(Ordering::SeqCst) > PARALLEL);
+    }
 }

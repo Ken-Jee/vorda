@@ -218,7 +218,10 @@ impl Report {
             let Some(node) = tree.get(step, "uses") else {
                 continue;
             };
-            let Some((action, reference)) = tree.str(node).and_then(|u| u.split_once('@')) else {
+            let Some(uses) = super::uses_str(tree, node) else {
+                continue;
+            };
+            let Some((action, reference)) = uses.split_once('@') else {
                 continue;
             };
             let input = |key: &str| {
@@ -238,7 +241,7 @@ impl Report {
                         "rule": "artipacked",
                         "severity": "low",
                         "message": "this checkout persists credentials in .git/config by default and is the job's only step; set persist-credentials: false to avoid saving an unused credential",
-                        "uses": cut(tree.str(node).unwrap_or("")),
+                        "uses": cut(uses),
                     }));
                 }
                 if persists(persist) == Some(true) && !major.is_some_and(|v| v >= 6) {
@@ -246,7 +249,7 @@ impl Report {
                     held.push(Held {
                         place,
                         mark: tree.mark(node),
-                        uses: tree.str(node).unwrap_or(""),
+                        uses,
                         folder: folder.trim_start_matches("./").to_string(),
                     });
                 }

@@ -54,7 +54,12 @@ fn check(name: &str, source: &str, found: &[Found], unchecked: &[(&str, &str)]) 
 /// A resource with one fixed setting before `settings` and one after, so a left-out switch
 /// spans lines 1 to 4 plus the number of lines in `settings`.
 fn resource(rtype: &str, settings: &str) -> String {
-    format!("resource \"{rtype}\" \"this\" {{\n  identifier = \"x\"\n{settings}  tags = {{}}\n}}\n")
+    // Isolate encryption behavior from database authentication.
+    let fixed = match rtype {
+        "aws_neptune_cluster" | "aws_rds_cluster" => "iam_database_authentication_enabled = true",
+        _ => "identifier = \"x\"",
+    };
+    format!("resource \"{rtype}\" \"this\" {{\n  {fixed}\n{settings}  tags = {{}}\n}}\n")
 }
 
 const RDS: &str = "tf-aws-rds-not-encrypted";

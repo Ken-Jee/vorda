@@ -1760,6 +1760,53 @@ fn order_lock(f: &Fixture, kind: &str) -> f64 {
     }
 }
 #[cfg(target_os = "linux")]
+type BusyPark = (
+    std::sync::mpsc::Sender<Duration>,
+    std::sync::mpsc::Receiver<()>,
+);
+#[cfg(target_os = "linux")]
+static BUSY_PARK: std::sync::Mutex<Option<BusyPark>> = std::sync::Mutex::new(None);
+/// Parks the next SQLite busy wait in this process until the returned sender is used or dropped.
+/// Admission waits only 200 ms for a busy database and then refuses, releasing its locks, so a test
+/// that inspects a waiting admission must hold it there instead of racing that limit. SQLite counts
+/// the waits it asked for, not the clock, so a parked admission still has its wait left.
+/// The receiver reports that the wait has begun and how long SQLite asked for.
+/// Create both inside the scope that joins the admission: a failed assertion then drops the sender
+/// and frees it. Callers hold `exclusive()`.
+#[cfg(target_os = "linux")]
+fn park_busy_wait() -> (
+    std::sync::mpsc::Receiver<Duration>,
+    std::sync::mpsc::Sender<()>,
+) {
+    use rusqlite::ffi;
+    use std::sync::{mpsc, OnceLock};
+    type Sleep = unsafe extern "C" fn(*mut ffi::sqlite3_vfs, std::ffi::c_int) -> std::ffi::c_int;
+    static SLEEP: OnceLock<Sleep> = OnceLock::new();
+    unsafe extern "C" fn sleep(
+        vfs: *mut ffi::sqlite3_vfs,
+        micros: std::ffi::c_int,
+    ) -> std::ffi::c_int {
+        let armed = BUSY_PARK.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some((waiting, release)) = armed {
+            let _ = waiting.send(Duration::from_micros(micros as u64));
+            let _ = release.recv();
+            return micros;
+        }
+        unsafe { SLEEP.get().unwrap()(vfs, micros) }
+    }
+    if SLEEP.get().is_none() {
+        unsafe {
+            let vfs = ffi::sqlite3_vfs_find(std::ptr::null());
+            SLEEP.set((*vfs).xSleep.unwrap()).unwrap();
+            (*vfs).xSleep = Some(sleep);
+        }
+    }
+    let (waiting, waits) = mpsc::channel();
+    let (release, released) = mpsc::channel();
+    *BUSY_PARK.lock().unwrap_or_else(|e| e.into_inner()) = Some((waiting, released));
+    (waits, release)
+}
+#[cfg(target_os = "linux")]
 fn order_refusal(f: &Fixture, addr: SocketAddr, name: &str, credential: &str) {
     let before = framing_database(f);
     exchange_expecting(f, addr, name, &f.request, credential, 401);
@@ -1772,6 +1819,39 @@ fn order_response(f: &Fixture, response: &[u8]) -> Vec<u8> {
     f.admission().saved_view(&f.binding).unwrap();
     body(response).to_vec()
 }
+/// Adds up the waits SQLite asks for instead of reading the clock. Admission also has a one-second
+/// budget on the clock, which a loaded machine can use up, so this test allows 30 seconds.
+#[test]
+#[cfg(target_os = "linux")]
+fn admission_succeeds_when_the_database_is_freed_after_50_ms() {
+    let _exclusive = exclusive();
+    let f = Fixture::new();
+    let admission = f.admission().with_budget(Duration::from_secs(30));
+    serving_admission(&f, admission, |addr| {
+        let writer = Connection::open(&f.hub.database.path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+        thread::scope(|s| {
+            let (mut waits, mut release) = park_busy_wait();
+            let h = s.spawn(|| exchange(addr, &wire(&f.request, DEVICE)));
+            let mut waited = Duration::ZERO;
+            loop {
+                waited += waits.recv_timeout(CLIENT_GUARD).unwrap_or_else(|_| {
+                    panic!("admission stopped waiting for the database after {waited:?}")
+                });
+                if waited >= Duration::from_millis(50) {
+                    break;
+                }
+                // Arm the next park before this wait ends, so none is missed.
+                let next = park_busy_wait();
+                release.send(()).unwrap();
+                (waits, release) = next;
+            }
+            writer.execute_batch("ROLLBACK").unwrap();
+            release.send(()).unwrap();
+            order_response(&f, &h.join().unwrap());
+        });
+    });
+}
 #[test]
 #[cfg(target_os = "linux")]
 fn revoke_commit_is_ordered_against_admission_in_both_directions() {
@@ -1783,7 +1863,11 @@ fn revoke_commit_is_ordered_against_admission_in_both_directions() {
             .execute_batch("BEGIN; SELECT * FROM devices;")
             .unwrap();
         thread::scope(|s| {
+            let (waits, release) = park_busy_wait();
             let h = s.spawn(|| exchange(addr, &wire(&f.request, DEVICE)));
+            waits
+                .recv_timeout(CLIENT_GUARD)
+                .expect("SETUP: admission never waited for the database");
             order_lock(&f, "pending");
             let writer = Connection::open(&f.hub.database.path).unwrap();
             writer.busy_timeout(Duration::ZERO).unwrap();
@@ -1793,6 +1877,7 @@ fn revoke_commit_is_ordered_against_admission_in_both_directions() {
                 Some(rusqlite::ErrorCode::DatabaseBusy)
             );
             reader.execute_batch("ROLLBACK").unwrap();
+            release.send(()).unwrap();
             order_response(&f, &h.join().unwrap());
             writer.execute_batch("BEGIN IMMEDIATE").unwrap();
             writer
@@ -1832,10 +1917,16 @@ fn revoke_commit_is_ordered_against_admission_in_both_directions() {
         let baseline = durable_state(&f);
         let admitted = AtomicBool::new(false);
         thread::scope(|s| {
+            let (waits, release) = park_busy_wait();
+            let _stop_retrying = SetOnDrop(&admitted);
             let h = s.spawn(|| until_admitted(addr, &wire(&f.request, DEVICE), &admitted));
+            waits
+                .recv_timeout(CLIENT_GUARD)
+                .expect("SETUP: admission never waited for the database");
             order_lock(&f, "held");
             admitted.store(true, Ordering::Release);
             writer.execute_batch("COMMIT").unwrap();
+            release.send(()).unwrap();
             let response = h.join().unwrap();
             assert_eq!(durable_state(&f), baseline);
             assert_eq!(status(&response), 401);
@@ -1859,15 +1950,16 @@ fn rotated_credential_expiry_is_ordered_against_admission() {
             .unwrap()
             .query_row("SELECT MIN(expires) FROM credentials", [], |r| r.get(0))
             .unwrap();
-        while order_now() < expiry - 0.10 {
-            thread::yield_now();
-        }
         let reader = Connection::open(&f.hub.database.path).unwrap();
         reader
             .execute_batch("BEGIN; SELECT * FROM devices;")
             .unwrap();
         let first_ack = thread::scope(|s| {
+            let (waits, release) = park_busy_wait();
             let h = s.spawn(|| exchange(addr, &wire(&f.request, DEVICE)));
+            waits
+                .recv_timeout(CLIENT_GUARD)
+                .expect("SETUP: admission never waited for the database");
             let pending = order_lock(&f, "pending");
             assert!(
                 pending < expiry,
@@ -1877,6 +1969,7 @@ fn rotated_credential_expiry_is_ordered_against_admission() {
                 thread::yield_now();
             }
             reader.execute_batch("ROLLBACK").unwrap();
+            release.send(()).unwrap();
             order_response(&f, &h.join().unwrap())
         });
         order_refusal(&f, addr, "rotation-expiry/expired-replay", DEVICE);
@@ -1902,19 +1995,21 @@ fn rotated_credential_expiry_is_ordered_against_admission() {
         let expiry: f64 = writer
             .query_row("SELECT MIN(expires) FROM credentials", [], |r| r.get(0))
             .unwrap();
-        while order_now() < expiry - 0.10 {
-            thread::yield_now();
-        }
         let before = durable_state(&f);
         thread::scope(|s| {
+            let (waits, release) = park_busy_wait();
             let sent = order_now();
             assert!(sent < expiry, "SETUP: request must arrive during overlap");
             let h = s.spawn(|| exchange(addr, &wire(&f.request, DEVICE)));
+            waits
+                .recv_timeout(CLIENT_GUARD)
+                .expect("SETUP: admission never waited for the database");
             order_lock(&f, "held");
             while order_now() <= expiry {
                 thread::yield_now();
             }
             writer.execute_batch("COMMIT").unwrap();
+            release.send(()).unwrap();
             let response = h.join().unwrap();
             assert_eq!(status(&response), 401);
         });
@@ -2731,6 +2826,13 @@ fn until_admitted(addr: SocketAddr, request: &[u8], admitted: &AtomicBool) -> Ve
         thread::sleep(Duration::from_millis(5));
     }
     panic!("still busy");
+}
+/// Sets the flag when a scope ends or unwinds, so a failed assertion also ends `until_admitted`.
+struct SetOnDrop<'a>(&'a AtomicBool);
+impl Drop for SetOnDrop<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Release);
+    }
 }
 fn tls_settled(addr: SocketAddr, cert: &std::path::Path, request: &[u8]) -> Vec<u8> {
     not_busy(|| tls_request(addr, cert, "localhost", request).expect("SETUP: TLS request"))

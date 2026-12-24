@@ -6,9 +6,7 @@ use hcl_edit::{
 use regex::Regex;
 use std::{collections::HashMap, sync::LazyLock};
 
-/// The folder's AWS provider configurations, read only to learn a resource's region (KMS SM2
-/// keys exist only in the China partition). Resource-policy findings are never baseline-approved,
-/// so nothing here decides approval.
+/// The folder's AWS provider configurations, used to resolve resource regions.
 #[derive(Default)]
 pub(super) struct Providers<'a> {
     configurations: HashMap<&'a str, Option<&'a Body>>,
@@ -34,6 +32,24 @@ impl<'a> Providers<'a> {
             }
             _ => self.unresolved_alias = true,
         }
+    }
+
+    /// An omitted region can use the environment. A computed or conflicting
+    /// one must not share an approval with an omitted region.
+    pub fn default_region(&self, resource: &'a Body) -> Option<&'a str> {
+        if self.unresolved_alias {
+            return None;
+        }
+        let provider = match self.configurations.get("") {
+            Some(body) => Some((*body)?),
+            None => None,
+        };
+        if resource.get_attribute("region").is_none()
+            && !provider.is_some_and(|body| body.get_attribute("region").is_some())
+        {
+            return Some("");
+        }
+        self.region(resource)
     }
 
     /// The resource's literal region, else its readable provider configuration's, `None` when

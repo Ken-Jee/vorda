@@ -778,7 +778,7 @@ fn severities_attributes_and_sarif_catalogue() {
     let ids: Vec<_> = driver
         .iter()
         .filter_map(|rule| rule["id"].as_str())
-        .filter(|id| id.starts_with("tf-gcp-"))
+        .filter(|id| id.starts_with("tf-gcp-sql-"))
         .collect();
     assert_eq!(
         ids,

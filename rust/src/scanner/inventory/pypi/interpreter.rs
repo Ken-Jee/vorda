@@ -125,7 +125,7 @@ fn sources(evidence: &[(&str, Version)]) -> String {
 
 /// `X.Y` or `X.Y.Z` with no suffix.
 fn numeric(text: &str) -> Version {
-    static NUMERIC: LazyLock<Regex> =
+    static NUMERIC: LazyLock<&Regex> =
         LazyLock::new(|| rx(r"^(\d{1,2})\.(\d{1,3})(?:\.(\d{1,3}))?$"));
     let caps = NUMERIC.captures(text)?;
     Some((
@@ -203,7 +203,7 @@ fn python_image(image: &str) -> Option<Version> {
     if repository != "python" && repository != "library/python" {
         return None;
     }
-    static TAG: LazyLock<Regex> =
+    static TAG: LazyLock<&Regex> =
         LazyLock::new(|| rx(r"^(\d{1,2}\.\d{1,3}(?:\.\d{1,3})?)(?:-[a-z][a-z0-9.-]*)?$"));
     Some(
         tag.and_then(|tag| TAG.captures(tag))

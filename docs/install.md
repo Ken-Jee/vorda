@@ -26,10 +26,10 @@ To inspect everything before running it, download the executable for your platfo
 
 ```sh
 minisign -Vm SHA256SUMS -P RWQbgeNwSiDlVx1es199wQE3gUxSQV2A91DIV+24xn3O8WTVFxZUh0qG
-minisign -Vm vorda-0.3.1-x86_64-unknown-linux-musl -P RWQbgeNwSiDlVx1es199wQE3gUxSQV2A91DIV+24xn3O8WTVFxZUh0qG
+minisign -Vm vorda-0.4.0-x86_64-unknown-linux-musl -P RWQbgeNwSiDlVx1es199wQE3gUxSQV2A91DIV+24xn3O8WTVFxZUh0qG
 sha256sum --check --ignore-missing SHA256SUMS
-install -D -m 755 vorda-0.3.1-x86_64-unknown-linux-musl ~/.local/bin/vorda
-cp vorda-0.3.1-x86_64-unknown-linux-musl.minisig ~/.local/bin/vorda.minisig
+install -D -m 755 vorda-0.4.0-x86_64-unknown-linux-musl ~/.local/bin/vorda
+cp vorda-0.4.0-x86_64-unknown-linux-musl.minisig ~/.local/bin/vorda.minisig
 ```
 
 Use the matching filename on other platforms (on macOS, `shasum -a 256 -c --ignore-missing SHA256SUMS` replaces `sha256sum`). The static Linux executables need no system libraries, the macOS and Windows executables use only system libraries, and none needs Python. Placing `vorda.minisig` beside the executable (`vorda.exe.minisig` on Windows) lets `vorda verify-self` report `verified`.

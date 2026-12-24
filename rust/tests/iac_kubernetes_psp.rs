@@ -328,6 +328,11 @@ fn unsafe_sysctls_are_reported_once_at_the_key() {
             Some("net.core.somaxconn"),
         ),
         ("[net.ipv4.tcp_syncookies, kernel.shm_rmid_forced]", None),
+        ("[net/ipv4/tcp_syncookies]", None),
+        (
+            "[net/ipv4/tcp_syncookies, net/core/somaxconn]",
+            Some("net/core/somaxconn"),
+        ),
         ("[]", None),
         ("null", None),
     ] {
@@ -408,4 +413,85 @@ fn a_namespace_on_the_cluster_scoped_policy_is_not_reported() {
         result["findings"].as_array().unwrap().is_empty(),
         "{result}"
     );
+}
+
+#[test]
+fn a_policy_can_allow_unmasked_proc_even_without_a_pod() {
+    for (value, line) in [
+        ("[Unmasked]", 6),
+        ("[Default, Unmasked, Unmasked]", 6),
+        ("\n    - Default\n    - Unmasked", 8),
+        ("\n    - 'Unmasked'\n    - Default", 7),
+        ("\n    - Unmasked\n    - Unmasked", 7),
+    ] {
+        let (code, result) = scan(&psp(&format!("  allowedProcMountTypes: {value}\n{SAFE}")));
+        assert_eq!(code, 3, "{result}");
+        assert_eq!(
+            found(&result),
+            [row("psp-proc-mount", "high", line, "allowedProcMountTypes")]
+        );
+        assert_eq!(result["unchecked"].as_array().unwrap().len(), 0);
+        assert!(result["findings"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("/proc"));
+    }
+}
+
+#[test]
+fn default_or_empty_proc_mount_allowlists_keep_the_mask() {
+    for value in ["null", "~", "[]", "[Default]", "['Default', Default]"] {
+        let (code, result) = scan(&psp(&format!("  allowedProcMountTypes: {value}\n{SAFE}")));
+        assert_eq!(code, 0, "{result}");
+        assert!(found(&result).is_empty());
+        assert!(result["unchecked"].as_array().unwrap().is_empty());
+    }
+    for api in ["custom.example/v1", "policy/v1", "extensions/v1"] {
+        let custom = psp(&format!("  allowedProcMountTypes: [Unmasked]\n{SAFE}"))
+            .replace("policy/v1beta1", api);
+        let (_, result) = scan(&custom);
+        assert!(found(&result).is_empty(), "{api}: {result}");
+    }
+}
+
+#[test]
+fn unknown_proc_mount_types_invalidate_the_whole_list() {
+    for value in [
+        "Unmasked",
+        "{}",
+        "[unmasked]",
+        "['*']",
+        "[null]",
+        "[{}]",
+        "[[Unmasked]]",
+        "['{{ mode }}']",
+        "['${MODE}']",
+        "[Unmasked, unknown]",
+        "[0, Unmasked]",
+        "[' Unmasked']",
+        "['Unmasked ']",
+        "['$(MODE)']",
+    ] {
+        let (code, result) = scan(&psp(&format!("  allowedProcMountTypes: {value}\n{SAFE}")));
+        assert_eq!(code, 2, "{value}: {result}");
+        assert!(found(&result).is_empty());
+        assert_eq!(result["unchecked"].as_array().unwrap().len(), 1);
+        assert_eq!(result["unchecked"][0]["line"], 6);
+    }
+}
+
+#[test]
+fn older_policies_check_proc_mounts_at_the_setting() {
+    let manifest = psp(&format!("{SAFE}  allowedProcMountTypes: [Unmasked]\n"))
+        .replace("policy/v1beta1", "extensions/v1beta1");
+    let (code, result) = scan(&manifest);
+    assert_eq!(code, 3, "{result}");
+    assert_eq!(
+        found(&result),
+        [row("psp-proc-mount", "high", 13, "allowedProcMountTypes")]
+    );
+    let (code, result) = scan(&manifest.replace("Unmasked", "'${MODE}'"));
+    assert_eq!(code, 2, "{result}");
+    assert!(found(&result).is_empty());
+    assert_eq!(result["unchecked"][0]["line"], 13);
 }

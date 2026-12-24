@@ -167,20 +167,39 @@ impl Report {
                 job: Some(name),
                 ..top.through(alias).through(inner)
             };
-            let uses = tree.get(job, "uses").and_then(|u| tree.str(u));
-            let secrets = tree.get(job, "secrets");
-            if let (Some(uses), Some(node)) = (uses, secrets) {
+            let uses_entry = super::map_entry(tree, job, "uses");
+            let uses = uses_entry.and_then(|(_, u)| super::uses_str(tree, u));
+            let secrets = super::map_entry(tree, job, "secrets");
+            if let (Some((uses_key, uses_node)), Some(uses), Some((secrets_key, node))) =
+                (uses_entry, uses, secrets)
+            {
                 if tree.str(node).map(str::trim) == Some("inherit") {
-                    self.finding(
-                        &place,
-                        line_mark(tree, node),
-                        json!({
-                            "rule": "secrets-inherit",
-                            "severity": "medium",
-                            "uses": cut(uses),
-                            "message": INHERIT_MESSAGE,
-                        }),
-                    );
+                    let uses_start = tree.mark(uses_key);
+                    let uses_end = line_mark(tree, uses_node).0.max(uses_start.0);
+                    let secrets_start = tree.mark(secrets_key);
+                    let secrets_mark = line_mark(tree, node);
+                    let secrets_end = secrets_mark.0.max(secrets_start.0);
+                    let (mark, end_line) = if place.alias.is_some() {
+                        (secrets_mark, None)
+                    } else {
+                        let start = if uses_start.0 < secrets_start.0 {
+                            uses_start
+                        } else {
+                            secrets_start
+                        };
+                        let end = uses_end.max(secrets_end);
+                        (start, (end > start.0).then_some(end))
+                    };
+                    let mut finding = json!({
+                        "rule": "secrets-inherit",
+                        "severity": "medium",
+                        "uses": cut(uses),
+                        "message": INHERIT_MESSAGE,
+                    });
+                    if let Some(end) = end_line {
+                        finding["end_line"] = json!(end);
+                    }
+                    self.finding(&place, mark, finding);
                 }
             }
             // Any `environment:` counts, as GitHub resolves its secrets first; a job calling a

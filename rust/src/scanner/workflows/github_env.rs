@@ -508,6 +508,7 @@ impl Report {
         &mut self,
         tree: &Tree,
         place: Place,
+        run_key: usize,
         node: usize,
         envs: &[usize],
         from: Source,
@@ -518,6 +519,7 @@ impl Report {
         let Some(text) = tree.str(node) else {
             return;
         };
+        let run_mark = tree.mark(run_key);
         let top = line_mark(tree, node);
         let (target, alias) = tree.resolve(node);
         let per_line = alias.is_none() && tree.literal.contains(&target);
@@ -576,19 +578,21 @@ impl Report {
                         content = format!("{}\n{content}", lines[open..first].join("\n"));
                     }
                 }
+                let write_mark = if per_line {
+                    (top.0 + first as u64, top.1)
+                } else {
+                    top
+                };
+                let (mark, end_line) =
+                    if place.alias.is_none() && alias.is_none() && write_mark.0 > run_mark.0 {
+                        (run_mark, Some(write_mark.0))
+                    } else {
+                        (write_mark, None)
+                    };
                 self.env_write(
                     tree,
                     place,
-                    (
-                        if per_line {
-                            (top.0 + first as u64, top.1)
-                        } else {
-                            top
-                        },
-                        file,
-                        squeezed,
-                        (&content, &data),
-                    ),
+                    (mark, end_line, file, squeezed, (&content, &data)),
                     &lines[..body_end],
                     envs,
                     from,
@@ -608,7 +612,13 @@ impl Report {
         &mut self,
         tree: &Tree,
         place: Place,
-        (mark, file, command, (content, data)): (super::Mark, &str, &str, (&str, &str)),
+        (mark, end_line, file, command, (content, data)): (
+            super::Mark,
+            Option<u64>,
+            &str,
+            &str,
+            (&str, &str),
+        ),
         lines: &[&str],
         envs: &[usize],
         from: Source,
@@ -630,18 +640,18 @@ impl Report {
         } else {
             OUTSIDE_TEXT.replace("{context}", &cut(&context))
         };
-        self.finding(
-            &place,
-            mark,
-            json!({
-                "rule": "github-env",
-                "severity": severity,
-                "message": MESSAGE.replace("{what}", &what).replace("{file}", file),
-                "file": file,
-                "write": cut(command),
-                "context": (level > 0).then(|| cut(&context)),
-            }),
-        );
+        let mut finding = json!({
+            "rule": "github-env",
+            "severity": severity,
+            "message": MESSAGE.replace("{what}", &what).replace("{file}", file),
+            "file": file,
+            "write": cut(command),
+            "context": (level > 0).then(|| cut(&context)),
+        });
+        if let Some(end) = end_line {
+            finding["end_line"] = json!(end);
+        }
+        self.finding(&place, mark, finding);
     }
 }
 

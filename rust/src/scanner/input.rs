@@ -371,8 +371,81 @@ fn read_bounded(file: File, limit: u64, prefix: bool) -> Result<Vec<u8>> {
     }
     Ok(data)
 }
+/// Most values in one JSON file from a scanned folder. The parser builds the whole document
+/// before anything sees it, at 100 to 200 bytes a value, so a file of `0,0,0,...` would take 50
+/// times its size in memory. A real lockfile at the package cap holds a few hundred thousand.
+const MAX_JSON_VALUES: usize = 3_000_000;
+
+/// Whether `text` holds more than `MAX_JSON_VALUES` JSON values, each member of an object and each
+/// element of an array being one.
+fn too_many_values(text: &[u8]) -> bool {
+    // Each value takes two bytes or more.
+    if text.len() / 2 <= MAX_JSON_VALUES {
+        return false;
+    }
+    let (mut values, mut string, mut escaped) = (0usize, false, false);
+    // The open arrays (1) and objects (0), the innermost last. The parser stops at 128.
+    let (mut open, mut depth) = (0u128, 0u32);
+    // Whether the last character outside a string and not a space opened an array.
+    let mut opened = false;
+    for &b in text {
+        if string {
+            string = escaped || b != b'"';
+            escaped = !escaped && b == b'\\';
+            continue;
+        }
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        values += usize::from(opened && b != b']');
+        opened = b == b'[';
+        match b {
+            b'"' => string = true,
+            b':' => values += 1,
+            b',' => values += (open & 1) as usize,
+            b'[' | b'{' => {
+                open = open << 1 | u128::from(opened);
+                depth += 1;
+                if depth > 128 {
+                    break;
+                }
+            }
+            b']' | b'}' => {
+                open >>= 1;
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    values > MAX_JSON_VALUES
+}
+
+/// Parses a JSON file from a scanned folder, refusing one that would take too much memory.
+pub(super) fn json(text: &[u8]) -> Result<serde_json::Value> {
+    if too_many_values(text) {
+        return Err(error(format!("File-level: too large to read safely (over {MAX_JSON_VALUES} JSON values); it was not checked; coverage is unknown")));
+    }
+    Ok(serde_json::from_slice(text)?)
+}
+
 pub fn text(path: &Path) -> Result<String> {
     String::from_utf8(read_regular(path, None, MAX_FILE, false)?).map_err(error)
+}
+
+#[cfg(test)]
+#[test]
+fn json_values_are_counted_outside_strings_only() {
+    let list = |item: &str, n: usize| format!("[{}0]", item.repeat(n)).into_bytes();
+    assert!(json(&list("0,", MAX_JSON_VALUES - 1)).is_ok());
+    let refused = json(&list("0,", MAX_JSON_VALUES)).unwrap_err().to_string();
+    assert!(refused.contains("too large to read safely"), "{refused}");
+    // A member of an object is one value, and so is an empty array.
+    let object = |n: usize| format!("{{{}\"a\":0}}", "\"a\":[],".repeat(n)).into_bytes();
+    assert!(!too_many_values(&object(MAX_JSON_VALUES - 1)));
+    assert!(too_many_values(&object(MAX_JSON_VALUES)));
+    // A long text full of the same characters is one value, also after an escaped quote.
+    let text = format!(r#"["\"{}\\",0]"#, ",:[{".repeat(MAX_JSON_VALUES));
+    assert!(json(text.as_bytes()).is_ok());
 }
 
 #[cfg(all(test, unix))]

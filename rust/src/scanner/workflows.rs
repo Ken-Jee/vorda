@@ -6,6 +6,7 @@ mod adhoc_packages;
 mod archived;
 mod artipacked;
 mod cache_poisoning;
+mod dependabot;
 mod expr;
 mod github_app;
 mod github_env;
@@ -13,11 +14,15 @@ mod guards;
 mod injection;
 mod insecure_commands;
 mod known_vulns;
+mod misfeature;
 mod npm_command;
 mod obfuscation;
 mod package_commands;
 mod pre_commit;
+mod ref_version_mismatch;
+mod ref_version_mismatch_tags;
 mod secrets_reach;
+mod self_repository;
 mod triggers;
 mod trusted_publishing;
 mod typosquat;
@@ -83,6 +88,8 @@ enum Kind {
     Action,
     /// A `.pre-commit-config.yaml`, whose hook repositories pre-commit clones and runs.
     PreCommit,
+    /// A `.github/dependabot.yml` (or `.yaml`), which configures Dependabot package updates.
+    Dependabot,
 }
 
 #[derive(Default)]
@@ -94,6 +101,9 @@ struct Report {
     errors: Vec<Value>,
     /// How many findings so far share each fingerprint's parts and path.
     ordinals: HashMap<String, u64>,
+    /// Legacy baseline fingerprints (`canonical -> legacy`) for renamed rules such as
+    /// `dangerous-checkout` -> `unsafe-checkout`, so existing reviewed baselines keep matching.
+    legacy_fingerprints: HashMap<String, String>,
     /// The offline GitHub Actions advisories, when the database can answer.
     advisories: Option<known_vulns::Advisories>,
     /// Commit pins found clear only by their version comment.
@@ -158,6 +168,20 @@ fn has_digest(image: &str) -> bool {
     image.split_once("@sha256:").is_some_and(|(_, digest)| {
         digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit())
     })
+}
+
+/// Reads a `uses:` scalar and trims surrounding whitespace so YAML block scalars (`uses: |`) and
+/// accidental spaces parse the same way GitHub Actions does.
+pub(super) fn uses_str(tree: &Tree, node: usize) -> Option<&str> {
+    tree.str(node).map(str::trim)
+}
+
+/// The first `(key, value)` entry with key `name` in mapping `node`.
+pub(super) fn map_entry(tree: &Tree, node: usize, name: &str) -> Option<(usize, usize)> {
+    tree.map(node)?
+        .iter()
+        .find(|&&(k, _)| tree.str(k) == Some(name))
+        .copied()
 }
 
 /// `(before, key, after)` when `value` holds exactly one expression and it is `matrix.KEY`.
@@ -256,6 +280,8 @@ impl Report {
             "permission",
             "expression",
             "write",
+            "shell",
+            "ecosystem",
         ]
         .iter()
         .find_map(|key| finding[key].as_str())
@@ -277,18 +303,34 @@ impl Report {
         if let Some(advisory) = finding["advisory"].as_str() {
             parts = format!("{parts}\0{advisory}");
         }
+        // Each cooldown field on one Dependabot ecosystem is its own finding.
+        if let Some(setting) = finding["setting"].as_str() {
+            parts = format!("{parts}\0{setting}");
+        }
         let ordinal = self
             .ordinals
             .entry(format!("{}\0{parts}", place.path))
             .or_default();
         *ordinal += 1;
-        let mut hash = Sha256::new();
-        hash.update(format!("vorda-workflow-v1:{parts}\0{ordinal}"));
-        let hex: String = hash.finalize()[..8]
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        format!("sha256:{hex}")
+        let hash_parts = |key: &str| {
+            let mut hash = Sha256::new();
+            hash.update(format!("vorda-workflow-v1:{key}\0{ordinal}"));
+            let hex: String = hash.finalize()[..8]
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            format!("sha256:{hex}")
+        };
+        let fp = hash_parts(&parts);
+        if finding["rule"].as_str() == Some("unsafe-checkout") {
+            let legacy_parts = format!(
+                "dangerous-checkout{}",
+                parts.strip_prefix("unsafe-checkout").unwrap_or(&parts)
+            );
+            self.legacy_fingerprints
+                .insert(fp.clone(), hash_parts(&legacy_parts));
+        }
+        fp
     }
 
     fn error(&mut self, path: &str, error: &str) {
@@ -299,10 +341,19 @@ impl Report {
     /// A step or job `uses:` value: a remote action or reusable workflow must name a full commit
     /// SHA; a local `./` or self-repository `$/` one is the same commit as the workflow;
     /// `docker://` is an image.
-    fn uses(&mut self, tree: &Tree, place: Place, node: usize) {
+    fn uses(
+        &mut self,
+        tree: &Tree,
+        place: Place,
+        uses_key: Option<usize>,
+        node: usize,
+        checkouts: Option<&self_repository::JobCheckouts>,
+    ) {
         let (node, alias) = tree.resolve(node);
         let place = place.through(alias);
-        let Some(uses) = tree.str(node) else { return };
+        let Some(uses) = uses_str(tree, node) else {
+            return;
+        };
         let mark = tree.mark(node);
         if uses.contains("${{") || (uses.starts_with("$/") && uses.contains('@')) {
             tree.spend(FINDING_WORK);
@@ -326,6 +377,7 @@ impl Report {
         }
         if let Some(folder) = uses.strip_prefix("./").or_else(|| uses.strip_prefix("$/")) {
             self.record_local_use(folder);
+            self.self_repository(&place, mark, uses, checkouts);
             return;
         }
         if let Some(image) = uses.strip_prefix("docker://") {
@@ -337,9 +389,10 @@ impl Report {
         };
         self.archived(&place, mark, uses, target, "action or workflow");
         self.typosquat(&place, mark, uses, target);
-        if reference.is_some() {
+        if let Some(r) = reference {
             self.obfuscated_reference(&place, node, uses, target);
             self.known_vulns(tree, &place, node, mark, uses);
+            self.ref_version_mismatch(tree, &place, uses_key, node, mark, uses, target, r);
         }
         let ref_kind = match reference {
             Some(r) if is_full_sha(r) => return,
@@ -454,23 +507,30 @@ impl Report {
         }
     }
 
-    fn steps(&mut self, tree: &Tree, place: Place, steps: usize) {
+    fn steps(&mut self, tree: &Tree, place: Place, steps: usize, root: usize, action: bool) {
         let (steps, alias) = tree.resolve(steps);
         let place = place.through(alias);
+        let mut checkouts = self_repository::JobCheckouts::default();
         for (i, &step) in tree.seq(steps).iter().enumerate() {
             if tree.spent() {
                 return;
             }
             let (step, alias) = tree.resolve(step);
-            if let Some(uses) = tree.get(step, "uses") {
+            if let Some((uses_key, uses)) = tree.map(step).and_then(|entries| {
+                entries
+                    .iter()
+                    .find(|&&(k, _)| tree.str(k) == Some("uses"))
+                    .copied()
+            }) {
                 let place = Place {
                     step: Some(i + 1),
                     step_id: tree.get(step, "id").and_then(|id| tree.str(id)),
                     ..place.through(alias)
                 };
-                self.uses(tree, place, uses);
+                self.uses(tree, place, Some(uses_key), uses, Some(&checkouts));
+                checkouts.record_step(tree, step, uses);
                 self.opaque_inputs(place, step);
-                self.unpinned_tools(place, step, uses);
+                self.unpinned_tools(place, step, uses, root, action);
                 self.github_app(place, step, uses);
             }
         }
@@ -503,8 +563,8 @@ impl Report {
             };
             for &(key, value) in entries {
                 match tree.str(key) {
-                    Some("uses") => self.uses(tree, place, value),
-                    Some("steps") => self.steps(tree, place, value),
+                    Some("uses") => self.uses(tree, place, Some(key), value, None),
+                    Some("steps") => self.steps(tree, place, value, root, false),
                     Some("container") => {
                         let image = tree.get(value, "image").unwrap_or(value);
                         self.job_image(tree, place, job, image);
@@ -534,6 +594,7 @@ impl Report {
         self.unsafe_checkouts(tree, path, root, false);
         self.secrets_reach(tree, path, root);
         self.insecure_commands(tree, path, root, false);
+        self.misfeatures(tree, path, root, false);
         true
     }
 
@@ -550,13 +611,14 @@ impl Report {
             alias: None,
         };
         if let Some(steps) = tree.get(runs, "steps") {
-            self.steps(tree, place, steps);
+            self.steps(tree, place, steps, root, true);
         }
         self.injections(path, tree, root, true);
         self.guards(path, tree, root, true);
         self.artifacts(tree, path, root, true);
         self.unsafe_checkouts(tree, path, root, true);
         self.insecure_commands(tree, path, root, true);
+        self.misfeatures(tree, path, root, true);
         // A Docker action's image; any other value is a Dockerfile in the action itself.
         if let Some(node) = tree.get(runs, "image") {
             if let Some(image) = tree.str(node).filter(|i| i.starts_with("docker://")) {
@@ -605,8 +667,8 @@ fn check_file(path: &Path, kind: Kind, report: &mut Report) {
         Err(error) => return report.error(&name, &error.to_string()),
     };
     let checked = match parse(&text) {
-        // pre-commit (PyYAML) accepts merge keys; this check does not expand them.
-        Err(error) if kind == Kind::PreCommit => {
+        // pre-commit (PyYAML) and Dependabot configs may use merge keys; this check does not expand them.
+        Err(error) if matches!(kind, Kind::PreCommit | Kind::Dependabot) => {
             let error = error.replace(
                 "which GitHub Actions does not allow",
                 "which this check does not expand",
@@ -628,9 +690,10 @@ fn check_file(path: &Path, kind: Kind, report: &mut Report) {
                 Kind::Workflow => report.workflow(&name, &tree, root),
                 Kind::Action => report.action(&name, &tree, root),
                 Kind::PreCommit => report.pre_commit(&name, &tree, root),
+                Kind::Dependabot => report.dependabot(&name, &tree, root),
             };
             if checked
-                && kind != Kind::PreCommit
+                && !matches!(kind, Kind::PreCommit | Kind::Dependabot)
                 && !tree.spent()
                 && package_commands::possible(&text)
             {
@@ -662,6 +725,10 @@ fn check_file(path: &Path, kind: Kind, report: &mut Report) {
         (false, Kind::PreCommit) => {
             report.error(&name, "no repos list; not a valid pre-commit config")
         }
+        // Dependabot refuses a config without an `updates:` list.
+        (false, Kind::Dependabot) => {
+            report.error(&name, "no updates list; not a valid Dependabot config")
+        }
     }
 }
 
@@ -690,12 +757,22 @@ fn kind_of(path: &Path) -> Option<Kind> {
     if in_github {
         return Some(Kind::Workflow);
     }
+    if matches!(name, "dependabot.yml" | "dependabot.yaml")
+        && file_name(Some(folder)) == Some(".github")
+    {
+        return Some(Kind::Dependabot);
+    }
     (name == ".pre-commit-config.yaml").then_some(Kind::PreCommit)
 }
 
 /// The folder that holds the `.github` folder of a workflow file.
 fn workflow_root(path: &Path) -> Option<PathBuf> {
     Some(resolved(path)?.parent()?.parent()?.parent()?.to_path_buf())
+}
+
+/// The folder that holds the `.github` folder of a Dependabot config.
+fn dependabot_root(path: &Path) -> Option<PathBuf> {
+    Some(resolved(path)?.parent()?.parent()?.to_path_buf())
 }
 
 /// The absolute path. `std::path::absolute` keeps `..` as written, so a path with `..` has
@@ -923,17 +1000,29 @@ fn walk(root: &Path, named: &HashSet<PathBuf>, explicit_dirs: &[PathBuf], report
             // Never followed. A runner reads a linked file after checkout, so one GitHub would
             // read is never a clean result.
             Ok(kind) if link(kind, &path) => {
-                // A linked pre-commit config below a repository root is one pre-commit ignores.
-                let ignored = kind_of(&path) == Some(Kind::PreCommit)
-                    && resolved(&path)
+                // A linked pre-commit or Dependabot config below a repository root is ignored.
+                let ignored = match kind_of(&path) {
+                    Some(Kind::PreCommit) => resolved(&path)
                         .and_then(|p| Some(p.parent()?.to_path_buf()))
                         .is_some_and(|base| {
                             !*roots
                                 .entry(base.clone())
                                 .or_insert_with(|| runs_here(&base))
-                        });
-                if ignored {
-                    report.skipped.push(json!({"path": shown(&path), "reason": "not at the git repository root, so pre-commit ignores it"}));
+                        })
+                        .then_some("not at the git repository root, so pre-commit ignores it"),
+                    Some(Kind::Dependabot) => dependabot_root(&path)
+                        .is_some_and(|base| {
+                            !*roots
+                                .entry(base.clone())
+                                .or_insert_with(|| runs_here(&base))
+                        })
+                        .then_some("not at the git repository root, so Dependabot ignores it"),
+                    _ => None,
+                };
+                if let Some(reason) = ignored {
+                    report
+                        .skipped
+                        .push(json!({"path": shown(&path), "reason": reason}));
                 } else if kind_of(&path).is_some() || github_folder(&path) {
                     report.error(&shown(&path), "symbolic link (not followed)");
                 }
@@ -988,6 +1077,20 @@ fn walk(root: &Path, named: &HashSet<PathBuf>, explicit_dirs: &[PathBuf], report
                         report.skipped.push(json!({"path": shown(&path), "reason": "not at the git repository root, so pre-commit ignores it"}));
                     }
                 }
+                // Dependabot reads `.github/dependabot.yml` (or `.yaml`) at a repository root.
+                Some(Kind::Dependabot) => {
+                    let base = dependabot_root(&path);
+                    let runs = base.is_none_or(|base| {
+                        *roots
+                            .entry(base.clone())
+                            .or_insert_with(|| runs_here(&base))
+                    });
+                    if runs {
+                        check_file(&path, Kind::Dependabot, report);
+                    } else {
+                        report.skipped.push(json!({"path": shown(&path), "reason": "not at the git repository root, so Dependabot ignores it"}));
+                    }
+                }
                 None => {}
             },
             Err(error) => report.error(&shown(&path), &error.to_string()),
@@ -999,6 +1102,10 @@ fn walk(root: &Path, named: &HashSet<PathBuf>, explicit_dirs: &[PathBuf], report
 /// `action.yaml`, as a pre-commit config when named `.pre-commit-config.yaml` and as a workflow
 /// otherwise) and returns the result object.
 pub fn scan(roots: &[PathBuf]) -> Result<Value> {
+    scan_with_aliases(roots).map(|(result, _)| result)
+}
+
+fn scan_with_aliases(roots: &[PathBuf]) -> Result<(Value, HashMap<String, String>)> {
     for root in roots {
         let problem = match fs::symlink_metadata(root) {
             Ok(meta) if link(meta.file_type(), root) => "symbolic link".to_string(),
@@ -1056,6 +1163,11 @@ pub fn scan(roots: &[PathBuf]) -> Result<Value> {
                 Some(".pre-commit-config.yaml") if kind_of(root) != Some(Kind::Workflow) => {
                     Kind::PreCommit
                 }
+                Some("dependabot.yml" | "dependabot.yaml")
+                    if kind_of(root) != Some(Kind::Workflow) =>
+                {
+                    Kind::Dependabot
+                }
                 _ => Kind::Workflow,
             };
             check_file(root, kind, &mut report);
@@ -1074,7 +1186,7 @@ pub fn scan(roots: &[PathBuf]) -> Result<Value> {
         "errors": report.errors,
     });
     result["status"] = json!(status(&result));
-    Ok(result)
+    Ok((result, report.legacy_fingerprints))
 }
 
 /// Findings win over unread files; a finding a baseline accepts does not count.
@@ -1224,6 +1336,10 @@ fn text(result: &Value, terminal: Option<bool>) -> String {
         .iter()
         .filter(|u| u["rule"] == "archived-uses" || u["rule"] == "typosquat-uses")
         .count();
+    let dependabot = unchecked
+        .iter()
+        .filter(|u| u["rule"] == "dependabot-cooldown")
+        .count();
     let mut notes = String::new();
     match scripts {
         0 => {}
@@ -1240,6 +1356,7 @@ fn text(result: &Value, terminal: Option<bool>) -> String {
         - decoded
         - apps
         - hooks
+        - dependabot
     {
         0 => {}
         1 => notes.push_str("; 1 image set by an expression could not be checked offline"),
@@ -1263,6 +1380,13 @@ fn text(result: &Value, terminal: Option<bool>) -> String {
         0 => {}
         1 => notes.push_str("; 1 pre-commit hook repository address could not be read, so it was not checked"),
         n => notes.push_str(&format!("; {n} pre-commit hook repository addresses could not be read, so they were not checked")),
+    }
+    match dependabot {
+        0 => {}
+        1 => notes.push_str("; 1 Dependabot cooldown setting could not be checked offline"),
+        n => notes.push_str(&format!(
+            "; {n} Dependabot cooldown settings could not be checked offline"
+        )),
     }
     match tools {
         0 => {}
@@ -1356,15 +1480,15 @@ pub fn command(args: &[String]) -> Result<i32> {
         Some((file, write)) => Some(baseline::load(&BASELINE, file, *write)?),
         None => None,
     };
-    let mut result = scan(&roots)?;
+    let (mut result, aliases) = scan_with_aliases(&roots)?;
     let mut written = None;
     if let (Some((file, write)), Some(mut entries)) = (&baseline, entries) {
         if *write {
-            entries = baseline::updated(entries, &result, false);
+            entries = baseline::updated_with_aliases(entries, &result, false, &aliases);
             baseline::write(&BASELINE, file, &entries)?;
             written = Some(entries.len());
         }
-        baseline::apply(&BASELINE, &mut result, &entries, file, true);
+        baseline::apply_with_aliases(&BASELINE, &mut result, &entries, file, true, &aliases);
     }
     if output == findings_cli::Output::Sarif {
         let log = sarif_log(&result);
@@ -1405,7 +1529,7 @@ pub fn command(args: &[String]) -> Result<i32> {
 }
 
 /// Each rule with the one line SARIF shows for it.
-const RULES: [(&str, &str); 26] = [
+const RULES: [(&str, &str); 30] = [
     (
         "unpinned-uses",
         "Unpinned action, reusable workflow or Docker image in uses",
@@ -1452,8 +1576,8 @@ const RULES: [(&str, &str); 26] = [
         "Cache restored in a release job, or cache writes on a dangerous trigger",
     ),
     (
-        "dangerous-checkout",
-        "actions/checkout with allow-unsafe-pr-checkout turned on",
+        "unsafe-checkout",
+        "actions/checkout with allow-unsafe-pr-checkout turned on or opaque with: inputs",
     ),
     (
         "secrets-inherit",
@@ -1506,6 +1630,22 @@ const RULES: [(&str, &str); 26] = [
     (
         "unpinned-tools",
         "Setup step that installs the newest tool release",
+    ),
+    (
+        "ref-version-mismatch",
+        "Commit SHA pin whose version comment does not match the pinned release",
+    ),
+    (
+        "misfeature",
+        "Brittle GitHub Actions feature (setup-python pip-install or Windows cmd shell)",
+    ),
+    (
+        "dependabot-cooldown",
+        "Dependabot version updates wait fewer than 7 days for newly published releases",
+    ),
+    (
+        "self-repository",
+        "Workspace-relative ./ action or workflow reference instead of $/ self-repository syntax",
     ),
 ];
 

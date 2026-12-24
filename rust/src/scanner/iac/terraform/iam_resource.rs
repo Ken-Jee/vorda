@@ -118,6 +118,11 @@ const TARGETS: [&str; 6] = [
 static TARGET_PATTERNS: LazyLock<[Regex; 6]> =
     LazyLock::new(|| TARGETS.map(|pattern| Regex::new(&format!(r"\A{pattern}\z")).unwrap()));
 
+/// The KMS target can be a key ID or a key ARN with a matching region and partition.
+pub(super) fn kms_key_id_or_arn(value: &str) -> bool {
+    TARGET_PATTERNS[3].is_match(value) && literal_region(3, value).is_some()
+}
+
 pub(super) fn check<'a, 'context>(
     rule: &'static Rule,
     body: &'a Body,
@@ -288,7 +293,7 @@ where
     }
     Ok(Checked {
         finding,
-        unchecked,
+        unchecked: unchecked.into_iter().collect(),
         ..Default::default()
     })
 }

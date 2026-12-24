@@ -17,6 +17,7 @@ use std::{
     io::{BufRead, BufReader, ErrorKind, Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    rc::Rc,
 };
 
 const HELP: &str = "Usage: vorda secrets [PATH ...] [options]
@@ -472,9 +473,15 @@ struct Hit {
     decoded: Vec<&'static str>,
 }
 
+/// Most findings one file (or one git object) may add before the rest of it is not read, and most
+/// one scan lists. A finding takes over a kilobyte, a made-up key in a file 20 bytes, so a file
+/// of keys would otherwise take 80 times its size in memory.
+const MAX_FILE_FINDINGS: usize = 100_000;
+const MAX_FINDINGS: usize = 500_000;
+
 /// Every valid token in the stream, read in fixed-size chunks so a file of any size uses the same
-/// memory. Lines and columns (in bytes) are 1-based. A read error ends the stream but keeps the
-/// tokens found before it.
+/// memory. Lines and columns (in bytes) are 1-based. A read error, or more than
+/// `MAX_FILE_FINDINGS` tokens, ends the stream but keeps the tokens found before it.
 fn scan_stream(reader: impl Read) -> (Vec<Hit>, Option<std::io::Error>) {
     scan_chunks(reader, CHUNK, 0)
 }
@@ -611,6 +618,11 @@ fn scan_chunks(
         if n == 0 {
             return (merge(hits, decoded), None);
         }
+        if hits.len() + decoded.len() > MAX_FILE_FINDINGS {
+            let error =
+                format!("over {MAX_FILE_FINDINGS} findings; the rest of it was not checked");
+            return (merge(hits, decoded), Some(std::io::Error::other(error)));
+        }
         let drop = limit - limit.min(KEPT);
         if drop > 0 {
             origin = place_before(&buf, drop, limit, (line, column), origin);
@@ -726,6 +738,21 @@ fn merge(mut hits: Vec<Hit>, decoded: Vec<(Hit, (u64, u64))>) -> Vec<Hit> {
     hits
 }
 
+/// What makes two findings in different versions the same one: the token (and, for a setting in a
+/// file, its numbered fingerprint), the path and `found_in`.
+type Place = (String, Option<String>, String, &'static str);
+
+fn place(hit: &Hit, path: &str, found_in: &'static str) -> Place {
+    let setting = found_in.is_empty()
+        && [config::RULE.0, config::DOCKER_RULE.0, patterns::SHELL_TOKEN].contains(&hit.id);
+    (
+        hit.key.clone(),
+        setting.then(|| hit.fingerprint.clone()),
+        path.to_string(),
+        found_in,
+    )
+}
+
 #[derive(Default)]
 struct Report {
     findings: Vec<Value>,
@@ -733,13 +760,18 @@ struct Report {
     skipped: Vec<Value>,
     errors: Vec<Value>,
     config_notes: Vec<Value>,
-    /// Each finding's place in commit order (a history scan only; 0 otherwise).
-    order: Vec<usize>,
-    /// Each finding's `Match::key`.
-    keys: Vec<String>,
+    /// For a history scan: which version each finding is from, in commit order, and its place.
+    order: Vec<(usize, Rc<Place>)>,
+    /// For a history scan: the first version that has each token at each place, and how many
+    /// findings it gave.
+    first: HashMap<Rc<Place>, (usize, usize)>,
+    /// How many findings an earlier version of the same place has replaced.
+    replaced: usize,
     /// Files and folders (or file versions, in a git scan) left out by `--exclude`.
     excluded: u64,
     verified_only: bool,
+    /// `MAX_FINDINGS` was reached and is named in `errors`.
+    full: bool,
 }
 
 /// `--exclude` patterns, a small gitignore-like subset: each is a regex over a `/`-separated path
@@ -923,6 +955,18 @@ fn add_findings(
     path: &str,
     commit: Option<&Value>,
     seq: usize,
+    hits: Vec<Hit>,
+    report: &mut Report,
+) {
+    add_at(("", path), commit, seq, false, hits, report);
+}
+
+/// `again` is set for a second look at a version, which adds only tokens not yet found there.
+fn add_at(
+    (found_in, path): (&'static str, &str),
+    commit: Option<&Value>,
+    seq: usize,
+    again: bool,
     mut hits: Vec<Hit>,
     report: &mut Report,
 ) {
@@ -941,6 +985,23 @@ fn add_findings(
                 || (!hit.suppressed && !config_places.contains(&(hit.line, hit.column)))
         });
     }
+    // A token an earlier version already has at this place is no new finding, so it does not count
+    // toward the limit. Two in the same version (two lines of one file) both do.
+    if commit.is_some() {
+        hits.retain(|hit| {
+            let first = report.first.get(&place(hit, path, found_in));
+            first.is_none_or(|&(first, _)| !again && seq <= first)
+        });
+    }
+    let room = MAX_FINDINGS - (report.findings.len() - report.replaced);
+    if hits.len() > room {
+        hits.truncate(room);
+        if !std::mem::replace(&mut report.full, true) {
+            let error =
+                format!("over {MAX_FINDINGS} findings; the ones from here on are not listed");
+            record_error(path, commit, std::io::Error::other(error), report);
+        }
+    }
     for hit in hits {
         let mut finding = json!({
             "rule": hit.id,
@@ -957,10 +1018,23 @@ fn add_findings(
         }
         if let Some(commit) = commit {
             finding["commit"] = commit.clone();
+            let place = Rc::new(place(&hit, path, found_in));
+            let first = report.first.entry(place.clone()).or_insert((seq, 0));
+            // Versions are not read in commit order: a copy is read with its original.
+            if seq < first.0 {
+                report.replaced += first.1;
+                *first = (seq, 0);
+            }
+            first.1 += 1;
+            report.order.push((seq, place));
+        }
+        if !found_in.is_empty() {
+            finding["found_in"] = json!(found_in);
         }
         report.findings.push(finding);
-        report.order.push(seq);
-        report.keys.push(hit.key);
+    }
+    if report.replaced >= MAX_FINDINGS {
+        first_per_path(report);
     }
 }
 
@@ -968,47 +1042,33 @@ fn add_findings(
 /// first version that has it there, so a token kept through later edits, or brought back to a
 /// path by a later copy, is one finding at the commit where it first appeared at that path.
 fn first_per_path(report: &mut Report) {
-    let mut places: Vec<usize> = (0..report.findings.len()).collect();
-    places.sort_by_key(|&i| report.order[i]);
-    let mut first = HashMap::new();
-    let mut kept = Vec::new();
-    for i in places {
-        let finding = &report.findings[i];
-        let setting = (finding["rule"] == config::RULE.0
-            || finding["rule"] == config::DOCKER_RULE.0
-            || finding["rule"] == patterns::SHELL_TOKEN)
-            .then(|| {
-                finding["fingerprint"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_owned()
-            });
-        let key = (
-            report.keys[i].clone(),
-            finding["path"].as_str().unwrap_or("").to_string(),
-            finding["found_in"].as_str().unwrap_or("").to_string(),
-            setting,
-        );
-        // Two hits in the same version (two lines of one file) both stay.
-        if *first.entry(key).or_insert(report.order[i]) == report.order[i] {
-            kept.push(finding.clone());
-        }
-    }
-    report.findings = kept;
+    let order = std::mem::take(&mut report.order);
+    let findings = std::mem::take(&mut report.findings);
+    let mut kept: Vec<_> = order.into_iter().zip(findings).collect();
+    kept.retain(|((seq, place), _)| report.first[place].0 == *seq);
+    kept.sort_by_key(|((seq, _), _)| *seq);
+    (report.order, report.findings) = kept.into_iter().unzip();
+    report.replaced = 0;
 }
 
 /// Adds findings from something other than a file's content: `found_in` is `name` (a file or
 /// folder name), `commit-message`, `ref-name` or `tag-message`. They come after content findings.
-fn add_other(found_in: &str, path: &str, commit: &Value, hits: Vec<Hit>, report: &mut Report) {
-    let from = report.findings.len();
-    add_findings(path, Some(commit), usize::MAX, hits, report);
-    for finding in &mut report.findings[from..] {
-        finding["found_in"] = json!(found_in);
+fn add_other(
+    found_in: &'static str,
+    path: &str,
+    commit: &Value,
+    (hits, error): (Vec<Hit>, Option<std::io::Error>),
+    report: &mut Report,
+) {
+    let at = (found_in, path);
+    add_at(at, Some(commit), usize::MAX, false, hits, report);
+    if let Some(error) = error {
+        record_error(path, Some(commit), error, report);
     }
 }
 
-fn scan_text(text: &[u8]) -> Vec<Hit> {
-    scan_chunks(text, text.len().clamp(1, CHUNK), 0).0
+fn scan_text(text: &[u8]) -> (Vec<Hit>, Option<std::io::Error>) {
+    scan_chunks(text, text.len().clamp(1, CHUNK), 0)
 }
 
 /// A symbolic link, or on Windows any reparse point such as a junction.
@@ -1213,19 +1273,21 @@ const BASELINE: baseline::Kind = baseline::Kind {
 
 /// Read-only git plumbing: no pager, hooks or file-system monitor, no locks taken, no lazy fetch
 /// of missing objects in a partial clone (and, for git older than 2.44, which ignores
-/// `GIT_NO_LAZY_FETCH`, no transport protocol allowed at all), and replace refs ignored. The
-/// caller's `GIT_DIR` and `GIT_INDEX_FILE` are kept, so in a pre-commit hook it reads the index
-/// being committed.
+/// `GIT_NO_LAZY_FETCH`, no transport protocol allowed at all), and replace refs ignored. What
+/// the repository's own files say about its history is not believed either: a graft file or a
+/// written commit-graph can name other parents than the commits do and so leave commits out, and
+/// a log output encoding can garble messages. The caller's `GIT_DIR` and `GIT_INDEX_FILE` are
+/// kept, so in a pre-commit hook it reads the index being committed.
 fn git(args: &[&str]) -> Command {
     let mut command = Command::new("git");
+    let nothing = if cfg!(windows) { "NUL" } else { "/dev/null" };
     command
-        .args(["--no-pager", "-c", "core.fsmonitor=false", "-c"])
-        .arg(if cfg!(windows) {
-            "core.hooksPath=NUL"
-        } else {
-            "core.hooksPath=/dev/null"
-        })
+        .args(["--no-pager", "-c", "core.fsmonitor=false"])
+        .args(["-c", "core.commitGraph=false"])
+        .args(["-c", "i18n.logOutputEncoding=UTF-8", "-c"])
+        .arg(format!("core.hooksPath={nothing}"))
         .args(args)
+        .env("GIT_GRAFT_FILE", nothing)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("GIT_NO_REPLACE_OBJECTS", "1")
@@ -1270,8 +1332,26 @@ fn git_failed(stderr: &[u8]) -> Error {
 
 /// Runs a git command and hands each `end`-terminated record of its output to `each` as it
 /// arrives, so git's output is never buffered whole. A failure stops the run.
-fn git_records(args: &[&str], end: u8, mut each: impl FnMut(&[u8])) -> Result<()> {
-    let mut child = git(args).stdout(Stdio::piped()).spawn().map_err(no_git)?;
+fn git_records(args: &[&str], end: u8, each: impl FnMut(&[u8])) -> Result<()> {
+    git_records_of(String::new(), args, end, each)
+}
+
+/// `git_records` for a command that reads `input`.
+fn git_records_of(
+    input: String,
+    args: &[&str],
+    end: u8,
+    mut each: impl FnMut(&[u8]),
+) -> Result<()> {
+    let mut child = git(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .map_err(no_git)?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    // Written from another thread so a full output pipe cannot block it. If git stops reading, its
+    // exit status tells.
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
     let mut stderr = child.stderr.take().expect("piped stderr");
     // Drained on its own thread so a chatty stderr cannot block the output.
     let errors = std::thread::spawn(move || {
@@ -1290,6 +1370,7 @@ fn git_records(args: &[&str], end: u8, mut each: impl FnMut(&[u8])) -> Result<()
         }
     };
     drop(out);
+    let _ = writer.join();
     let status = child.wait().map_err(no_git)?;
     let stderr = errors.join().unwrap_or_default();
     if !status.success() {
@@ -1427,7 +1508,7 @@ fn scan_history(excludes: &Excludes, verified_only: bool) -> Result<Value> {
                         continue;
                     }
                     let start = prefix.iter().rposition(|&b| b == b'/').map_or(0, |i| i + 1);
-                    let mut hits = scan_text(&prefix[start..]);
+                    let (mut hits, error) = scan_text(&prefix[start..]);
                     if hits.is_empty() {
                         continue;
                     }
@@ -1439,7 +1520,7 @@ fn scan_history(excludes: &Excludes, verified_only: bool) -> Result<Value> {
                     names.push((
                         redact(&String::from_utf8_lossy(prefix)),
                         commit.clone(),
-                        hits,
+                        (hits, error),
                     ));
                 }
                 let parts: Vec<&str> = meta.split(' ').collect();
@@ -1547,28 +1628,141 @@ fn scan_history(excludes: &Excludes, verified_only: bool) -> Result<Value> {
 /// Checks the message of every commit reachable from any ref, oldest first. Each finding's path
 /// is its commit id. `git log -z` ends each commit with a NUL. Git shows a message only up to a
 /// NUL byte in it (git refuses to make such a commit, but one can be built by hand), so the rest
-/// of such a message is not checked.
+/// of such a message is not checked (and named if its commit names an encoding).
 fn commit_messages(report: &mut Report) -> Result<()> {
+    let mut encoded = Vec::new();
     git_records(
         &[
             "log",
             "--all",
             "--date-order",
             "--reverse",
-            "--format=%H%n%B",
+            "--format=%H%n%e%n%B",
             "-z",
             "--no-show-signature",
         ],
         0,
         |record| {
-            let Some(n) = record.iter().position(|&b| b == b'\n') else {
+            let mut parts = record.splitn(3, |&b| b == b'\n');
+            let (Some(id), Some(encoding), Some(message)) =
+                (parts.next(), parts.next(), parts.next())
+            else {
                 return;
             };
-            let id = String::from_utf8_lossy(&record[..n]).into_owned();
-            let hits = scan_text(&record[n + 1..]);
-            add_other("commit-message", &id, &json!(id), hits, report);
+            let id = String::from_utf8_lossy(id).into_owned();
+            let found = scan_text(message);
+            add_other("commit-message", &id, &json!(id), found, report);
+            if !encoding.is_empty() {
+                encoded.push(id);
+            }
         },
-    )
+    )?;
+    stored_messages(&encoded, report)
+}
+
+/// Checks the messages of these commits, which name an encoding, once more as they are stored.
+/// Git converts such a message to UTF-8 from whatever encoding the commit names, right or wrong,
+/// which can turn a token into other characters. Only what the converted message did not show is
+/// added.
+fn stored_messages(commits: &[String], report: &mut Report) -> Result<()> {
+    if commits.is_empty() {
+        return Ok(());
+    }
+    let list = commits.join("\n") + "\n";
+    // Git converts the whole commit, so an encoding that does not keep ASCII (EBCDIC, UTF-16) also
+    // garbles its first line, `tree` and an id. Git then takes the first empty line it can make out
+    // for the end of the header and shows only what follows, if anything. It also stops at a NUL,
+    // which a message in UTF-16 is full of.
+    let mut readable = Vec::new();
+    git_records_of(
+        list.clone(),
+        &[
+            "log",
+            "--stdin",
+            "--no-walk=unsorted",
+            "--format=raw",
+            "-z",
+            "--no-color",
+            "--no-show-signature",
+        ],
+        0,
+        |record| {
+            let first = record.split(|&b| b == b'\n').nth(1);
+            readable.push(first.is_some_and(|line| line.starts_with(b"tree ")));
+        },
+    )?;
+    let mut read = 0;
+    let mut child = git(&["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(no_git)?;
+    let mut stdin = child.stdin.take().expect("piped stdin");
+    // Written from another thread so a full output pipe cannot block the list.
+    let writer = std::thread::spawn(move || stdin.write_all(list.as_bytes()));
+    let mut out = BufReader::new(child.stdout.take().expect("piped stdout"));
+    for (id, readable) in commits.iter().zip(&readable) {
+        let mut header = String::new();
+        let _ = out.read_line(&mut header);
+        let size = header.trim_end().rsplit_once(' ');
+        let Some(size) = size.and_then(|(_, size)| size.parse::<u64>().ok()) else {
+            break;
+        };
+        let mut object = Vec::new();
+        let _ = (&mut out).take(size).read_to_end(&mut object);
+        if object.len() as u64 != size || out.read_exact(&mut [0]).is_err() {
+            break;
+        }
+        // The message starts after the first empty line.
+        let start = object.windows(2).position(|pair| pair == b"\n\n");
+        let mut message = object.split_off(start.map_or(object.len(), |at| at + 2));
+        let commit = json!(id);
+        if message.contains(&0) || (!readable && std::str::from_utf8(&message).is_err()) {
+            let error = "git cannot convert all of this message from the encoding its commit names; it could not be checked";
+            record_error(id, Some(&commit), std::io::Error::other(error), report);
+        }
+        // The second time without the escape sequences that switch character sets in encodings such
+        // as ISO-2022-JP, whose last letter would otherwise be read as part of the token.
+        for _ in 0..2 {
+            let (hits, error) = scan_text(&message);
+            let path = ("commit-message", id.as_str());
+            add_at(path, Some(&commit), usize::MAX, true, hits, report);
+            if let Some(error) = error {
+                record_error(id, Some(&commit), error, report);
+            }
+            if !blank_escapes(&mut message) {
+                break;
+            }
+        }
+        read += 1;
+    }
+    drop(out);
+    let _ = writer.join();
+    let _ = child.wait();
+    if read < commits.len() {
+        return Err(Error::new(
+            "git failed while reading commit messages; the scan is not complete",
+        ));
+    }
+    Ok(())
+}
+
+/// Writes spaces over each escape sequence (ESC, any of space to `/`, then one more character) and
+/// returns whether there were any.
+fn blank_escapes(text: &mut [u8]) -> bool {
+    let (mut found, mut i) = (false, 0);
+    while let Some(at) = text[i..].iter().position(|&b| b == 0x1b) {
+        found = true;
+        i += at;
+        let middle = text[i + 1..]
+            .iter()
+            .take_while(|b| (b' '..=b'/').contains(b));
+        let end = (i + 2 + middle.count()).min(text.len());
+        text[i..end].fill(b' ');
+        i = end;
+    }
+    found
 }
 
 /// Checks the name of every ref (branches, tags, remote branches, the stash, notes) and the
@@ -1726,6 +1920,8 @@ fn read_blobs(blobs: &[Blob], report: &mut Report) -> Result<()> {
             Some(capture) => scan_stream(capture.read(&mut content)),
             None => scan_stream(&mut content),
         };
+        // What the scan left unread, so the next object starts at its own header.
+        let _ = std::io::copy(&mut content, &mut std::io::sink());
         let complete = content.limit() == 0 && out.read_exact(&mut [0]).is_ok();
         let copies = (!blob.also.is_empty()).then(|| hits.clone());
         let mut config_hits = HashMap::new();
@@ -2247,6 +2443,7 @@ mod tests {
         let token = String::from_utf8(token).unwrap();
         let text = format!("a\r\nbb\n\nxyz {token}\nq {token} {token}\n");
         let places: Vec<_> = scan_text(text.as_bytes())
+            .0
             .iter()
             .map(|hit| (hit.line, hit.column))
             .collect();
@@ -2446,9 +2643,9 @@ mod tests {
     #[test]
     fn a_secret_in_encoded_text_is_found_where_the_encoding_starts() {
         let token = github_token();
-        let raw = &scan_text(token.as_bytes())[0];
+        let raw = &scan_text(token.as_bytes()).0[0];
         for (text, place, how) in encoded_cases(&token) {
-            let hits = scan_text(text.as_bytes());
+            let hits = scan_text(text.as_bytes()).0;
             assert_eq!(hits.len(), 1, "{text}");
             assert_eq!((hits[0].line, hits[0].column), place, "{text}");
             assert_eq!(hits[0].decoded.join(" then "), how);
@@ -2465,7 +2662,7 @@ mod tests {
         let token = github_token();
         for (text, _, _) in encoded_cases(&token) {
             let text = format!("{token}\n{text}");
-            let hits = scan_text(text.as_bytes());
+            let hits = scan_text(text.as_bytes()).0;
             assert_eq!(hits.len(), 1, "{text}");
             assert!(hits[0].decoded.is_empty());
         }
@@ -2475,7 +2672,7 @@ mod tests {
     fn a_secret_in_base64_of_bytes_that_are_not_text_is_not_looked_for() {
         let token = github_token();
         let binary = [b"\x00\x01".as_slice(), token.as_bytes()].concat();
-        assert!(scan_text(b64(&binary).as_bytes()).is_empty());
+        assert!(scan_text(b64(&binary).as_bytes()).0.is_empty());
     }
 
     #[test]
@@ -2562,7 +2759,7 @@ mod tests {
             let want: Vec<_> = want
                 .iter()
                 .map(|(line, column, token)| {
-                    (*line, *column, scan_text(token.as_bytes())[0].key.clone())
+                    (*line, *column, scan_text(token.as_bytes()).0[0].key.clone())
                 })
                 .collect();
             assert_eq!(got, want, "read size {size}");
@@ -2596,10 +2793,10 @@ mod tests {
     fn a_secret_is_decoded_through_two_encodings_but_not_three() {
         let token = github_token();
         let twice = b64(b64(token.as_bytes()).as_bytes());
-        let hits = scan_text(twice.as_bytes());
+        let hits = scan_text(twice.as_bytes()).0;
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].decoded.join(" then "), "base64 then base64");
-        assert!(scan_text(b64(twice.as_bytes()).as_bytes()).is_empty());
+        assert!(scan_text(b64(twice.as_bytes()).as_bytes()).0.is_empty());
     }
 
     #[test]
@@ -2615,6 +2812,7 @@ mod tests {
         };
         let found = |text: &str| -> Vec<(u64, u64, String)> {
             let mut hits: Vec<_> = scan_text(text.as_bytes())
+                .0
                 .into_iter()
                 .map(|h| (h.line, h.column, h.decoded.join(" then ")))
                 .collect();

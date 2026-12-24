@@ -74,11 +74,210 @@ fn never_runs(tree: &Tree, step: usize) -> bool {
     parse(inner).is_some_and(|e| e == Expr::Literal("false".to_string()))
 }
 
+/// Extracts `name` when `text` is a single `${{ inputs.name }}` (or `${{ inputs['name'] }}`)
+/// expression with no surrounding literal text. Computed lookups (which the expression parser
+/// records as `*`) and nested paths return `None` so they stay unchecked.
+fn single_input_expr(text: &str) -> Option<String> {
+    let inner = match fences(text).as_slice() {
+        [(0, inner)] if text.ends_with("}}") && inner.len() + 5 == text.len() => *inner,
+        _ => return None,
+    };
+    let Expr::Path(path) = parse(inner)? else {
+        return None;
+    };
+    let (head, rest) = path.split_once('.')?;
+    if !head.eq_ignore_ascii_case("inputs") || rest.is_empty() || rest == "*" || rest.contains('.')
+    {
+        return None;
+    }
+    Some(rest.to_string())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InputState {
+    /// Input is not declared in this trigger/action.
+    Missing,
+    /// Input is optional and declares no `default:`.
+    NoDefault,
+    /// Input is optional and declares an empty/null `default:`.
+    EmptyDefault,
+    /// Input is optional and its `default:` is one of `newest`.
+    NewestDefault,
+    /// Input is required, non-string typed, or has a non-empty pinned/expression default.
+    Dynamic,
+}
+
+fn find_key(tree: &Tree, map: usize, name: &str) -> Option<usize> {
+    tree.map(map)?
+        .iter()
+        .find(|&&(k, _)| tree.str(k).is_some_and(|s| s.eq_ignore_ascii_case(name)))
+        .map(|&(_, v)| v)
+}
+
+fn input_state(
+    tree: &Tree,
+    inputs_node: Option<usize>,
+    name: &str,
+    newest: &[&str],
+    trims: bool,
+) -> InputState {
+    let Some(inputs_node) = inputs_node else {
+        return InputState::Missing;
+    };
+    let Some(spec) = find_key(tree, inputs_node, name) else {
+        return InputState::Missing;
+    };
+    if tree.map(spec).is_none() {
+        return InputState::NoDefault;
+    }
+    if find_key(tree, spec, "required")
+        .and_then(|v| tree.str(v))
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("true"))
+    {
+        return InputState::Dynamic;
+    }
+    if let Some(kind) = find_key(tree, spec, "type") {
+        let is_string = tree
+            .str(kind)
+            .is_some_and(|s| s.trim().eq_ignore_ascii_case("string"));
+        if !is_string {
+            return InputState::Dynamic;
+        }
+    }
+    let Some(default_node) = find_key(tree, spec, "default") else {
+        return InputState::NoDefault;
+    };
+    let Some(raw) = text(tree, default_node) else {
+        return InputState::Dynamic;
+    };
+    let value = if trims { raw.trim() } else { raw };
+    if value.is_empty() {
+        InputState::EmptyDefault
+    } else if newest.contains(&value) {
+        InputState::NewestDefault
+    } else {
+        InputState::Dynamic
+    }
+}
+
+fn optional_reason(name: &str, state: InputState, newest: &str) -> String {
+    match state {
+        InputState::NoDefault => format!(
+            "reads optional inputs.{name}, which has no default, so omitting it installs the newest release"
+        ),
+        InputState::EmptyDefault => format!(
+            "reads optional inputs.{name}, whose default is empty, so omitting it installs the newest release"
+        ),
+        InputState::NewestDefault => format!(
+            "reads optional inputs.{name}, whose default is {newest}, so omitting it installs the newest release"
+        ),
+        InputState::Missing | InputState::Dynamic => format!(
+            "reads optional inputs.{name}, which has no pinned default, so omitting it installs the newest release"
+        ),
+    }
+}
+
+/// If `text` is a single `${{ inputs.NAME }}` that provably evaluates to empty or an unpinned
+/// default (no `workflow_dispatch`/`workflow_call` trigger, undeclared input, or optional
+/// untyped/string input whose default is absent, empty, or unpinned), returns the plain-English
+/// explanation; otherwise `None`.
+fn unpinned_input_reason(
+    tree: &Tree,
+    root: usize,
+    action: bool,
+    expr_text: &str,
+    newest: &[&str],
+    trims: bool,
+) -> Option<String> {
+    let name = single_input_expr(expr_text)?;
+    if action {
+        return match input_state(tree, tree.get(root, "inputs"), &name, newest, trims) {
+            InputState::Missing => Some(format!(
+                "reads inputs.{name}, which is not declared in this action's inputs, so it is empty unless a caller passes it (the default is {})",
+                newest[0]
+            )),
+            state @ (InputState::NoDefault | InputState::EmptyDefault | InputState::NewestDefault) => {
+                Some(optional_reason(&name, state, newest[0]))
+            }
+            InputState::Dynamic => None,
+        };
+    }
+    let Some(on_node) = tree.get(root, "on") else {
+        return Some(format!(
+            "reads inputs.{name} in a workflow without workflow_dispatch or workflow_call, so it is always empty (the default is {})",
+            newest[0]
+        ));
+    };
+    let mut trigger_inputs: Vec<Option<usize>> = Vec::new();
+    if let Some(single) = tree.str(on_node) {
+        if single.eq_ignore_ascii_case("workflow_dispatch")
+            || single.eq_ignore_ascii_case("workflow_call")
+        {
+            trigger_inputs.push(None);
+        }
+    } else if let Some(seq) = tree.sequence(on_node) {
+        for &item in seq {
+            if tree.str(item).is_some_and(|s| {
+                s.eq_ignore_ascii_case("workflow_dispatch")
+                    || s.eq_ignore_ascii_case("workflow_call")
+            }) {
+                trigger_inputs.push(None);
+            }
+        }
+    } else if let Some(entries) = tree.map(on_node) {
+        for &(key, val) in entries {
+            if tree.str(key).is_some_and(|s| {
+                s.eq_ignore_ascii_case("workflow_dispatch")
+                    || s.eq_ignore_ascii_case("workflow_call")
+            }) {
+                trigger_inputs.push(tree.get(val, "inputs"));
+            }
+        }
+    }
+    if trigger_inputs.is_empty() {
+        return Some(format!(
+            "reads inputs.{name} in a workflow without workflow_dispatch or workflow_call, so it is always empty (the default is {})",
+            newest[0]
+        ));
+    }
+    let states: Vec<InputState> = trigger_inputs
+        .into_iter()
+        .map(|inputs| input_state(tree, inputs, &name, newest, trims))
+        .collect();
+    if states.iter().all(|&s| s == InputState::Missing) {
+        Some(format!(
+            "reads inputs.{name}, which is not declared under workflow_dispatch or workflow_call inputs, so it is always empty (the default is {})",
+            newest[0]
+        ))
+    } else if states.iter().all(|&s| s != InputState::Dynamic) {
+        let uniform = states
+            .first()
+            .copied()
+            .filter(|&first| states.iter().all(|&s| s == first));
+        Some(optional_reason(
+            &name,
+            uniform.unwrap_or(InputState::Missing),
+            newest[0],
+        ))
+    } else {
+        None
+    }
+}
+
 impl Report {
     /// `unpinned-tools` for one step with a `uses:` (`uses` is that node).
-    pub(super) fn unpinned_tools(&mut self, place: Place, step: usize, uses: usize) {
+    pub(super) fn unpinned_tools(
+        &mut self,
+        place: Place,
+        step: usize,
+        uses: usize,
+        root: usize,
+        is_action: bool,
+    ) {
         let tree = place.tree;
-        let Some(value) = tree.str(uses) else { return };
+        let Some(value) = super::uses_str(tree, uses) else {
+            return;
+        };
         let target = value.split_once('@').map_or(value, |(target, _)| target);
         let Some(&(action, tool, input, newest, trims)) = TOOLS
             .iter()
@@ -172,7 +371,15 @@ impl Report {
             );
         };
         if text.contains("${{") {
-            self.unchecked_tool(&place, mark, &shown, input, &format!("{input} is set by an expression, which may select the newest release; it cannot be checked offline"));
+            if let Some(because) = unpinned_input_reason(tree, root, is_action, text, newest, trims)
+            {
+                let message = format!(
+                    "{shown} installs the newest release of {tool} when the job runs, because {input} {because}; {fix}"
+                );
+                self.tool_finding(&place, mark, &shown, input, message);
+            } else {
+                self.unchecked_tool(&place, mark, &shown, input, &format!("{input} is set by an expression, which may select the newest release; it cannot be checked offline"));
+            }
         } else if text.is_empty() {
             let message = format!(
                 "{shown} installs the newest release of {tool} when the job runs, because {input} is empty, which means {}; {fix}",

@@ -513,3 +513,108 @@ fn unpinned_packages_and_unknown_package_lists_reach_text_json_and_sarif() {
         .any(|r| r["id"] == "unpinned-package"));
     assert_eq!(run["results"][0]["ruleId"], "unpinned-package", "{sarif}");
 }
+
+#[test]
+fn a_byte_order_mark_changes_nothing_in_any_file_format() {
+    let deployment = "apiVersion: v1\nkind: Pod\nmetadata: {name: web}\nspec:\n  hostNetwork: true\n  containers: [{name: a, image: a}]\n";
+    let object = r#"{"apiVersion":"v1","kind":"Pod","metadata":{"name":"web"},"spec":{"hostNetwork":true,"containers":[]}}"#;
+    for (name, text) in [
+        ("main.tf", "resource \"aws_mq_broker\" \"a\" { publicly_accessible = true }\nresource \"aws_mq_broker\" \"b\" {\n  publicly_accessible = true\n}\n"),
+        ("Dockerfile", "FROM alpine\nUSER root\n"),
+        ("Dockerfile.dev", "FROM alpine\nUSER root\n"),
+        ("pod.yaml", deployment),
+        ("pod.json", object),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        // As a file named on the command line, and as one found in a folder.
+        for path in [name, "."] {
+            write(temp.path(), name, text);
+            let (code, plain) = json(temp.path(), &[path]);
+            assert_eq!(code, 3, "{name}: {plain}");
+            write(temp.path(), name, format!("\u{feff}{text}"));
+            assert_eq!(json(temp.path(), &[path]), (code, plain), "{name} as {path}");
+        }
+    }
+}
+
+#[test]
+fn a_terraform_json_file_that_is_not_checked_is_named_in_every_output() {
+    let clean = "resource \"aws_mq_broker\" \"a\" { publicly_accessible = false }\n";
+    let large = format!("{{\"a\":\"{}\"}}", "x".repeat(2 << 20));
+    for (sibling, name, text, code, reason) in [
+        (
+            true,
+            "main.tf.json",
+            b"{\"resource\":{" as &[u8],
+            2,
+            "not valid JSON at line 1, column 13",
+        ),
+        (
+            true,
+            "main.tf.json",
+            b"{\"a\":\"\xff\"}",
+            2,
+            "not valid UTF-8 text",
+        ),
+        (
+            true,
+            "main.tf.json",
+            large.as_bytes(),
+            2,
+            "larger than 2097152 bytes",
+        ),
+        // Readable, so the rest of the folder still counts.
+        (
+            true,
+            "main.tf.json",
+            b"{\"resource\":{}}",
+            0,
+            "not yet checked",
+        ),
+        (
+            true,
+            "main.tf.json",
+            b"\xef\xbb\xbf{}",
+            0,
+            "not yet checked",
+        ),
+        (false, "main.tf.json", b"{}", 2, "not yet checked"),
+        (true, "override.tf", b"", 0, "not yet checked"),
+        // An unreadable native file, for comparison.
+        (true, "main.tf", b"resource {", 2, "not valid HCL"),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        if sibling {
+            write(temp.path(), "ok.tf", clean);
+        }
+        write(temp.path(), name, text);
+        let run = iac(temp.path(), &["."]);
+        let output = format!("{}{}", run.stdout, run.stderr);
+        let line = output.lines().find(|l| l.contains(name)).unwrap_or("");
+        assert!(line.contains(reason), "{name}: {output}");
+        assert_eq!(output.matches(name).count(), 1, "{output}");
+        assert!(!output.contains("no Dockerfiles"), "{output}");
+
+        let (json_code, result) = json(temp.path(), &["."]);
+        let listed = ["errors", "unchecked"].iter().any(|key| {
+            result[*key].as_array().unwrap().iter().any(|row| {
+                row["path"].as_str().unwrap().ends_with(name) && row.to_string().contains(reason)
+            })
+        });
+        assert!(listed, "{result}");
+
+        let sarif = iac(temp.path(), &[".", "--sarif"]);
+        let log: Value = serde_json::from_str(&sarif.stdout).unwrap();
+        let invocation = &log["runs"][0]["invocations"][0];
+        let notes = invocation["toolExecutionNotifications"].as_array().unwrap();
+        assert_eq!(notes.len(), 1, "{log}");
+        let message = notes[0]["message"]["text"].as_str().unwrap();
+        assert!(message.contains(name) && message.contains(reason), "{log}");
+        assert_eq!(invocation["executionSuccessful"], code == 0, "{log}");
+        assert_eq!(
+            [run.code, json_code, sarif.code],
+            [code; 3],
+            "{name}: {output}"
+        );
+    }
+}

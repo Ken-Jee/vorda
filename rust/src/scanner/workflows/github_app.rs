@@ -456,7 +456,7 @@ impl Report {
     /// The `github-app` findings of one step that has `uses:` (`uses` is that node).
     pub(super) fn github_app(&mut self, place: Place, step: usize, uses: usize) {
         let tree = place.tree;
-        let Some(action) = tree.str(uses) else {
+        let Some(action) = super::uses_str(tree, uses) else {
             return;
         };
         if !app_token_action(action) {

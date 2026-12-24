@@ -18,9 +18,19 @@ const SQS_RULE: &str = "tf-aws-sqs-policy-public";
 const OPEN: &str =
     r#"Effect = "Allow", Principal = "*", Action = "sqs:SendMessage", Resource = "*""#;
 
+// Keep encryption independent of the resource policy under test.
+fn message_encryption(kind: &str) -> &'static str {
+    match kind {
+        SNS => "kms_master_key_id = \"alias/aws/sns\"\n  ",
+        SQS => "sqs_managed_sse_enabled = true\n  ",
+        _ => "",
+    }
+}
+
 fn policy(kind: &str, target: &str, statements: &str) -> String {
+    let encryption = message_encryption(kind);
     format!(
-        "resource \"{kind}\" \"example\" {{\n  {target}\n  policy = jsonencode({{Statement = [{statements}]}})\n}}\n"
+        "resource \"{kind}\" \"example\" {{\n  {target}\n  {encryption}policy = jsonencode({{Statement = [{statements}]}})\n}}\n"
     )
 }
 
@@ -759,8 +769,9 @@ fn resource_policy_sids_follow_the_service_policy_grammar() {
         let source = format!(
             r#"resource "{kind}" "example" {{
             {settings}
-            policy = data.aws_iam_policy_document.public.json
-        }}"#
+            {}policy = data.aws_iam_policy_document.public.json
+        }}"#,
+            message_encryption(kind)
         );
         let context = format!(
             r#"
@@ -1118,6 +1129,7 @@ fn resource_policy_sid_variants_leave_independent_public_grants_visible() {
     let source = r#"
 resource "aws_sqs_queue" "example" {
   name = "example"
+  sqs_managed_sse_enabled = true
   policy = data.aws_iam_policy_document.queue.json
 }"#;
     let context = r#"
@@ -1300,7 +1312,7 @@ fn provider_selection_never_hides_a_resource_policy_grant() {
         ("", "provider = aws.peer.extra"),
     ] {
         for (kind, target, action, context) in RECIPIENTS {
-            let target = format!("{target}\n {on_resource}");
+            let target = format!("{target}\n {}{on_resource}", message_encryption(kind));
             let context_for_target = if on_resource.is_empty() {
                 context.to_string()
             } else {
@@ -1335,7 +1347,11 @@ fn provider_selection_never_hides_a_resource_policy_grant() {
                     result["findings"][0]["baseline_eligible"], false,
                     "{provider}\n{source}: {result}"
                 );
-                assert_unchecked(&result, &[]);
+                if matches!(kind, SNS | SQS) && !on_resource.is_empty() {
+                    assert_unchecked(&result, &[(&format!("{kind}.example"), "provider")]);
+                } else {
+                    assert_unchecked(&result, &[]);
+                }
             }
         }
     }
@@ -1365,7 +1381,7 @@ fn provider_selection_never_hides_a_resource_policy_grant() {
 
 /// A reviewed entry for each finding, as a reviewer could write by hand or keep from an older
 /// Vorda, so a replay shows whether any entry can accept a resource-policy finding.
-fn forge_baseline(dir: &Path, result: &Value) {
+pub(super) fn forge_baseline(dir: &Path, result: &Value) {
     let accepted: Vec<_> = result["findings"]
         .as_array()
         .unwrap()
@@ -1388,7 +1404,7 @@ fn forge_baseline(dir: &Path, result: &Value) {
 
 /// Replays `paths` against the forged baseline: the one finding stays shown and counted, and
 /// its entry is listed as ignored, not stale.
-fn assert_never_accepted(dir: &Path, paths: &[&str], case: &str) {
+pub(super) fn assert_never_accepted(dir: &Path, paths: &[&str], case: &str) {
     let mut args = paths.to_vec();
     args.extend(["--baseline", "baseline.json"]);
     let (exit, result) = scan(dir, &args, "--json");

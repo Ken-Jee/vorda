@@ -83,19 +83,27 @@ fn zizmor_test_files_unpinned_tools_are_reported() {
         vec![
             row("setup-just.yml", 16, "just-version"),
             row("setup-just.yml", 19, "just-version"),
+            row("setup-just.yml", 22, "just-version"),
             row("unpinned-tools.yml", 16, "version"),
             row("unpinned-tools.yml", 19, "version"),
             row("unpinned-tools.yml", 20, "version"),
             row("unpinned-tools.yml", 23, "version"),
-        ]
-    );
-    // zizmor's low-confidence expression findings are unchecked here.
-    assert_eq!(
-        rows(&result, "unchecked"),
-        vec![
-            row("setup-just.yml", 22, "just-version"),
             row("unpinned-tools.yml", 26, "version"),
         ]
+    );
+    assert_eq!(rows(&result, "unchecked"), vec![]);
+    let expr_finding = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["rule"] == "unpinned-tools" && f["line"] == 26)
+        .unwrap();
+    assert!(
+        expr_finding["message"]
+            .as_str()
+            .unwrap()
+            .contains("without workflow_dispatch or workflow_call"),
+        "{expr_finding}"
     );
     let first = result["findings"]
         .as_array()
@@ -632,5 +640,248 @@ fn unchecked_versions_are_counted_in_the_text_summary() {
             "No issues found in 1 workflow or action file; 2 tool versions could not be checked offline"
         ),
         "{text}"
+    );
+}
+
+#[test]
+fn inputs_expressions_are_resolved_against_declared_workflow_and_action_inputs() {
+    let temp = tempfile::tempdir().unwrap();
+    write(
+        temp.path(),
+        ".github/workflows/dispatch.yml",
+        r#"on:
+  workflow_dispatch:
+    inputs:
+      req_ver:
+        required: true
+      pinned_ver:
+        default: '0.56.1'
+      latest_ver:
+        default: latest
+      opt_ver:
+        required: false
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.req_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.pinned_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.latest_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.opt_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.undeclared }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.opt_ver || '0.56.1' }}
+"#,
+    );
+    write(
+        temp.path(),
+        ".github/actions/tools/action.yml",
+        r#"inputs:
+  req:
+    required: true
+  opt:
+    description: optional
+runs:
+  using: composite
+  steps:
+    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
+      with:
+        just-version: ${{ inputs.req }}
+    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
+      with:
+        just-version: ${{ inputs.opt }}
+    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
+      with:
+        just-version: ${{ inputs.missing }}
+"#,
+    );
+    let (code, result, _) = scan(temp.path(), true);
+    assert_eq!(code, 3, "{result:#}");
+    assert_eq!(
+        rows(&result, "findings"),
+        vec![
+            row("action.yml", 14, "just-version"),
+            row("action.yml", 17, "just-version"),
+            row("dispatch.yml", 25, "version"),
+            row("dispatch.yml", 28, "version"),
+            row("dispatch.yml", 31, "version"),
+        ]
+    );
+    assert_eq!(
+        rows(&result, "unchecked"),
+        vec![
+            row("action.yml", 11, "just-version"),
+            row("dispatch.yml", 19, "version"),
+            row("dispatch.yml", 22, "version"),
+            row("dispatch.yml", 34, "version"),
+        ]
+    );
+    let msgs: Vec<String> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        msgs.iter()
+            .any(|m| m.contains("empty unless a caller passes it")),
+        "{msgs:#?}"
+    );
+    assert!(
+        msgs.iter().any(|m| m.contains("which has no default")),
+        "{msgs:#?}"
+    );
+    assert!(
+        msgs.iter().any(|m| m.contains("whose default is latest")),
+        "{msgs:#?}"
+    );
+}
+
+#[test]
+fn computed_nested_typed_and_mixed_trigger_inputs_stay_unchecked() {
+    let temp = tempfile::tempdir().unwrap();
+    write(
+        temp.path(),
+        ".github/workflows/dynamic.yml",
+        r#"on:
+  workflow_dispatch:
+    inputs:
+      trivy:
+        required: true
+      which:
+        required: true
+      opt_str:
+        type: string
+        default: ''
+  workflow_call:
+    inputs:
+      which:
+        required: true
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs[matrix.k] }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs[inputs.which] }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.* }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.trivy.nested }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.trivy }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.opt_str }}
+"#,
+    );
+    write(
+        temp.path(),
+        ".github/workflows/typed.yml",
+        r#"on:
+  workflow_dispatch:
+    inputs:
+      num_ver:
+        type: number
+      bool_ver:
+        type: boolean
+      choice_ver:
+        type: choice
+        options: ['0.56.1', '0.57.0']
+      str_empty:
+        type: string
+        default: ''
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.num_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.bool_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.choice_ver }}
+      - uses: aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514
+        with:
+          version: ${{ inputs.str_empty }}
+"#,
+    );
+    write(
+        temp.path(),
+        ".github/actions/computed/action.yml",
+        r#"inputs:
+  ver:
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
+      with:
+        just-version: ${{ inputs[github.job] }}
+    - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3
+      with:
+        just-version: ${{ inputs.* }}
+"#,
+    );
+    let (code, result, _) = scan(temp.path(), true);
+    assert_eq!(code, 3, "{result:#}");
+    assert_eq!(
+        rows(&result, "findings"),
+        vec![
+            row("dynamic.yml", 37, "version"),
+            row("typed.yml", 30, "version"),
+        ]
+    );
+    let msgs: Vec<String> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["message"].as_str().unwrap().to_string())
+        .collect();
+    assert!(
+        msgs.iter().any(|m| m.contains("no pinned default")),
+        "{msgs:#?}"
+    );
+    assert!(
+        msgs.iter().any(|m| m.contains("whose default is empty")),
+        "{msgs:#?}"
+    );
+    assert_eq!(
+        rows(&result, "unchecked"),
+        vec![
+            row("action.yml", 9, "just-version"),
+            row("action.yml", 12, "just-version"),
+            row("dynamic.yml", 22, "version"),
+            row("dynamic.yml", 25, "version"),
+            row("dynamic.yml", 28, "version"),
+            row("dynamic.yml", 31, "version"),
+            row("dynamic.yml", 34, "version"),
+            row("typed.yml", 21, "version"),
+            row("typed.yml", 24, "version"),
+            row("typed.yml", 27, "version"),
+        ]
     );
 }

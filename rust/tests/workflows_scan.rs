@@ -59,12 +59,14 @@ fn line_of(text: &str, needle: &str) -> u64 {
     text.lines().position(|l| l.contains(needle)).unwrap() as u64 + 1
 }
 
-/// (path from the scanned folder, line, rule, ref_kind) of every finding, in output order.
+/// (path from the scanned folder, line, rule, ref_kind) of every non-self-repository finding,
+/// in output order.
 fn found(result: &Value) -> Vec<(String, u64, String, String)> {
     result["findings"]
         .as_array()
         .unwrap()
         .iter()
+        .filter(|f| f["rule"].as_str() != Some("self-repository"))
         .map(|f| {
             let path = f["path"].as_str().unwrap().replace('\\', "/");
             (
@@ -101,7 +103,7 @@ jobs:
       queue:
         image: \"rabbitmq:latest\"
     steps:
-      - uses: actions/checkout@{SHA} # v4.2.2
+      - uses: actions/checkout@{SHA} # v7.0.1
       - uses: actions/setup-node@v4
       - name: third party on a branch
         uses: some-org/deploy@main
@@ -168,7 +170,12 @@ permissions:\n  contents: read\n",
             row(ci_yml, at("builder:2.1"), "unpinned-images", "tag"),
         ]
     );
-    let findings = result["findings"].as_array().unwrap();
+    let findings: Vec<&Value> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"].as_str() != Some("self-repository"))
+        .collect();
     let setup = &findings[3];
     assert_eq!(
         (&setup["job"], &setup["step"], &setup["column"]),
@@ -202,12 +209,12 @@ permissions:\n  contents: read\n",
     let run = workflows(root, &[]);
     assert_eq!(run.code, 3);
     let lines: Vec<_> = run.stdout.lines().collect();
-    assert_eq!(lines.len(), 13, "{}", run.stdout);
+    assert_eq!(lines.len(), 15, "{}", run.stdout);
     let setup_line = format!("./{ci_yml}:{}:15: unpinned-uses: ", at("setup-node@v4"));
     assert!(lines[3].starts_with(&setup_line), "{}", lines[3]);
     assert!(lines[3].contains("actions/setup-node@v4"), "{}", lines[3]);
     assert!(lines[3].ends_with("(job build, step 2)"), "{}", lines[3]);
-    assert_eq!(lines[12], "12 issues found in 1 workflow or action file.");
+    assert_eq!(lines[14], "14 issues found in 1 workflow or action file.");
 }
 
 #[test]
@@ -236,7 +243,12 @@ permissions:\n  contents: read\n"
     write(root, ".github/workflows/matrix.yml", &matrix);
     let (code, result) = json(root, &[]);
     assert_eq!(code, 3, "{result}");
-    let findings = result["findings"].as_array().unwrap();
+    let findings: Vec<&Value> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"].as_str() != Some("self-repository"))
+        .collect();
     assert_eq!(findings.len(), 1, "{result}");
     assert_eq!(findings[0]["image"], "node:22");
     assert_eq!(
@@ -336,8 +348,13 @@ permissions:\n  contents: read\n";
             row("action.yaml", 4, "unpinned-images", "tag"),
         ]
     );
-    let jobs: Vec<_> = result["findings"].as_array().unwrap()[1..3]
+    let jobs: Vec<_> = result["findings"]
+        .as_array()
+        .unwrap()
         .iter()
+        .filter(|f| f["rule"] == "unpinned-uses")
+        .skip(1)
+        .take(2)
         .map(|f| f["job"].clone())
         .collect();
     assert_eq!(jobs, ["a", "b"]);
@@ -1465,5 +1482,190 @@ jobs:
     assert_eq!(
         findings,
         [("persists", line_of(workflow, "actions/checkout@v4"))]
+    );
+}
+
+#[test]
+fn block_scalar_and_whitespace_wrapped_uses_are_trimmed_consistently() {
+    let dir = tempfile::tempdir().unwrap();
+    let digest = format!("sha256:{}", "b".repeat(64));
+    let workflow = format!(
+        "on: push
+permissions: {{}}
+jobs:
+  pinned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: |
+          actions/checkout@{SHA}
+        with:
+          persist-credentials: false
+      - uses: >
+          actions/checkout@{SHA}
+        with:
+          persist-credentials: false
+      - uses: '  actions/checkout@{SHA}  '
+        with:
+          persist-credentials: false
+      - uses: |
+          docker://alpine@{digest}
+      - uses: |
+          ./local-action
+      - uses: |
+          $/.github/actions/self-repo
+  unpinned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: |
+          actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: |
+          actions/checkout@{SHA}
+          extra
+        with:
+          persist-credentials: false
+      - uses: |
+          aquasecurity/setup-trivy@{SHA}
+  artipacked_block:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: |
+          actions/checkout@v4
+"
+    );
+    write(dir.path(), ".github/workflows/block-uses.yml", &workflow);
+    let (code, data) = json(dir.path(), &[]);
+    assert_eq!(code, 3, "{data:#}");
+    let unpinned: Vec<(&str, &str, &str)> = data["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"] == "unpinned-uses")
+        .map(|f| {
+            (
+                f["job"].as_str().unwrap(),
+                f["uses"].as_str().unwrap(),
+                f["ref"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        unpinned,
+        vec![
+            ("unpinned", "actions/checkout@v4", "v4"),
+            (
+                "unpinned",
+                &format!("actions/checkout@{SHA}\nextra"),
+                &format!("{SHA}\nextra"),
+            ),
+            ("artipacked_block", "actions/checkout@v4", "v4"),
+        ]
+    );
+    assert!(data["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["rule"] == "unpinned-tools"
+            && f["uses"] == format!("aquasecurity/setup-trivy@{SHA}")));
+    assert!(data["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f["rule"] == "artipacked"
+            && f["job"] == "artipacked_block"
+            && f["uses"] == "actions/checkout@v4"));
+}
+
+#[test]
+fn trimmed_uses_is_honored_by_every_workflow_rule() {
+    let dir = tempfile::tempdir().unwrap();
+    write(
+        dir.path(),
+        ".github/workflows/pr-target.yml",
+        format!(
+            "on: pull_request_target
+permissions: {{}}
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: \" actions/checkout@{SHA}\"
+        with:
+          ref: ${{{{ github.event.pull_request.head.sha }}}}
+          allow-unsafe-pr-checkout: true
+"
+        ),
+    );
+    write(
+        dir.path(),
+        ".github/workflows/release.yml",
+        format!(
+            "on: release
+permissions: {{}}
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: \" actions/setup-node@{SHA}\"
+        with:
+          cache: npm
+      - uses: \" pypa/gh-action-pypi-publish@{SHA}\"
+        with:
+          password: ${{{{ secrets.PYPI_TOKEN }}}}
+      - uses: \" actions/create-github-app-token@v2.0.0\"
+        with:
+          owner: acme
+"
+        ),
+    );
+    write(
+        dir.path(),
+        ".github/workflows/issues.yml",
+        format!(
+            "on: issues
+permissions: {{}}
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: \" actions/github-script@{SHA}\"
+        with:
+          script: console.log(\"${{{{ github.event.issue.title }}}}\")
+"
+        ),
+    );
+    let (code, data) = json(dir.path(), &[]);
+    assert_eq!(code, 3, "{data:#}");
+    let findings = data["findings"].as_array().unwrap();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["rule"] == "dangerous-triggers" && f["checkout"].is_string()),
+        "triggers.rs missed space-prefixed dangerous checkout: {data:#}"
+    );
+    assert!(
+        findings.iter().any(|f| f["rule"] == "unsafe-checkout"),
+        "unsafe_checkout.rs missed space-prefixed allow-unsafe-pr-checkout: {data:#}"
+    );
+    assert!(
+        findings.iter().any(|f| f["rule"] == "cache-poisoning"),
+        "cache_poisoning.rs missed space-prefixed setup-node cache: {data:#}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["rule"] == "use-trusted-publishing"),
+        "trusted_publishing.rs missed space-prefixed pypi publish: {data:#}"
+    );
+    assert!(
+        findings.iter().any(|f| f["rule"] == "github-app"),
+        "github_app.rs missed space-prefixed create-github-app-token: {data:#}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|f| f["rule"] == "template-injection" && f["sink"] == "script"),
+        "injection.rs missed space-prefixed github-script: {data:#}"
     );
 }

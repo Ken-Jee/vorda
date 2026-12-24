@@ -1,9 +1,10 @@
 use super::{
     setting, Anchor, Body, Check, Expression, MatchedSetting, Rule, Unchecked, SG_INGRESS,
 };
+use hcl_edit::expr::UnaryOperator;
 use std::net::IpAddr;
 
-const ADMIN_PORTS: [u64; 5] = [22, 23, 3389, 5985, 5986];
+pub(super) const ADMIN_PORTS: [u64; 5] = [22, 23, 3389, 5985, 5986];
 
 // The port tables come from the sensitive-port table KICS uses for its security group queries
 // (`libraries/common.rego`, `tcpPortsMap`) and the database ports in AWS Security Hub [EC2.19].
@@ -68,6 +69,15 @@ pub(super) const RULES: [(&str, &str); 4] = [
     (SG_SERVICE_PORT.id, SG_SERVICE_PORT.message),
     (SG_PORT_OPEN.id, SG_PORT_OPEN.message),
 ];
+
+pub(super) fn all_protocols(protocol: &Expression) -> bool {
+    matches!(protocol.as_str(), Some("-1" | "all"))
+        || protocol.as_number().and_then(|n| n.as_i64()) == Some(-1)
+        || protocol.as_unary_op().is_some_and(|op| {
+            *op.operator.value() == UnaryOperator::Neg
+                && op.expr.as_number().and_then(|n| n.as_u64()) == Some(1)
+        })
+}
 
 pub(super) fn severity(rule: &str) -> &'static str {
     if rule == SG_PORT_OPEN.id {
@@ -236,6 +246,7 @@ pub(super) fn check(
             let setting = MatchedSetting {
                 attribute,
                 fingerprint_value: fingerprint_value.clone().into(),
+                message: None,
                 baseline_eligible: true,
             };
             (rule, setting)
@@ -255,7 +266,12 @@ fn port(body: &Body, key: &'static str) -> Result<Option<u64>, Unchecked> {
         .transpose()
 }
 
-fn public_cidr(cidr: &str, ipv6: bool) -> Option<bool> {
+pub(super) fn public_cidr(cidr: &str, ipv6: bool) -> Option<bool> {
+    cidr_bounds(cidr, ipv6)?;
+    Some(cidr.ends_with("/0"))
+}
+
+pub(super) fn cidr_bounds(cidr: &str, ipv6: bool) -> Option<(u128, u128)> {
     let (address, prefix) = cidr.split_once('/')?;
     // Canonical prefix lengths only: '/00' or '/032' is a malformed literal, not a guess.
     let canonical = prefix == "0" || !prefix.starts_with('0');
@@ -272,5 +288,6 @@ fn public_cidr(cidr: &str, ipv6: bool) -> Option<bool> {
     if address.trailing_zeros() < host_bits {
         return None;
     }
-    Some(prefix == 0)
+    let host_mask = u128::MAX.checked_shr(128 - host_bits).unwrap_or(0);
+    Some((address, address | host_mask))
 }

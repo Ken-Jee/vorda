@@ -372,8 +372,9 @@ fn aws_key_id(rest: &[u8], at: usize, found: &mut Vec<Match>) {
 
 /// A 40-character AWS secret access key assigned to a name that ends in `secret_access_key`,
 /// `aws_secret_key` or `aws_secret` in any case, with or without `_`, `-` or `.` (such as
-/// `AWS_SECRET_ACCESS_KEY=`, `aws_secret_access_key = ` or `"SecretAccessKey": "`). It is
-/// matched from the `secret` in the name, so a name is matched once.
+/// `AWS_SECRET_ACCESS_KEY=`, `aws_secret_access_key = ` or `"SecretAccessKey": "`), or to
+/// `Secret Access Key` written as words, as AWS labels it, also in bold Markdown. It is matched
+/// from the `secret` in the name, so a name is matched once.
 fn aws_secret_by_name(rest: &[u8], behind: &[u8], at: usize, found: &mut Vec<Match>) {
     if !rest
         .get(..6)
@@ -381,11 +382,18 @@ fn aws_secret_by_name(rest: &[u8], behind: &[u8], at: usize, found: &mut Vec<Mat
     {
         return;
     }
-    let len = rest
-        .iter()
-        .take(NAME + 1)
-        .take_while(|b| name_char(**b))
-        .count();
+    const WORDS: &[u8] = b"secret access key";
+    let words = rest
+        .get(..WORDS.len())
+        .is_some_and(|words| words.eq_ignore_ascii_case(WORDS));
+    let len = if words {
+        WORDS.len()
+    } else {
+        rest.iter()
+            .take(NAME + 1)
+            .take_while(|b| name_char(**b))
+            .count()
+    };
     if len > NAME {
         return;
     }
@@ -407,7 +415,9 @@ fn aws_secret_by_name(rest: &[u8], behind: &[u8], at: usize, found: &mut Vec<Mat
         rest[from..]
             .iter()
             .take(GAP)
-            .take_while(|b| matches!(b, b' ' | b'\t' | b'"' | b'\'' | b'`'))
+            .take_while(|b| {
+                matches!(b, b' ' | b'\t' | b'"' | b'\'' | b'`') || (words && **b == b'*')
+            })
             .count()
     };
     let mut i = len + quotes(len);
@@ -1342,6 +1352,10 @@ mod tests {
             format!("\"SecretAccessKey\": \"{secret}\","),
             format!("secretAccessKey: '{secret}'"),
             format!("prod.aws-secret-key := {secret};"),
+            format!("AWS Secret Access Key: {secret}"),
+            format!("secret access key = '{secret}'"),
+            format!("- **Secret Access Key:** {secret}"),
+            format!("**AWS secret access key**: `{secret}`"),
         ] {
             let start = line.find(&secret).unwrap();
             assert_eq!(found(&line), vec![(AWS_SECRET, start, 40)], "{line}");
@@ -1370,6 +1384,12 @@ mod tests {
             format!("aws_secret_access_key = {docs_secret}"),
             format!("aws_secret_access_key = {secret}x"),
             format!("my_secret_access_key_id = {secret}"),
+            format!("AWS Secret Access Key: {docs_secret}"),
+            format!("the secret access keys: {secret}"),
+            format!("secret access key {secret}"),
+            format!("**Secret Access Key:** {docs_secret}"),
+            format!("**Secret Access Key** {secret}"),
+            format!("aws_secret_access_key = **{secret}**"),
             format!("x{id}"),
             format!("{id}9"),
             docs_id,

@@ -605,7 +605,7 @@ covered_manifest_case!(
 fn action_unknown_names_the_scan_error_without_claiming_sarif_coverage() {
     let root = tempfile::tempdir().unwrap();
     let project = root.path().join(if cfg!(unix) {
-        "project\n::error::untrusted"
+        "project\n::error::untrusted##[add-mask]\u{9b}31m\u{202e}"
     } else {
         "project"
     });
@@ -655,6 +655,10 @@ fn action_unknown_names_the_scan_error_without_claiming_sarif_coverage() {
         !stderr.lines().any(|line| line.starts_with("::error::")),
         "{stderr}"
     );
+    // The runner reads `##[command]` anywhere in a line, and a terminal reads C1 controls.
+    for raw in ["##[", "\u{9b}", "\u{202e}"] {
+        assert!(!stderr.contains(raw), "{raw:?} in {stderr:?}");
+    }
     let sarif: Value = serde_json::from_slice(&fs::read(sarif).unwrap()).unwrap();
     assert_eq!(sarif["runs"][0]["results"], json!([]));
 }

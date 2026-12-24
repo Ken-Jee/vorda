@@ -1,26 +1,50 @@
+mod aws_db_access;
+mod aws_db_auth;
+mod aws_default_sg;
+mod aws_gateway;
+mod aws_glue;
+mod aws_lb;
+mod aws_literals;
+mod aws_messages;
 mod aws_scope;
+mod aws_sns_module;
+mod aws_stream;
+mod aws_vpc;
 mod azure_compute;
+mod azure_data;
 mod azure_network;
 mod azure_provider;
+mod azure_storage;
+mod azure_storage_account;
 mod azure_transport;
+mod azure_vault_disk;
 mod deployment;
 mod ebs;
+mod ebs_module;
 mod encryption;
 mod google;
+mod google_compute;
+mod google_data;
+mod google_gke;
+mod google_network;
 mod google_sql;
 mod iam_attachment;
 mod iam_document;
 mod iam_identity;
+mod iam_passrole;
+mod iam_reads;
 mod iam_resource;
 mod iam_trust;
+mod iam_writes;
 mod ingress;
 mod kubernetes;
 mod lambda;
+mod lambda_role;
 mod s3;
 
 use deployment::{Deployment, Deployments};
 
-use super::{fingerprint, link, open, redact, redact_cut, shown, Report};
+use super::{fingerprint, link, redact, redact_cut, shown, Report};
 use hcl_edit::{
     expr::{Expression, ObjectKey, TraversalOperator},
     structure::{Attribute, Block, BlockLabel, Body},
@@ -32,7 +56,6 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::OsString,
     fs,
-    io::Read,
     ops::Range,
     path::{Path, PathBuf},
 };
@@ -58,6 +81,7 @@ enum Check {
     Literal(&'static str, fn(&Expression) -> Option<bool>),
     Ingress,
     LambdaPermission,
+    LambdaRole,
     IamAttachment,
     IamIdentity,
     IamTrust,
@@ -67,7 +91,7 @@ enum Check {
     AtRest,
 }
 
-pub(super) const RULES: [Rule; 17] = [
+pub(super) const RULES: [Rule; 19] = [
     Rule {
         id: "tf-aws-rds-public",
         message: "sets publicly_accessible to true on an RDS database",
@@ -122,9 +146,11 @@ pub(super) const RULES: [Rule; 17] = [
         anchor: Anchor::Attribute,
         check: Check::IamAttachment,
     },
+    lambda_role::RULE,
     iam_identity::ADMIN,
     iam_identity::FULL_IAM,
     iam_identity::PASS_ROLE,
+    iam_reads::READ,
     iam_trust::PUBLIC,
     iam_resource::ECR,
     iam_resource::SQS,
@@ -138,12 +164,28 @@ pub(super) fn rule_catalogue() -> impl Iterator<Item = (&'static str, &'static s
         .iter()
         .chain(azure_network::RULES)
         .chain(encryption::RULES)
+        .chain(aws_messages::RULES)
         .map(|rule| (rule.id, rule.message))
         .chain(s3::RULES)
         .chain(ebs::RULES)
         .chain(ingress::RULES)
+        .chain([aws_default_sg::RULE])
+        .chain(aws_stream::RULES)
+        .chain(aws_db_access::RULES)
+        .chain(iam_writes::RULES)
+        .chain(iam_passrole::RULES)
+        .chain(aws_vpc::RULES)
+        .chain(aws_glue::RULES)
+        .chain(aws_db_auth::RULES)
+        .chain([aws_gateway::CACHE])
         .chain(azure_compute::RULES)
+        .chain(azure_storage::RULES)
         .chain(azure_transport::RULES)
+        .chain(azure_storage_account::rule_catalogue())
+        .chain(azure_data::rule_catalogue())
+        .chain(azure_vault_disk::rule_catalogue())
+        .chain(aws_lb::RULES)
+        .chain(aws_literals::RULES)
         .chain(google::rule_catalogue())
 }
 
@@ -180,9 +222,23 @@ pub(super) fn unchecked_row(row: &Value) -> bool {
     row["format"] == "terraform"
 }
 
+/// The files left out as a whole, as `path: reason`. One that is also an error is listed there.
+pub(super) fn unread_files(result: &Value) -> Vec<String> {
+    let rows = |key: &str| result[key].as_array().into_iter().flatten();
+    rows("unchecked")
+        .filter(|row| unchecked_row(row) && row["object"] == "module")
+        .filter(|row| rows("errors").all(|error| error["path"] != row["path"]))
+        .map(|row| {
+            let text = |key: &str| row[key].as_str().unwrap_or("");
+            format!("{}: {}", text("path"), text("reason"))
+        })
+        .collect()
+}
+
 struct MatchedSetting<'a> {
     attribute: &'a Attribute,
     fingerprint_value: Cow<'a, str>,
+    message: Option<String>,
     baseline_eligible: bool,
 }
 
@@ -194,15 +250,8 @@ struct File {
 
 impl File {
     fn read(path: PathBuf) -> Result<Self, String> {
-        let mut data = Vec::new();
-        open(&path)
-            .and_then(|file| file.take(MAX_FILE + 1).read_to_end(&mut data))
-            .map_err(|error| error.to_string())?;
-        if data.len() as u64 > MAX_FILE {
-            return Err(format!("larger than {MAX_FILE} bytes (not read)"));
-        }
-        let text = std::str::from_utf8(&data).map_err(|_| "not valid UTF-8 text".to_string())?;
-        let body = hcl_edit::parser::parse_body(text).map_err(|error| {
+        let text = super::read(&path, MAX_FILE).map_err(|error| error.to_string())?;
+        let body = hcl_edit::parser::parse_body(&text).map_err(|error| {
             let at = error.location();
             format!(
                 "not valid HCL at line {}, column {}",
@@ -238,30 +287,41 @@ impl File {
             Anchor::Attribute => self.span(attribute),
             Anchor::Block => self.span(block),
         };
-        self.finding_at(
-            (rule.id, rule.message),
+        let finding = self.finding_at(
+            (rule.id, setting.message.as_deref().unwrap_or(rule.message)),
             (attribute.key.as_str(), span, &setting.fingerprint_value),
             object,
             report,
             ordinals,
         );
         if !setting.baseline_eligible {
-            if let Some(finding) = report.findings.last_mut() {
-                finding["baseline_eligible"] = json!(false);
-            }
+            finding["baseline_eligible"] = json!(false);
         }
     }
 
-    fn finding_at(
+    fn finding_at<'a>(
         &self,
         (rule, message): (&str, &str),
         place: (&str, Range<usize>, &str),
         object: &str,
-        report: &mut Report,
+        report: &'a mut Report,
         ordinals: &mut HashMap<String, u64>,
-    ) {
-        let severity = ingress::severity(rule);
+    ) -> &'a mut Value {
+        let severity = if aws_lb::RULES
+            .iter()
+            .chain(&aws_db_auth::RULES)
+            .chain([&aws_gateway::CACHE])
+            .any(|(id, _)| *id == rule)
+            || aws_messages::RULES
+                .iter()
+                .any(|message_rule| message_rule.id == rule)
+        {
+            "medium"
+        } else {
+            ingress::severity(rule)
+        };
         self.rated_finding_at((rule, message, severity), place, object, report, ordinals);
+        report.findings.last_mut().expect("just added a finding")
     }
 
     fn rated_finding_at(
@@ -517,11 +577,30 @@ fn read_folder(dir: &Path, scope: Scope, report: &mut Report) -> Option<Folder> 
     })
 }
 
+/// Whether a `.tf.json` file can be read at all. What it declares is not checked.
+fn check_json(path: &Path) -> Result<(), String> {
+    let text = super::read(path, MAX_FILE).map_err(|error| error.to_string())?;
+    serde_json::from_str::<serde::de::IgnoredAny>(&text)
+        .map(drop)
+        .map_err(|error| {
+            format!(
+                "not valid JSON at line {}, column {}",
+                error.line(),
+                error.column()
+            )
+        })
+}
+
 fn read_configuration(path: PathBuf, report: &mut Report) -> Option<File> {
     let name = path
         .file_name()
         .expect("Terraform filename")
         .as_encoded_bytes();
+    if name.ends_with(b".tf.json") {
+        if let Err(error) = check_json(&path) {
+            report.error(&shown(&path), &error);
+        }
+    }
     if matches!(name, b"override.tf" | b"override.tf.json")
         || name.ends_with(b"_override.tf")
         || name.ends_with(b"_override.tf.json")
@@ -594,6 +673,22 @@ fn assess(
     report: &mut Report,
 ) {
     let (aws, addresses, provenance, providers) = folder_resources(files);
+    let grants = if complete && aws && deployment.present && !deployment.unresolved {
+        iam_writes::index(&addresses, &provenance)
+    } else {
+        HashMap::new()
+    };
+    let mut acl_rules = aws_vpc::standalone(&addresses, aws);
+    let mut default_rules = aws_default_sg::attachments(&addresses);
+    let lambda_grants = (complete
+        && aws
+        && deployment.present
+        && !deployment.unresolved
+        && addresses
+            .keys()
+            .any(|(kind, _)| *kind == "aws_lambda_function"))
+    .then(|| lambda_role::index(&addresses, &provenance));
+    let duplicate_modules = ebs_module::duplicate_names(files);
     let account_default = addresses
         .keys()
         .any(|(rtype, _)| *rtype == "aws_ebs_encryption_by_default");
@@ -603,6 +698,7 @@ fn assess(
     let s3 = complete.then(|| s3::Module::new(files, aws, duplicates(&addresses)));
     let kubernetes_declared = files.iter().all(|file| kubernetes::declared(&file.body));
     let google_declared = files.iter().all(|file| google::declared(&file.body));
+    let google_iam_policies = google::index_iam_policies(files);
     let mut ordinals = HashMap::new();
     for file in files {
         if !scope.all
@@ -643,6 +739,7 @@ fn assess(
         let mut inline_devices = false;
         let mut inline_nsg = None;
         let mut consumed: Option<&Block> = None;
+        let mut consumed_many: Vec<&Block> = Vec::new();
         let mut owner = None;
         while let Some(blocks) = levels.last_mut() {
             let Some(block) = blocks.next() else {
@@ -657,10 +754,18 @@ fn assess(
                 inline_devices = false;
                 inline_nsg = None;
                 consumed = None;
+                consumed_many.clear();
                 owner = None;
             }
             if consumed.is_some_and(|other| std::ptr::eq(block, other)) {
                 consumed = None;
+                continue;
+            }
+            if let Some(pos) = consumed_many
+                .iter()
+                .position(|other| std::ptr::eq(block, *other))
+            {
+                consumed_many.swap_remove(pos);
                 continue;
             }
             let kind = block.ident.as_str();
@@ -695,17 +800,145 @@ fn assess(
                     object
                 }
             };
-            if let (Some(s3), Some(address)) = (&s3, address) {
-                let azure =
-                    azure_compute::supports(address.0) || azure_transport::supports(address.0);
-                if azure || s3::supported(address.0) {
-                    let mut assessment = if deployment.present {
-                        if azure {
-                            if azure_compute::supports(address.0) {
-                                azure_compute::check(block, address, azurerm, &addresses)
-                            } else {
-                                azure_transport::check(block, address, azurerm, &addresses)
+            if let Some(address) =
+                address.filter(|(kind, _)| complete && aws_literals::supports(kind))
+            {
+                let result = resource_context(block, address, aws, &addresses).and_then(|_| {
+                    if !deployment.present || deployment.unresolved {
+                        return Err(("module", "could not confirm the resource deployment"));
+                    }
+                    let region = providers.default_region(&block.body).ok_or((
+                        "region",
+                        "the AWS region is computed or the provider configuration is ambiguous",
+                    ))?;
+                    aws_literals::check(address.0, &block.body, &addresses, region).ok_or((
+                        "resource",
+                        "expected an unambiguous literal setting and target",
+                    ))
+                });
+                let gap =
+                    match result {
+                        Ok((hits, gap)) => {
+                            consumed_many.extend(block.body.blocks().filter(|b| {
+                                aws_literals::checked_block(address.0, b.ident.as_str())
+                            }));
+                            for hit in hits {
+                                file.rated_finding_at(
+                                    (hit.id, &hit.message, hit.severity),
+                                    (hit.attr.key.as_str(), file.span(hit.attr), &hit.identity),
+                                    &object,
+                                    report,
+                                    &mut ordinals,
+                                );
                             }
+                            gap
+                        }
+                        Err(reason) => Some(reason),
+                    };
+                if let Some((key, reason)) = gap {
+                    unchecked(
+                        report,
+                        &file.path,
+                        file.line(file.span(block).start),
+                        &object,
+                        key,
+                        reason,
+                    );
+                }
+                owner = Some(address);
+                levels.push(block.body.blocks());
+                continue;
+            }
+            if let Some(address) =
+                address.filter(|(kind, _)| complete && *kind == "aws_default_security_group")
+            {
+                let line = file.line(file.span(block).start);
+                let mut assessment = aws_default_sg::Assessment::default();
+                if !deployment.present || deployment.unresolved {
+                    assessment
+                        .unchecked
+                        .insert(("module", "could not prove the default group's deployment"));
+                } else if let Err(reason) = resource_context(block, address, aws, &addresses) {
+                    assessment.unchecked.insert(reason);
+                } else {
+                    assessment = aws_default_sg::check(&block.body, address.1, &mut default_rules);
+                }
+                if !assessment.rules.is_empty() {
+                    file.finding_at(
+                        aws_default_sg::RULE,
+                        ("rules", file.span(block), &assessment.rules.join("|")),
+                        &object,
+                        report,
+                        &mut ordinals,
+                    );
+                }
+                for (key, reason) in assessment.unchecked {
+                    unchecked(report, &file.path, line, &object, key, reason);
+                }
+                owner = Some(address);
+                levels.push(block.body.blocks());
+                continue;
+            }
+            if levels.len() == 2
+                && owner.is_some_and(|(rtype, _)| rtype == "aws_default_security_group")
+                && matches!(kind, "ingress" | "egress")
+            {
+                continue;
+            }
+            if let Some(grants) = address.and_then(|key| grants.get(&key)) {
+                for (&index, operations) in &grants.by_rule {
+                    let identity = json!([grants.identity, operations]).to_string();
+                    file.finding_at(
+                        iam_writes::RULES[index],
+                        ("name", file.span(grants.name), &identity),
+                        &object,
+                        report,
+                        &mut ordinals,
+                    );
+                }
+                for (&index, policies) in &grants.services {
+                    let identity = json!([grants.identity, grants.passrole, policies]).to_string();
+                    file.finding_at(
+                        iam_passrole::RULES[index],
+                        ("name", file.span(grants.name), &identity),
+                        &object,
+                        report,
+                        &mut ordinals,
+                    );
+                }
+            }
+            if let (Some(s3), Some(address)) = (&s3, address) {
+                let azure = azure_storage::supports(address.0)
+                    || azure_compute::supports(address.0)
+                    || azure_transport::supports(address.0)
+                    || azure_storage_account::supports(address.0)
+                    || azure_data::supports(address.0)
+                    || azure_vault_disk::supports(address.0);
+                let stream = aws_stream::supports(address.0);
+                let glue = aws_glue::supports(address.0);
+                let load_balancer = aws_lb::supports(address.0);
+                let method = address.0 == aws_gateway::METHOD;
+                if azure || stream || glue || load_balancer || method || s3::supported(address.0) {
+                    let mut assessment = if deployment.present && !(method && deployment.unresolved)
+                    {
+                        if method {
+                            aws_gateway::check(block, address, aws, &addresses)
+                        } else if stream {
+                            aws_stream::check(block, address, aws, &addresses)
+                        } else if glue {
+                            aws_glue::check(block, address, aws, &addresses)
+                        } else if azure {
+                            if azure_storage::supports(address.0) {
+                                azure_storage::check(block, address, azurerm, &addresses)
+                            } else if azure_compute::supports(address.0) {
+                                azure_compute::check(block, address, azurerm, &addresses)
+                            } else if azure_transport::supports(address.0) {
+                                azure_transport::check(block, address, azurerm, &addresses)
+                            } else {
+                                Ok(s3::Assessment::default())
+                            }
+                        } else if load_balancer {
+                            aws_lb::check(block, address, aws, &addresses)
                         } else {
                             s3.check(block, address, external)
                         }
@@ -716,6 +949,49 @@ fn assess(
                     } else {
                         s3::Assessment::default()
                     };
+                    if deployment.present && azure_storage_account::supports(address.0) {
+                        let extra =
+                            azure_storage_account::check(block, address, azurerm, &addresses);
+                        for found in extra.matches {
+                            file.rated_finding_at(
+                                (found.rule.id, found.rule.message, found.rule.severity),
+                                (found.setting, found.span, &found.identity),
+                                &object,
+                                report,
+                                &mut ordinals,
+                            );
+                        }
+                        assessment.unchecked.extend(extra.unchecked);
+                        consumed_many.extend(extra.consumed);
+                    }
+                    if deployment.present && azure_data::supports(address.0) {
+                        let extra = azure_data::check(block, address, azurerm, &addresses);
+                        for found in extra.matches {
+                            file.rated_finding_at(
+                                (found.rule.id, found.rule.message, found.rule.severity),
+                                (found.setting, found.span, &found.identity),
+                                &object,
+                                report,
+                                &mut ordinals,
+                            );
+                        }
+                        assessment.unchecked.extend(extra.unchecked);
+                        consumed_many.extend(extra.consumed);
+                    }
+                    if deployment.present && azure_vault_disk::supports(address.0) {
+                        let extra = azure_vault_disk::check(block, address, azurerm, &addresses);
+                        for found in extra.matches {
+                            file.rated_finding_at(
+                                (found.rule.id, found.rule.message, found.rule.severity),
+                                (found.setting, found.span, &found.identity),
+                                &object,
+                                report,
+                                &mut ordinals,
+                            );
+                        }
+                        assessment.unchecked.extend(extra.unchecked);
+                        consumed_many.extend(extra.consumed);
+                    }
                     if deployment.unresolved {
                         assessment.unchecked.insert((
                             "module",
@@ -778,12 +1054,58 @@ fn assess(
                 }
                 continue;
             }
+            if let Some(address) = address.filter(|a| complete && aws_vpc::supports(a.0)) {
+                let result = if deployment.present && !deployment.unresolved {
+                    aws_vpc::check(block, address, aws, &addresses, &mut acl_rules, |found| {
+                        file.finding_at(
+                            found.rule,
+                            (found.key, found.span, &found.value),
+                            &object,
+                            report,
+                            &mut ordinals,
+                        );
+                    })
+                } else {
+                    Err(("module", "could not resolve the network deployment"))
+                };
+                if let Err((value, reason)) = result {
+                    let line = file.line(file.span(block).start);
+                    unchecked(report, &file.path, line, &object, value, reason);
+                }
+                continue;
+            }
+            if let Some(address) = address.filter(|a| complete && aws_db_access::supports(a.0)) {
+                let result = if deployment.present && !deployment.unresolved {
+                    aws_db_access::check(block, address, aws, &addresses, |found| {
+                        file.finding_at(
+                            found.rule,
+                            (found.key, file.span(found.spot), found.value),
+                            &object,
+                            report,
+                            &mut ordinals,
+                        );
+                    })
+                } else {
+                    Err(("module", "could not resolve the database deployment"))
+                };
+                if let Err((value, reason)) = result {
+                    let line = file.line(file.span(block).start);
+                    unchecked(report, &file.path, line, &object, value, reason);
+                }
+                continue;
+            }
             if let Some(address) =
                 address.filter(|address| complete && google::supported(address.0))
             {
                 // The family module reads every nested block its rules depend on and reports
                 // unreadable ones itself, so the resource's children are not walked.
-                let assessment = google::check(block, address, google_declared, &addresses);
+                let assessment = google::check(
+                    block,
+                    address,
+                    google_declared,
+                    &addresses,
+                    &google_iam_policies,
+                );
                 for found in assessment.matches {
                     file.rated_finding_at(
                         (found.rule.id, found.rule.message, found.rule.severity),
@@ -792,6 +1114,10 @@ fn assess(
                         report,
                         &mut ordinals,
                     );
+                    if !found.baseline_eligible {
+                        report.findings.last_mut().expect("just added a finding")
+                            ["baseline_eligible"] = json!(false);
+                    }
                 }
                 for (value, reason) in assessment.unchecked {
                     let line = file.line(file.span(block).start);
@@ -799,12 +1125,67 @@ fn assess(
                 }
                 continue;
             }
-            if top_level && kind == "module" && complete && s3::deployed(&block.body) == Some(false)
-            {
-                continue;
-            }
             let checked = if !complete {
                 Err((kind, "Terraform folder context could not be fully read"))
+            } else if top_level && kind == "module" {
+                if s3::deployed(&block.body) == Some(false) {
+                    continue;
+                }
+                if aws
+                    && deployment.present
+                    && !deployment.unresolved
+                    && label(block, 0).is_some_and(|name| !duplicate_modules.contains(name))
+                {
+                    if let Some((hit, rows)) =
+                        s3.as_ref().and_then(|s3| s3.registry_acl(block, external))
+                    {
+                        let line = file.line(file.span(block).start);
+                        for (value, reason) in rows {
+                            unchecked(report, &file.path, line, &object, value, reason);
+                        }
+                        file.finding_at(
+                            hit.rule,
+                            (hit.attribute, hit.span, &hit.identity),
+                            &object,
+                            report,
+                            &mut ordinals,
+                        );
+                    }
+                    for principals in aws_sns_module::public_grants(block).unwrap_or_default() {
+                        let grant = file.finding_at(
+                            (iam_resource::SNS.id, aws_sns_module::MESSAGE),
+                            ("principals", file.span(principals), "*"),
+                            &object,
+                            report,
+                            &mut ordinals,
+                        );
+                        grant["baseline_eligible"] = json!(false);
+                    }
+                    if let Some(value) = aws_db_access::rds_module(block) {
+                        file.finding_at(
+                            ("tf-aws-rds-public", aws_db_access::RDS_MESSAGE),
+                            ("publicly_accessible", file.span(value), "true"),
+                            &object,
+                            report,
+                            &mut ordinals,
+                        );
+                    }
+                    if !account_default {
+                        for disk in ebs_module::check(block).unwrap_or_default() {
+                            file.finding_at(
+                                (ebs::DEVICE.id, ebs_module::MESSAGE),
+                                ("encrypted", file.span(disk.spot), disk.value),
+                                &format!("{object}.{}", disk.input),
+                                report,
+                                &mut ordinals,
+                            );
+                        }
+                    }
+                }
+                Err((
+                    kind,
+                    "the module implementation was not checked at this call",
+                ))
             } else if let Some(address) = address {
                 check_resource(
                     block,
@@ -813,6 +1194,7 @@ fn assess(
                     &addresses,
                     &provenance,
                     &providers,
+                    lambda_grants.as_ref(),
                 )
             } else if inline.is_some()
                 && block.labels.is_empty()
@@ -852,7 +1234,7 @@ fn assess(
                 azure_network::security_rule(&block.body).map(|matched| Checked {
                     finding: matched.map(|setting| (&azure_network::NSG_PORT, setting)),
                     more: Vec::new(),
-                    unchecked: None,
+                    unchecked: Vec::new(),
                 })
             } else if levels.len() == 2
                 && owner.is_some_and(|(rtype, _)| encryption::switch_block(rtype, kind))
@@ -877,6 +1259,40 @@ fn assess(
                     report,
                     &mut ordinals,
                 );
+            }
+            if let Some(address @ ("aws_neptune_cluster" | "aws_rds_cluster", _)) = address {
+                // The encryption check already reports duplicate, expanded or aliased resources.
+                if complete && resource_context(block, address, aws, &addresses).is_ok() {
+                    let auth = if deployment.present && !deployment.unresolved {
+                        aws_db_auth::check(address.0, &block.body)
+                    } else {
+                        Err((aws_db_auth::KEY, "could not confirm the cluster deployment"))
+                    };
+                    match auth {
+                        Ok(Some(hit)) => {
+                            let (span, value) = match hit.flag {
+                                Some(flag) => (file.span(flag), "false"),
+                                None => (file.span(block), "unset"),
+                            };
+                            file.finding_at(
+                                hit.rule,
+                                (aws_db_auth::KEY, span, value),
+                                &object,
+                                report,
+                                &mut ordinals,
+                            );
+                        }
+                        Ok(None) => {}
+                        Err((key, reason)) => unchecked(
+                            report,
+                            &file.path,
+                            file.line(file.span(block).start),
+                            &object,
+                            key,
+                            reason,
+                        ),
+                    }
+                }
             }
             if top_level {
                 owner = address;
@@ -904,9 +1320,9 @@ fn assess(
                                 }
                                 trust.unchecked
                             }
-                            Err(reason) => Some(reason),
+                            Err(reason) => vec![reason],
                         };
-                        if let Some((value, reason)) = coverage {
+                        for (value, reason) in coverage {
                             unchecked(
                                 report,
                                 &file.path,
@@ -960,9 +1376,9 @@ fn assess(
                     }
                     checked.unchecked
                 }
-                Err(reason) => Some(reason),
+                Err(reason) => vec![reason],
             };
-            if let Some((value, reason)) = coverage {
+            for (value, reason) in coverage {
                 let line = file.line(file.span(block).start);
                 unchecked(report, &file.path, line, &object, value, reason);
             }
@@ -983,7 +1399,9 @@ fn at_rest(
 ) {
     let covered = RULES.iter().any(|rule| rule.resources.contains(&address.0));
     let checked = match resource_context(block, address, aws, resources) {
-        // Another rule on this resource already names the same gap.
+        // The policy check accepts provider aliases. Keep the encryption gap
+        // visible even if the policy was checked successfully.
+        Err(reason @ ("provider", _)) if aws && aws_messages::supports(address.0) => Err(reason),
         Err(_) if covered => return,
         Err(reason) => Err(reason),
         Ok(()) => encryption::check(address.0, &block.body),
@@ -1058,7 +1476,7 @@ struct Checked<'a> {
     finding: Option<(&'static Rule, MatchedSetting<'a>)>,
     /// Further findings on the same block (an ingress rule can break several port rules).
     more: Vec<(&'static Rule, MatchedSetting<'a>)>,
-    unchecked: Option<Unchecked>,
+    unchecked: Vec<Unchecked>,
 }
 
 impl<'a> Checked<'a> {
@@ -1067,7 +1485,7 @@ impl<'a> Checked<'a> {
         Self {
             finding: findings.pop(),
             more,
-            unchecked: None,
+            unchecked: Vec::new(),
         }
     }
 }
@@ -1081,12 +1499,13 @@ fn check_resource<'a>(
     resources: &Resources<'_>,
     provenance: &iam_document::Provenance<'_>,
     providers: &aws_scope::Providers<'_>,
+    lambda_grants: Option<&lambda_role::Grants<'_>>,
 ) -> Result<Checked<'a>, Unchecked> {
     if azure_network::supports(address.0) {
         return azure_network::check(block, address, azurerm, resources).map(|finding| Checked {
             finding,
             more: Vec::new(),
-            unchecked: None,
+            unchecked: Vec::new(),
         });
     }
     let rule = RULES
@@ -1119,6 +1538,7 @@ fn check_resource<'a>(
             exposed.then_some(MatchedSetting {
                 attribute: attr,
                 fingerprint_value: attr.key.as_str().into(),
+                message: None,
                 baseline_eligible: true,
             })
         }
@@ -1144,6 +1564,14 @@ fn check_resource<'a>(
             }
         },
         Check::LambdaPermission => lambda::check(&block.body, resources)?,
+        Check::LambdaRole => Some(
+            lambda_grants
+                .and_then(|grants| lambda_role::check(&block.body, resources, grants))
+                .ok_or((
+                    "role",
+                    "could not establish the full permissions of the Lambda execution role",
+                ))?,
+        ),
         Check::IamAttachment => iam_attachment::check(&block.body, address, resources)?,
         Check::IamIdentity => {
             return iam_identity::check(&block.body, address, resources, provenance)
@@ -1193,6 +1621,21 @@ fn unexpanded(
     Ok(())
 }
 
+fn single_block<'a>(body: &'a Body, key: &'static str) -> Result<Option<&'a Block>, Unchecked> {
+    let mut blocks = body.blocks().filter(|b| b.ident.as_str() == key);
+    let block = blocks.next();
+    if setting(body, key)?.is_some()
+        || body
+            .blocks()
+            .any(|b| b.ident.as_str() == "dynamic" && label(b, 0) == Some(key))
+        || blocks.next().is_some()
+        || block.is_some_and(|b| !b.labels.is_empty())
+    {
+        return Err((key, "expected one literal block"));
+    }
+    Ok(block)
+}
+
 fn setting<'a>(body: &'a Body, key: &'static str) -> Result<Option<&'a Attribute>, Unchecked> {
     let mut matching = body.attributes().filter(|attr| attr.key.as_str() == key);
     let attr = matching.next();
@@ -1207,6 +1650,36 @@ fn unparen(mut expression: &Expression) -> &Expression {
         expression = group.inner();
     }
     expression
+}
+
+type Fields<'a> = HashMap<&'a str, &'a Expression>;
+
+fn unique_attributes(body: &Body) -> Option<Fields<'_>> {
+    let mut fields = Fields::new();
+    for attr in body.attributes() {
+        if fields
+            .insert(attr.key.as_str(), unparen(&attr.value))
+            .is_some()
+        {
+            return None;
+        }
+    }
+    Some(fields)
+}
+
+// A computed key might override even an apparently literal setting.
+fn literal_fields(expr: &Expression) -> Option<Fields<'_>> {
+    let mut result = Fields::new();
+    for (key, value) in unparen(expr).as_object()?.iter() {
+        let key = match key {
+            ObjectKey::Ident(id) => id.as_str(),
+            ObjectKey::Expression(expr) => unparen(expr).as_str()?,
+        };
+        if result.insert(key, unparen(value.expr())).is_some() {
+            return None;
+        }
+    }
+    Some(result)
 }
 
 fn direct_resource_attribute(expression: &Expression) -> Option<(&str, &str, &str)> {

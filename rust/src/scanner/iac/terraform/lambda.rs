@@ -90,6 +90,7 @@ pub(super) fn check<'a>(
     Ok((!restricted).then_some(MatchedSetting {
         attribute: principal,
         fingerprint_value: value.into(),
+        message: None,
         baseline_eligible: true,
     }))
 }

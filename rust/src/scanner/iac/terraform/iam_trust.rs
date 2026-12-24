@@ -64,7 +64,7 @@ pub(super) fn check<'a>(
     };
     Ok(Checked {
         finding,
-        unchecked,
+        unchecked: unchecked.into_iter().collect(),
         ..Default::default()
     })
 }

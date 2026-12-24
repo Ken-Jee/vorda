@@ -3,7 +3,7 @@
     python3 -I materialize.py TRUTH.json SRC_DIR CASES_DIR
 
 KICS test files are copied one per folder under a conventional name (Dockerfile, manifest.yaml,
-main.tf, .github/workflows/ci.yml) so each tool's file detection and Terraform module loading see
+main.tf or main.tf.json, .github/workflows/ci.yml) so each tool's file detection and Terraform module loading see
 one case at a time. zizmor's test inputs go one per folder under .github/workflows (or as
 action.yml / .github/dependabot.yml when that is what they are). WrongSecrets is copied without
 .git and without any scanner ignore or baseline file, so no tool is told what to skip.
@@ -24,6 +24,14 @@ def pathlib_rel(f):
     return Path(f.split("test-data/", 1)[1])
 
 
+def case_name(platform, source):
+    """The conventional name for one test file. Terraform JSON keeps a JSON name: a tool that expects
+    HCL in main.tf fails on it, and that failure would cost the tool its whole report."""
+    if platform != "terraform" or source.suffix != ".json":
+        return NAMES[platform]
+    return "plan.json" if "planned_values" in json.loads(source.read_text()) else "main.tf.json"
+
+
 def main():
     truth = json.loads(Path(sys.argv[1]).read_text())
     src, cases = Path(sys.argv[2]), Path(sys.argv[3])
@@ -42,7 +50,7 @@ def main():
         if platform == "cicd":
             copy(source, cases / "workflows" / "kics" / f"{i:04d}" / ".github" / "workflows" / "ci.yml")
         else:
-            copy(source, cases / "iac" / platform / f"{i:04d}" / NAMES[platform])
+            copy(source, cases / "iac" / platform / f"{i:04d}" / case_name(platform, source))
     for f in sorted({z["file"] for z in truth["zizmor"]}):
         source = src / "zizmor" / f
         rel = pathlib_rel(f)

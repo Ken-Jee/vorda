@@ -481,7 +481,7 @@ fn checkouts<'a>(
         let guarded = job_guard || same_repository_only(tree, step, forks);
         let uses = tree.get(step, "uses");
         let checkout = uses
-            .and_then(|u| tree.str(u))
+            .and_then(|u| super::uses_str(tree, u))
             .and_then(|u| u.split_once('@'))
             .filter(|(action, _)| action.eq_ignore_ascii_case("actions/checkout"));
         if let Some((inputs, alias)) = with(step).filter(|_| checkout.is_some()) {

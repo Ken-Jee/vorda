@@ -35,6 +35,24 @@ pub fn scan(packages: &[Package], cache: &Path, offline: bool) -> Result<Record>
     feeds::scan(packages, &mut feeds::Fetch::new(cache, offline))
 }
 
+/// A pattern written in the code, compiled once and kept. The readers match some of them once per
+/// package or line, where compiling again each time costs far more than the match. Never call it
+/// with text from a scanned file.
+fn rx(pattern: &str) -> &'static regex::Regex {
+    use std::{collections::HashMap, sync};
+    type Patterns = sync::Mutex<HashMap<String, &'static regex::Regex>>;
+    static PATTERNS: sync::OnceLock<Patterns> = sync::OnceLock::new();
+    let mut patterns = PATTERNS.get_or_init(Patterns::default).lock().unwrap();
+    if let Some(compiled) = patterns.get(pattern) {
+        return compiled;
+    }
+    let compiled = Box::leak(Box::new(
+        regex::Regex::new(pattern).expect("a valid static pattern"),
+    ));
+    patterns.insert(pattern.to_owned(), compiled);
+    compiled
+}
+
 pub(crate) fn error(message: impl ToString) -> Error {
     Error {
         message: message.to_string(),

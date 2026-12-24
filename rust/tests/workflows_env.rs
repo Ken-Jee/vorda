@@ -27,6 +27,29 @@ fn scan(root: &Path) -> (i32, Value) {
     )
 }
 
+/// (line, end_line, severity) of every finding of `rule` in output order.
+fn spans(result: &Value, rule: &str) -> Vec<(u64, Option<u64>, String)> {
+    result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"] == rule)
+        .map(|f| {
+            (
+                f["line"].as_u64().unwrap(),
+                f["end_line"].as_u64(),
+                f["severity"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect()
+}
+
+fn span_rows(list: &[(u64, Option<u64>, &str)]) -> Vec<(u64, Option<u64>, String)> {
+    list.iter()
+        .map(|&(l, e, s)| (l, e, s.to_string()))
+        .collect()
+}
+
 /// (line, severity) of every finding of `rule` in output order.
 fn found(result: &Value, rule: &str) -> Vec<(u64, String)> {
     result["findings"]
@@ -99,15 +122,15 @@ jobs:
     let (code, result) = scan(root);
     assert_eq!(code, 3);
     assert_eq!(
-        found(&result, "github-env"),
-        rows(&[
-            (10, "high"),
-            (12, "high"),
-            (18, "medium"),
-            (20, "high"),
-            (25, "high"),
-            (29, "medium"),
-            (32, "high"),
+        spans(&result, "github-env"),
+        span_rows(&[
+            (10, None, "high"),
+            (11, Some(12), "high"),
+            (11, Some(18), "medium"),
+            (11, Some(20), "high"),
+            (11, Some(25), "high"),
+            (11, Some(29), "medium"),
+            (31, Some(32), "high"),
         ])
     );
     let env = first(&result, "github-env");
@@ -389,9 +412,87 @@ jobs:
 "#,
     );
     let result = scan(root).1;
-    assert_eq!(found(&result, "github-env"), rows(&[(13, "high")]));
+    assert_eq!(
+        spans(&result, "github-env"),
+        span_rows(&[(9, Some(13), "high")])
+    );
     assert_eq!(
         found(&result, "artipacked"),
         rows(&[(38, "high"), (45, "medium")])
+    );
+}
+
+#[test]
+fn github_env_spans_cover_run_block_and_respect_aliases_and_sarif() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    write(
+        root,
+        ".github/workflows/spans.yml",
+        r#"on: pull_request_target
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: &shared |
+
+          echo "A=${{ github.event.pull_request.title }}" >> $GITHUB_ENV
+      - run: *shared
+      - &aliased_step
+        run: >
+          echo "B=${{ github.event.pull_request.title }}" >> $GITHUB_ENV
+      - *aliased_step
+      - run: echo "C=${{ github.event.pull_request.title }}" >> $GITHUB_ENV
+"#,
+    );
+    let (code, result) = scan(root);
+    assert_eq!(code, 3, "{result:#}");
+    assert_eq!(
+        spans(&result, "github-env"),
+        span_rows(&[
+            (7, Some(9), "high"),
+            (10, None, "high"),
+            (12, Some(13), "high"),
+            (14, None, "high"),
+            (15, None, "high"),
+        ])
+    );
+    let state = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_vorda"))
+        .env(
+            "VORDA_ADVISORY_DB_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-advisory-db"),
+        )
+        .current_dir(root)
+        .arg("--state")
+        .arg(state.path().join("never-created"))
+        .args(["workflows", "--sarif"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let sarif: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let regions: Vec<(u64, Option<u64>)> = sarif["runs"][0]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["ruleId"] == "github-env")
+        .map(|r| {
+            let region = &r["locations"][0]["physicalLocation"]["region"];
+            (
+                region["startLine"].as_u64().unwrap(),
+                region["endLine"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        regions,
+        vec![
+            (7, Some(9)),
+            (10, None),
+            (12, Some(13)),
+            (14, None),
+            (15, None)
+        ]
     );
 }

@@ -326,8 +326,9 @@ fn one_site_reports_every_rule_it_breaks_and_its_other_blocks_stay_unchecked() {
 
 #[test]
 fn storage_accounts_report_weak_tls_and_http_only_when_explicit() {
+    let hardened = "account_tier = \"Standard\"\n  public_network_access_enabled = false\n  shared_access_key_enabled = false\n  blob_properties {\n    delete_retention_policy {}\n    container_delete_retention_policy {}\n  }\n  share_properties {\n    retention_policy {}\n    smb {\n      versions = [\"SMB3.1.1\"]\n      channel_encryption_type = [\"AES-256-GCM\"]\n    }\n  }";
     let storage = |settings: &str| {
-        format!("resource \"azurerm_storage_account\" \"s\" {{\n  name = \"s\"\n  {settings}\n}}\n")
+        format!("resource \"azurerm_storage_account\" \"s\" {{\n  name = \"s\"\n  {hardened}\n  {settings}\n}}\n")
     };
     expect(&storage(""), &[], &[]);
     for value in ["TLS1_0", "TLS1_1"] {
@@ -373,7 +374,9 @@ fn storage_accounts_report_weak_tls_and_http_only_when_explicit() {
 #[test]
 fn redis_caches_report_weak_tls_and_the_non_ssl_port() {
     let redis = |settings: &str| {
-        format!("resource \"azurerm_redis_cache\" \"r\" {{\n  name = \"r\"\n  {settings}\n}}\n")
+        format!(
+            "resource \"azurerm_redis_cache\" \"r\" {{\n  name = \"r\"\n  sku_name = \"Standard\"\n  identity {{\n    type = \"SystemAssigned\"\n  }}\n  {settings}\n}}\n"
+        )
     };
     expect(&redis(""), &[], &[]);
     for value in ["\"1.0\"", "\"1.1\"", "1.1"] {
@@ -398,7 +401,9 @@ fn redis_caches_report_weak_tls_and_the_non_ssl_port() {
 #[test]
 fn sql_servers_report_a_minimum_tls_below_1_2_or_disabled() {
     let mssql = |settings: &str| {
-        format!("resource \"azurerm_mssql_server\" \"db\" {{\n  name = \"db\"\n  {settings}\n}}\n")
+        format!(
+            "resource \"azurerm_mssql_server\" \"db\" {{\n  name = \"db\"\n  public_network_access_enabled = false\n  extended_auditing_policy {{}}\n  {settings}\n}}\n"
+        )
     };
     expect(&mssql(""), &[], &[]);
     for value in ["1.0", "1.1", "Disabled"] {
@@ -420,8 +425,13 @@ fn sql_servers_report_a_minimum_tls_below_1_2_or_disabled() {
 fn single_servers_report_unenforced_ssl_and_weak_tls() {
     for kind in ["azurerm_postgresql_server", "azurerm_mysql_server"] {
         let object = format!("{kind}.db");
+        let extra = if kind == "azurerm_postgresql_server" {
+            "threat_detection_policy {\n    enabled = true\n  }"
+        } else {
+            "public_network_access_enabled = false"
+        };
         let server = |settings: &str| {
-            format!("resource \"{kind}\" \"db\" {{\n  name = \"db\"\n  {settings}\n}}\n")
+            format!("resource \"{kind}\" \"db\" {{\n  name = \"db\"\n  {extra}\n  {settings}\n}}\n")
         };
         expect(&server("ssl_enforcement_enabled = true"), &[], &[]);
         expect(
@@ -463,10 +473,10 @@ fn single_servers_report_unenforced_ssl_and_weak_tls() {
 
 #[test]
 fn only_unexpanded_hashicorp_azurerm_resources_are_checked() {
-    let weak = "resource \"azurerm_storage_account\" \"s\" {\n  min_tls_version = \"TLS1_0\"\n  PROVIDER\n}\n";
+    let weak = "resource \"azurerm_mysql_server\" \"s\" {\n  ssl_enforcement_enabled = true\n  public_network_access_enabled = false\n  ssl_minimal_tls_version_enforced = \"TLS1_0\"\n  PROVIDER\n}\n";
     for provider in ["", "provider = azurerm", "provider = azurerm.west"] {
         let text = weak.replace("PROVIDER", provider);
-        expect(&text, &[(TLS, "min_tls_version")], &[]);
+        expect(&text, &[(TLS, "ssl_minimal_tls_version_enforced")], &[]);
     }
     for provider in [
         "provider = azurerm.west.x",
@@ -474,12 +484,12 @@ fn only_unexpanded_hashicorp_azurerm_resources_are_checked() {
         "provider = var.p",
     ] {
         let text = weak.replace("PROVIDER", provider);
-        expect(&text, &[], &[("azurerm_storage_account.s", "provider")]);
+        expect(&text, &[], &[("azurerm_mysql_server.s", "provider")]);
     }
     for expansion in ["count = 2", "for_each = var.accounts"] {
         let text = weak.replace("PROVIDER", expansion);
         let key = expansion.split(' ').next().unwrap();
-        expect(&text, &[], &[("azurerm_storage_account.s", key)]);
+        expect(&text, &[], &[("azurerm_mysql_server.s", key)]);
     }
     let other = format!(
         "terraform {{\n  required_providers {{\n    azurerm = {{\n      source = \"example/azurerm\"\n    }}\n  }}\n}}\n{}",
@@ -493,7 +503,7 @@ fn only_unexpanded_hashicorp_azurerm_resources_are_checked() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|row| row["object"] == "azurerm_storage_account.s" && row["value"] == "provider"),
+            .any(|row| row["object"] == "azurerm_mysql_server.s" && row["value"] == "provider"),
         "{result}"
     );
     let hashicorp = other.replace("example/azurerm", "hashicorp/azurerm");

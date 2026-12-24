@@ -1,14 +1,15 @@
-//! `vorda workflows`: `allow-unsafe-pr-checkout` (`dangerous-checkout`), actions/checkout v7's
+//! `vorda workflows`: `allow-unsafe-pr-checkout` and opaque checkout `with:` (`unsafe-checkout`), actions/checkout v7's
 //! refusal of fork code in `dangerous-triggers`, `secrets: inherit` (`secrets-inherit`) and
 //! expressions that load every secret (`overprovisioned-secrets`), secrets read without a deployment
 //! environment (`secrets-outside-env`) and `ACTIONS_ALLOW_UNSECURE_COMMANDS` (`insecure-commands`).
 
 mod secrets_support;
 use secrets_support::write;
-use serde_json::Value;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{path::Path, process::Command};
 
-fn scan(root: &Path) -> (i32, Value) {
+fn scan_args(root: &Path, args: &[&str]) -> (i32, Value) {
     let state = tempfile::tempdir().unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_vorda"))
         // No advisory database, so results never depend on this machine's cache.
@@ -19,13 +20,18 @@ fn scan(root: &Path) -> (i32, Value) {
         .current_dir(root)
         .arg("--state")
         .arg(state.path().join("never-created"))
-        .args(["workflows", "--json"])
+        .arg("workflows")
+        .args(args)
         .output()
         .unwrap();
     (
         output.status.code().unwrap(),
         serde_json::from_slice(&output.stdout).unwrap(),
     )
+}
+
+fn scan(root: &Path) -> (i32, Value) {
+    scan_args(root, &["--json"])
 }
 
 /// (file name, line, severity) of every finding of `rule`, sorted.
@@ -182,14 +188,158 @@ fn checkout_v7_refuses_fork_code_unless_the_switch_is_on() {
         ])
     );
     assert_eq!(
-        found(&result, "dangerous-checkout"),
+        found(&result, "unsafe-checkout"),
         rows(&[
             ("action.yml", 7, "medium"),
             ("after.yml", 16, "high"),
             ("called.yml", 10, "medium"),
+            ("push.yml", 10, "low"),
             ("target.yml", 34, "high"),
             ("target.yml", 41, "medium"),
+            ("target.yml", 72, "low"),
         ])
+    );
+}
+
+#[test]
+fn unsafe_checkout_reports_opaque_with_and_case_insensitive_inputs_without_flagging_safe_values() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    write(
+        root,
+        ".github/workflows/opaque.yml",
+        r#"on: push
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: ${{ fromJSON('{}') }}
+      - uses: Actions/Checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ALLOW-UNSAFE-PR-CHECKOUT: 'true'
+      - uses: |
+          actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          allow-unsafe-pr-checkout: ${{ github.event_name == 'push' }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          allow-unsafe-pr-checkout: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          allow-unsafe-pr-checkout:
+      - uses: actions/setup-node@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: ${{ fromJSON('{}') }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: &bad
+          allow-unsafe-pr-checkout: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: *bad
+"#,
+    );
+    write(
+        root,
+        ".github/workflows/pr_opaque.yml",
+        r#"on: pull_request_target
+permissions: {}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: " actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+        with: ${{ fromJSON('{}') }}
+      - uses: " actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+        with:
+          REF: ${{ github.event.pull_request.head.sha }}
+          allow-unsafe-pr-checkout: true
+"#,
+    );
+    let (code, result) = scan(root);
+    assert_eq!(code, 3, "{result:#}");
+    assert_eq!(
+        found(&result, "unsafe-checkout"),
+        rows(&[
+            ("opaque.yml", 8, "low"),
+            ("opaque.yml", 11, "low"),
+            ("opaque.yml", 15, "low"),
+            ("opaque.yml", 26, "low"),
+            ("opaque.yml", 28, "low"),
+            ("pr_opaque.yml", 8, "medium"),
+            ("pr_opaque.yml", 12, "high"),
+        ])
+    );
+}
+
+#[test]
+fn dangerous_checkout_baseline_still_accepts_renamed_unsafe_checkout_findings() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let sha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+    write(
+        root,
+        ".github/workflows/pr.yml",
+        format!(
+            "on: workflow_call\npermissions: {{}}\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@{sha}\n        with:\n          ref: ${{{{ inputs.ref }}}}\n          allow-unsafe-pr-checkout: true\n"
+        ),
+    );
+    // Compute the exact pre-rename 0.3.1 fingerprint using rule id `dangerous-checkout`.
+    let legacy_parts = format!("dangerous-checkout\0build\0\0actions/checkout@{sha}\0medium\0\01");
+    let mut hash = Sha256::new();
+    hash.update(format!("vorda-workflow-v1:{legacy_parts}"));
+    let legacy_hex: String = hash.finalize()[..8]
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let legacy_fp = format!("sha256:{legacy_hex}");
+
+    let baseline_file = root.join("baseline.json");
+    let baseline_json = json!({
+        "schema": "vorda-workflows-baseline/v1",
+        "accepted": [{
+            "fingerprint": legacy_fp,
+            "path": "./.github/workflows/pr.yml",
+            "rule": "dangerous-checkout",
+            "reason": "reviewed safe",
+        }]
+    });
+    std::fs::write(
+        &baseline_file,
+        serde_json::to_string_pretty(&baseline_json).unwrap(),
+    )
+    .unwrap();
+    let bl = baseline_file.to_str().unwrap();
+
+    // 1. --baseline --json suppresses the renamed finding, exits 0, and reports 0 stale entries.
+    let (code, result) = scan_args(root, &["--baseline", bl, "--json"]);
+    assert_eq!(code, 0, "{result:#}");
+    assert_eq!(result["status"], "no-issues-found");
+    assert_eq!(result["baseline"]["accepted"], 1);
+    assert_eq!(result["baseline"]["stale"], json!([]));
+    let finding = &result["findings"][0];
+    assert_eq!(finding["rule"], "unsafe-checkout");
+    assert_eq!(finding["accepted"], true);
+    assert_eq!(finding["reason"], "reviewed safe");
+
+    // 2. --baseline --sarif emits the matching external suppression and exits 0.
+    let (sarif_code, sarif) = scan_args(root, &["--baseline", bl, "--sarif"]);
+    assert_eq!(sarif_code, 0, "{sarif:#}");
+    let sarif_res = &sarif["runs"][0]["results"][0];
+    assert_eq!(sarif_res["ruleId"], "unsafe-checkout");
+    assert_eq!(
+        sarif_res["suppressions"][0]["justification"],
+        "reviewed safe"
+    );
+
+    // 3. --write-baseline preserves the reviewed legacy entry without creating a duplicate.
+    let (write_code, write_res) = scan_args(root, &["--write-baseline", bl, "--json"]);
+    assert_eq!(write_code, 0, "{write_res:#}");
+    let written: Value =
+        serde_json::from_str(&std::fs::read_to_string(&baseline_file).unwrap()).unwrap();
+    assert_eq!(
+        written["accepted"].as_array().unwrap().len(),
+        1,
+        "{written:#}"
     );
 }
 
@@ -229,8 +379,15 @@ jobs:
     assert_eq!(code, 3, "{result:#}");
     assert_eq!(
         found(&result, "secrets-inherit"),
-        rows(&[("deploy.yml", 8, "medium")])
+        rows(&[("deploy.yml", 7, "medium")])
     );
+    let inherit = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["rule"] == "secrets-inherit")
+        .unwrap();
+    assert_eq!(inherit["end_line"], 8);
     assert_eq!(
         found(&result, "overprovisioned-secrets"),
         rows(&[
@@ -642,4 +799,93 @@ EOF"#,
             "{script}: {result}"
         );
     }
+}
+
+#[test]
+fn secrets_inherit_span_covers_uses_and_secrets_lines_and_handles_order_and_aliases() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    write(
+        root,
+        ".github/workflows/inherit.yml",
+        r#"on: push
+permissions: {}
+jobs:
+  normal:
+    uses: ./.github/workflows/a.yml
+    # comment between keys
+    secrets: inherit
+  reversed:
+    secrets: inherit
+    uses: |
+      ./.github/workflows/b.yml
+  inline: { uses: ./.github/workflows/c.yml, secrets: inherit }
+  anchored: &call
+    uses: ./.github/workflows/d.yml
+    secrets: inherit
+  reused: *call
+"#,
+    );
+    let (code, result) = scan(root);
+    assert_eq!(code, 3, "{result:#}");
+    let spans: Vec<(String, u64, Option<u64>)> = result["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|f| f["rule"] == "secrets-inherit")
+        .map(|f| {
+            (
+                f["job"].as_str().unwrap().to_string(),
+                f["line"].as_u64().unwrap(),
+                f["end_line"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        spans,
+        vec![
+            ("normal".to_string(), 5, Some(7)),
+            ("reversed".to_string(), 9, Some(11)),
+            ("inline".to_string(), 12, None),
+            ("anchored".to_string(), 14, Some(15)),
+            ("reused".to_string(), 16, None),
+        ]
+    );
+    let state = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_vorda"))
+        .env(
+            "VORDA_ADVISORY_DB_DIR",
+            concat!(env!("CARGO_TARGET_TMPDIR"), "/no-advisory-db"),
+        )
+        .current_dir(root)
+        .arg("--state")
+        .arg(state.path().join("never-created"))
+        .args(["workflows", "--sarif"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(3));
+    let sarif: Value = serde_json::from_slice(&out.stdout).unwrap();
+    let regions: Vec<(u64, Option<u64>)> = sarif["runs"][0]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["ruleId"] == "secrets-inherit")
+        .map(|r| {
+            let region = &r["locations"][0]["physicalLocation"]["region"];
+            (
+                region["startLine"].as_u64().unwrap(),
+                region["endLine"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        regions,
+        vec![
+            (5, Some(7)),
+            (9, Some(11)),
+            (12, None),
+            (14, Some(15)),
+            (16, None),
+        ]
+    );
 }

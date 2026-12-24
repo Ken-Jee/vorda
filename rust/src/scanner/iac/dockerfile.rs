@@ -465,6 +465,7 @@ fn stages(instructions: Vec<Instruction>, escape: char, budget: &Budget) -> Resu
                         Some(v) => expand(&v, &|k| global.get(k).cloned(), escape, budget),
                         None => None,
                     };
+                    budget.spend(held(&value));
                     global.insert(key, value);
                 }
             }
@@ -524,6 +525,11 @@ fn stages(instructions: Vec<Instruction>, escape: char, budget: &Budget) -> Resu
     })
 }
 
+/// The bytes a variable's value holds, which keeping it costs.
+fn held(value: &Option<String>) -> u64 {
+    value.as_ref().map_or(0, String::len) as u64
+}
+
 /// The variables a stage sees as the build goes: `ENV` values, then `ARG` values (an `ENV` of the
 /// same name always wins). A child stage starts with its parent stage's end state.
 #[derive(Clone, Default)]
@@ -557,20 +563,22 @@ impl Scope {
     pub(super) fn apply(&mut self, file: &File, ins: &Instruction, at: usize, budget: &Budget) {
         match ins.keyword.as_str() {
             "ARG" | "ENV" => {
-                let before = self.clone();
-                budget.spend(before.size());
-                for (key, value) in pairs(&ins.keyword, &ins.args, file.escape, budget) {
-                    let value = match value {
-                        Some(v) => expand(&v, &|k| before.get(k), file.escape, budget),
-                        // `ARG NAME` takes the global default, if any.
-                        None => file.global.get(&key).cloned().flatten(),
-                    };
-                    let vars = if ins.keyword == "ENV" {
-                        &mut self.env
-                    } else {
-                        &mut self.args
-                    };
-                    vars.insert(key, value);
+                let pairs = pairs(&ins.keyword, &ins.args, file.escape, budget).into_iter();
+                let values: Vec<_> = pairs
+                    .map(|(key, value)| {
+                        let value = match value {
+                            Some(v) => expand(&v, &|k| self.get(k), file.escape, budget),
+                            // `ARG NAME` takes the global default, if any.
+                            None => file.global.get(&key).cloned().flatten(),
+                        };
+                        budget.spend(held(&value));
+                        (key, value)
+                    })
+                    .collect();
+                if ins.keyword == "ENV" {
+                    self.env.extend(values);
+                } else {
+                    self.args.extend(values);
                 }
             }
             "USER" => self.user = Some((ins.args.trim().to_string(), at)),

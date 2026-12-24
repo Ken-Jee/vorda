@@ -417,6 +417,27 @@ const ARCHIVES: [&str; 12] = [
     ".tar.lzma",
 ];
 
+/// Non-archive single-file extensions that `ADD` never unpacks as a tar archive. When an
+/// unexpanded single-source `ADD` without `--checksum` either names one of these extensions at
+/// the end of the source path or copies into a destination ending in one, `ADD` is being used
+/// where `COPY` belongs (BuildKit extracts tar archives into a directory, not a single file).
+const SINGLE_FILE_EXTS: &[&str] = &[
+    ".apk", ".bash", ".bat", ".bin", ".cer", ".cfg", ".cjs", ".cmd", ".conf", ".crt", ".css",
+    ".csv", ".deb", ".dll", ".dylib", ".ear", ".egg", ".env", ".exe", ".gem", ".go", ".html",
+    ".ini", ".jar", ".java", ".js", ".json", ".key", ".lock", ".md", ".mjs", ".msi", ".nupkg",
+    ".pdf", ".pem", ".php", ".pkg", ".pl", ".ps1", ".pub", ".py", ".rb", ".rpm", ".rs", ".sh",
+    ".so", ".sql", ".toml", ".ts", ".txt", ".vsix", ".war", ".wasm", ".whl", ".xml", ".yaml",
+    ".yml", ".zsh",
+];
+
+/// Whether `path` names a single non-archive file by extension (a trailing `/` or `\` gives an
+/// empty basename, so directories never match, and tar archive extensions are excluded).
+fn has_single_file_ext(path: &str) -> bool {
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let lower = name.to_ascii_lowercase();
+    SINGLE_FILE_EXTS.iter().any(|ext| lower.ends_with(ext))
+}
+
 /// `remote-add` (medium): `ADD` of an `http(s)` URL without `--checksum`, or of a git repository not
 /// pinned to a commit. `add-instead-of-copy` (low): `ADD` of local files that are not tar archives.
 fn add(file: &File, ins: &Instruction, here: At, scope: &Scope, out: &mut Results) {
@@ -425,14 +446,24 @@ fn add(file: &File, ins: &Instruction, here: At, scope: &Scope, out: &mut Result
         Some(words) => words.clone(),
         None => super::dockerfile::raw_words(&ins.args, file.escape, here.budget),
     };
-    words.pop();
+    let dest = words.pop();
+    let dest_expanded = dest
+        .as_deref()
+        .and_then(|d| expand(d, &|k| scope.get(k), file.escape, here.budget));
+    let sources: Vec<&String> = words
+        .iter()
+        .filter(|w| {
+            !w.starts_with("<<")
+                && !w
+                    .trim_start_matches(|c: char| c.is_ascii_digit())
+                    .starts_with("<<")
+        })
+        .collect();
+    let single_source = !checksum && sources.len() == 1;
+    let single_file_dest =
+        single_source && dest_expanded.as_deref().is_some_and(has_single_file_ext);
     let mut local = !ins.heredocs.is_empty();
-    for raw in words.iter().filter(|w| {
-        !w.starts_with("<<")
-            && !w
-                .trim_start_matches(|c: char| c.is_ascii_digit())
-                .starts_with("<<")
-    }) {
+    for raw in sources {
         let Some(source) = expand(raw, &|k| scope.get(k), file.escape, here.budget) else {
             // Unexpanded, so quotes are still in it and the scheme may be a variable.
             let bare = raw.replace(['"', '\''], "");
@@ -443,6 +474,16 @@ fn add(file: &File, ins: &Instruction, here: At, scope: &Scope, out: &mut Result
                 bare.rsplit('@').next().unwrap_or(bare).to_string()
             };
             out.unchecked(here, &shown, messages::UNKNOWN_SOURCE);
+            let lower = bare.to_ascii_lowercase();
+            let remote = lower.contains("://") || lower.starts_with("git@");
+            let var_url_prefix = bare.starts_with('$') && bare.contains('/');
+            if single_source
+                && !remote
+                && !var_url_prefix
+                && (single_file_dest || (!bare.starts_with('$') && has_single_file_ext(&bare)))
+            {
+                local = true;
+            }
             continue;
         };
         let lower = source.to_ascii_lowercase();
@@ -1732,6 +1773,51 @@ mod tests {
         .is_empty());
         assert!(body("ADD app.tar.gz /").is_empty());
         assert_eq!(body("ADD . /app")[0].0, "add-instead-of-copy");
+        assert_eq!(
+            body("ARG JAR_FILE\nADD ${JAR_FILE} app.jar")[0].0,
+            "add-instead-of-copy"
+        );
+        assert_eq!(
+            body("ARG APP\nADD target/${APP}.jar /opt/app/")[0].0,
+            "add-instead-of-copy"
+        );
+        assert_eq!(
+            body("ARG SCRIPT\nADD $SCRIPT /usr/local/bin/entrypoint.sh")[0].0,
+            "add-instead-of-copy"
+        );
+        assert!(body("ARG SRC\nADD $SRC /app").is_empty());
+        assert!(body("ARG TAR\nADD $TAR /opt/app/").is_empty());
+        assert!(body("ARG TAR\nADD $TAR /opt/app.tar.gz").is_empty());
+        assert!(body("ARG URL\nADD --checksum=sha256:abc $URL app.jar").is_empty());
+        assert!(
+            body("ARG VER\nADD --checksum=sha256:abc https://example.com/${VER}.jar /app/")
+                .is_empty()
+        );
+        assert!(body("ARG DIR\nADD $DIR /opt/app.jar/").is_empty());
+        assert!(body("ARG A B\nADD $A $B app.jar").is_empty());
+        assert!(body("ARG A B\nADD target/${A}.jar ${B}.tar.gz /dest/").is_empty());
+        // Remote and variable-prefixed unexpanded ADD sources must stay unchecked, never "use COPY".
+        assert!(body(
+            "ARG TARGETARCH\nADD https://github.com/x/y/releases/download/v1.2.3/tool_${TARGETARCH}.deb /tmp/"
+        )
+        .is_empty());
+        assert!(body(
+            "ARG VERSION\nADD https://dl.k8s.io/release/${VERSION}/bin/linux/amd64/kubectl /usr/local/bin/kubectl.sh"
+        )
+        .is_empty());
+        assert!(body("ARG HOST\nADD http://${HOST}/pkg.rpm /tmp/pkg.rpm").is_empty());
+        assert!(body(
+            "ARG VER\nADD --chmod=755 \"https://example.com/${VER}/install.sh\" /usr/local/bin/install.sh"
+        )
+        .is_empty());
+        assert!(
+            body("ARG REF\nADD git@git.example:org/repo.git#${REF}:scripts/run.sh /x/").is_empty()
+        );
+        assert!(body("ARG SCHEME\nADD ${SCHEME}://example.com/a.json /etc/a.json").is_empty());
+        assert!(body("ARG BASE_URL\nADD ${BASE_URL}/app.jar /app/").is_empty());
+        assert!(body("ARG BASE_URL\nADD ${BASE_URL}/x.jar /tmp/x.jar").is_empty());
+        assert!(body("ARG BASE_URL\nADD $BASE_URL/x.jar /app/").is_empty());
+        assert!(body("ARG NAME\nADD ${NAME}.jar /app/").is_empty());
         assert_eq!(
             body("COPY --from=nginx:1.27 /etc/nginx /n")[0],
             ("unpinned-image".into(), "low".into(), 3)

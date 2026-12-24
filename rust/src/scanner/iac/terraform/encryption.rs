@@ -8,13 +8,17 @@
 //! February 2026, EFS since December 2026) are unchecked when they turn it off, because an older
 //! resource with the same configuration is unencrypted and the files cannot say which it is.
 
-use super::{label, setting, Anchor, Check, Rule, Unchecked};
+use super::{aws_messages, label, setting, Anchor, Check, Rule, Unchecked};
 use hcl_edit::{
     expr::Expression,
     structure::{Attribute, Block, Body},
 };
 
-const fn rule(id: &'static str, message: &'static str, resources: &'static [&'static str]) -> Rule {
+pub(super) const fn rule(
+    id: &'static str,
+    message: &'static str,
+    resources: &'static [&'static str],
+) -> Rule {
     Rule {
         id,
         message,
@@ -225,7 +229,7 @@ const AURORA_DEFAULT: &str = "Aurora encrypts clusters created from 18 February 
 
 /// Whether this module assesses the resource type.
 pub(super) fn supports(rtype: &str) -> bool {
-    rtype == EFS || STORES.iter().any(|store| store.rtype == rtype)
+    rtype == EFS || aws_messages::supports(rtype) || STORES.iter().any(|store| store.rtype == rtype)
 }
 
 /// Whether a block nested in the resource is the encryption block this module reads.
@@ -251,6 +255,9 @@ pub(super) fn check<'a>(
     rtype: &str,
     body: &'a Body,
 ) -> Result<Option<(&'static Rule, Spot<'a>)>, Unchecked> {
+    if aws_messages::supports(rtype) {
+        return aws_messages::check(rtype, body);
+    }
     if rtype == EFS {
         return efs(body);
     }
@@ -388,7 +395,7 @@ fn nested<'a>(body: &'a Body, name: &'static str) -> Result<Option<Spot<'a>>, Un
 
 /// Whether the setting is present and not a literal null (null means left out). A `dynamic`
 /// block of that name may or may not produce the block, so it counts as present.
-fn present(body: &Body, key: &'static str) -> Result<bool, Unchecked> {
+pub(super) fn present(body: &Body, key: &'static str) -> Result<bool, Unchecked> {
     if body.blocks().any(|block| {
         block.ident.as_str() == key
             || (block.ident.as_str() == "dynamic" && label(block, 0) == Some(key))

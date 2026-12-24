@@ -26,7 +26,7 @@ Check your code:
                 Kubernetes and Terraform
   inventory     List the packages a scan would check,
                 without looking them up
-  scan-code     Check Java source for selected security
+  scan-code     Check Java, Python, TS and JS source for
                 risks (preview)
   agentbom      List AI agent tooling (MCP servers, skills,
                 models) and check it against advisories
